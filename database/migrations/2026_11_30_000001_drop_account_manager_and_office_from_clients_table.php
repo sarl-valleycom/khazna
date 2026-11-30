@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Clients are shared by every office and every user, so a client no longer has an
- * account manager or an office. Contracts and dues keep their own office: that is
- * where their money is attributed.
+ * account manager or an office. Money is attributed to an office by the account
+ * it goes into.
  */
 return new class extends Migration
 {

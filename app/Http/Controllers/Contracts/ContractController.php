@@ -188,7 +188,7 @@ class ContractController extends Controller
     {
         $clients = Client::query()
             ->orderBy('name')
-            ->get()
+            ->get(['id', 'name'])
             ->map(fn (Client $client): ContractClientOptionData => ContractClientOptionData::fromClient($client))
             ->all();
 

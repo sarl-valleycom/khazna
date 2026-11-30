@@ -19,8 +19,6 @@ test('the owner can create a client contract', async ({ page }) => {
     const clientDialog = page.getByRole('dialog');
     await clientDialog.getByLabel('Name').fill(clientName);
     await clientDialog.getByLabel('Phone').fill(phone);
-    await clientDialog.getByRole('combobox').first().click();
-    await page.getByRole('option', { name: /Amine Boudjelal/ }).click();
     await clientDialog.getByRole('button', { name: 'Save' }).click();
     await expect(clientDialog).toBeHidden();
 

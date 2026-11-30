@@ -95,7 +95,7 @@ class TriageController extends Controller
             'paymentDefaults' => $paymentOptions['defaults'],
             'clients' => Client::query()
                 ->orderBy('name')
-                ->get()
+                ->get(['id', 'name'])
                 ->map(fn (Client $client): ContractClientOptionData => ContractClientOptionData::fromClient($client))
                 ->all(),
             // Salary is not even offered as a filter to anyone who may not see salary dues.
