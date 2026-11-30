@@ -10,7 +10,6 @@ use App\Models\AttendanceSetting;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\LeaveRequest;
-use App\Models\Office;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +32,7 @@ function attDec(): void
 
 function attEmployee(array $attributes = []): Employee
 {
-    return Employee::factory()->forOffice(Office::factory()->create(['name' => 'Algiers HQ']))->create(['expected_minutes_per_day' => 480, ...$attributes]);
+    return Employee::factory()->create(['expected_minutes_per_day' => 480, ...$attributes]);
 }
 
 /** @param list<string> $dates */
@@ -117,14 +116,13 @@ test('the team workbook has one row per employee with the hand-computed month', 
     expect($sheets['November 2026'][0][0])->toBe('Employee')
         ->and($rows)->toHaveCount(1)
         ->and($rows[0][0])->toBe('Karim')
-        ->and($rows[0][1])->toBe('Algiers HQ')
-        ->and($rows[0][2])->toBe(10080)
-        ->and($rows[0][3])->toBe('168h 00m')
-        ->and($rows[0][4])->toBe(10560)
-        ->and($rows[0][5])->toBe('176h 00m')
-        ->and($rows[0][6])->toBe(480)
-        ->and($rows[0][7])->toBe('8h 00m')
-        ->and($rows[0][10])->toBe(21);
+        ->and($rows[0][1])->toBe(10080)
+        ->and($rows[0][2])->toBe('168h 00m')
+        ->and($rows[0][3])->toBe(10560)
+        ->and($rows[0][4])->toBe('176h 00m')
+        ->and($rows[0][5])->toBe(480)
+        ->and($rows[0][6])->toBe('8h 00m')
+        ->and($rows[0][9])->toBe(21);
 });
 
 test('the file lists the same people and numbers as the screen', function () {
@@ -144,8 +142,8 @@ test('the file lists the same people and numbers as the screen', function () {
     $rows = collect(attBook($this->get(route('attendance.summary.export', ['month' => '2026-11'])))['November 2026'])->slice(1)->values();
 
     expect($rows->pluck(0)->all())->toBe(collect($screen)->pluck('name')->all())
-        ->and($rows->pluck(2)->all())->toBe(collect($screen)->pluck('workedMinutes')->all())
-        ->and($rows->pluck(4)->all())->toBe(collect($screen)->pluck('expectedMinutes')->all());
+        ->and($rows->pluck(1)->all())->toBe(collect($screen)->pluck('workedMinutes')->all())
+        ->and($rows->pluck(3)->all())->toBe(collect($screen)->pluck('expectedMinutes')->all());
 });
 
 test('one employee workbook has a summary, every day of the month and the sessions', function () {
@@ -270,7 +268,7 @@ test('the sessions sheet adds up to the summary when two sessions share one day 
 
     // 8h gross, two 45 minute breaks (90), one 30 minute allowance for the whole day: 60 unpaid. 480 - 60 = 420.
     expect($summary['Worked (min)'])->toBe(420)
-        ->and($sessions->sum(9))->toBe(420);
+        ->and($sessions->sum(8))->toBe(420);
 });
 
 test('the sessions export asks for the break allowance the same number of times however many rows', function () {

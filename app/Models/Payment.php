@@ -89,13 +89,18 @@ class Payment extends Model
     }
 
     /**
-     * A payment is visible to whoever can see its due.
+     * A payment is visible to whoever can see its due and the account it went
+     * into: an office-restricted user only sees money that landed in their office.
      *
      * @param  Builder<Payment>  $query
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
         $query->whereHas('due', fn (Builder $due): Builder => $due->visibleTo($user));
+
+        if ($user->office_id !== null) {
+            $query->whereHas('account', fn (Builder $account): Builder => $account->where('office_id', $user->office_id));
+        }
     }
 
     /**

@@ -7,7 +7,6 @@ use App\Enums\DueKind;
 use App\Enums\DueStatus;
 use App\Enums\Role;
 use App\Models\Concerns\Auditable;
-use App\Models\Concerns\HasVisibility;
 use App\Support\AlgerianDate;
 use Carbon\CarbonImmutable;
 use Database\Factories\DueFactory;
@@ -30,7 +29,6 @@ use LogicException;
  * @property int|null $employee_id
  * @property int|null $milestone_id
  * @property int|null $category_id
- * @property int $office_id
  * @property CarbonImmutable|null $period
  * @property CarbonImmutable|null $due_on Null only for a milestone still waiting for delivery.
  * @property int $amount_due_cents
@@ -49,7 +47,6 @@ use LogicException;
     'employee_id',
     'milestone_id',
     'category_id',
-    'office_id',
     'period',
     'due_on',
     'amount_due_cents',
@@ -62,7 +59,7 @@ use LogicException;
 class Due extends Model
 {
     /** @use HasFactory<DueFactory> */
-    use Auditable, HasFactory, HasVisibility, SoftDeletes;
+    use Auditable, HasFactory, SoftDeletes;
 
     protected function casts(): array
     {
@@ -75,7 +72,6 @@ class Due extends Model
             'employee_id' => 'integer',
             'milestone_id' => 'integer',
             'category_id' => 'integer',
-            'office_id' => 'integer',
             'period' => 'immutable_date',
             'due_on' => 'immutable_date',
             'amount_due_cents' => 'integer',
@@ -121,12 +117,6 @@ class Due extends Model
         return $this->belongsTo(Category::class);
     }
 
-    /** @return BelongsTo<Office, $this> */
-    public function office(): BelongsTo
-    {
-        return $this->belongsTo(Office::class);
-    }
-
     /** @return HasMany<DuePostponement, $this> */
     public function postponements(): HasMany
     {
@@ -134,6 +124,8 @@ class Due extends Model
     }
 
     /**
+     * Dues are company-wide; only the salary permission and the account manager role narrow them.
+     *
      * @param  Builder<Due>  $query
      */
     public function scopeVisibleTo(Builder $query, User $user): void
@@ -144,12 +136,9 @@ class Due extends Model
             $query->whereNull($this->qualifyColumn('employee_id'));
         }
 
-        if ($user->office_id !== null) {
-            $query->where($this->qualifyColumn('office_id'), $user->office_id);
-        }
-
+        // Account managers deal with clients only: no supplier or expense dues.
         if ($user->role === Role::AccountManager) {
-            $query->whereHas('client', fn (Builder $query): Builder => $query->where('account_manager_id', $user->id));
+            $query->whereNotNull($this->qualifyColumn('client_id'));
         }
     }
 
@@ -161,10 +150,9 @@ class Due extends Model
     public function scopeWithParties(Builder $query): void
     {
         $query->with([
-            'client:id,name,account_manager_id',
+            'client:id,name',
             'supplier:id,name',
             'employee:id,name',
-            'office:id,name',
         ]);
     }
 

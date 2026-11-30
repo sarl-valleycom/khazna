@@ -6,7 +6,6 @@ use App\Data\ClientFiltersData;
 use App\Exports\ClientsExport;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
-use App\Models\User;
 use App\Queries\ClientIndexQuery;
 use App\Support\AlgerianDate;
 use Illuminate\Http\Request;
@@ -20,14 +19,8 @@ class ClientsExportController extends Controller
     {
         $this->authorize('viewAny', Client::class);
 
-        $actor = $request->user();
-
-        if (! $actor instanceof User) {
-            abort(403);
-        }
-
         return Excel::download(
-            new ClientsExport($actor, ClientFiltersData::fromRequest($request), $query),
+            new ClientsExport(ClientFiltersData::fromRequest($request), $query),
             'khazna-clients-'.AlgerianDate::todayString().'.xlsx',
         );
     }

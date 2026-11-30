@@ -23,9 +23,7 @@ import { toCalendarDate } from '@/lib/format';
 
 type Props = {
     clients: App.Data.ContractClientOptionData[];
-    offices: App.Data.OfficeOptionData[];
     cycles: Array<{ value: string; label: string }>;
-    canChooseOffice: boolean;
     types?: Array<{ value: string; label: string }>;
     suppliers?: Array<{ id: number; name: string }>;
     categories?: Array<{ id: number; name: string }>;
@@ -53,7 +51,6 @@ const form = useForm({
     ends_on: null as string | null,
     auto_renew: true,
     notes: '',
-    office_id: null as number | null,
     attachment: null as File | null,
     milestones: [] as MilestoneRow[],
 });
@@ -66,15 +63,6 @@ const isProject = computed(() => form.type === 'custom_project');
 const title = computed(() =>
     editing.value ? 'Edit contract' : 'New contract',
 );
-
-const forcedOfficeName = computed(() => {
-    const officeId = page.props.auth.user?.officeId ?? null;
-
-    return (
-        props.offices.find((office) => office.id === officeId)?.name ??
-        'Your office'
-    );
-});
 
 watch(open, (value) => {
     if (!value) {
@@ -95,26 +83,14 @@ watch(open, (value) => {
         form.ends_on = props.contract.endsOn;
         form.auto_renew = props.contract.autoRenew;
         form.notes = props.contract.notes ?? '';
-        form.office_id = props.contract.officeId;
         return;
     }
 
     form.starts_on = toCalendarDate(new Date());
-    form.office_id = page.props.auth.user?.officeId ?? null;
 });
 
 function chooseClient(value: unknown) {
     form.client_id = Number(value);
-
-    if (!props.canChooseOffice) {
-        return;
-    }
-
-    const client = props.clients.find((item) => item.id === form.client_id);
-
-    if (client?.officeId) {
-        form.office_id = client.officeId;
-    }
 }
 
 watch(
@@ -192,7 +168,6 @@ function submit() {
             'supplier_id',
             'category_id',
             'amount_cents',
-            'office_id',
         ]"
         wide
         @submit="submit"
@@ -237,9 +212,6 @@ function submit() {
                             :value="String(client.id)"
                         >
                             {{ client.name }}
-                            <span v-if="client.officeName">
-                                · {{ client.officeName }}
-                            </span>
                         </SelectItem>
                     </SelectContent>
                 </Select>
@@ -348,41 +320,6 @@ function submit() {
                     placeholder="No end date"
                     :min="form.starts_on"
                 />
-            </div>
-
-            <div class="space-y-2">
-                <Label>Office</Label>
-                <Select
-                    v-if="props.canChooseOffice"
-                    :model-value="
-                        form.office_id === null
-                            ? undefined
-                            : String(form.office_id)
-                    "
-                    @update:model-value="
-                        (value) => (form.office_id = Number(value))
-                    "
-                >
-                    <SelectTrigger>
-                        <SelectValue placeholder="Choose an office" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem
-                            v-for="office in props.offices"
-                            :key="office.id"
-                            :value="String(office.id)"
-                        >
-                            {{ office.name }} · {{ office.city }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-                <p
-                    v-else
-                    class="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm"
-                >
-                    {{ forcedOfficeName }}
-                </p>
-                <InputError :message="form.errors.office_id" />
             </div>
         </div>
 

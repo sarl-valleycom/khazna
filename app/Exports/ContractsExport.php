@@ -30,7 +30,7 @@ class ContractsExport extends SpreadsheetExport implements FromQuery, WithColumn
     /** @return list<string> */
     public function headings(): array
     {
-        return ['ID', 'Party', 'Office', 'Type', 'Direction', 'Amount (DA)', 'Cycle', 'Starts on', 'Ends on', 'Status', 'Auto-renew', 'Category', 'Notes'];
+        return ['ID', 'Party', 'Type', 'Direction', 'Amount (DA)', 'Cycle', 'Starts on', 'Ends on', 'Status', 'Auto-renew', 'Category', 'Notes'];
     }
 
     /**
@@ -42,7 +42,6 @@ class ContractsExport extends SpreadsheetExport implements FromQuery, WithColumn
         return [
             $row->id,
             $row->partyName(),
-            $row->office->name ?? '',
             $row->type->label(),
             $row->direction->label(),
             self::money($row->amount_cents),
@@ -60,9 +59,9 @@ class ContractsExport extends SpreadsheetExport implements FromQuery, WithColumn
     public function columnFormats(): array
     {
         return [
-            'F' => self::MONEY_FORMAT,
+            'E' => self::MONEY_FORMAT,
+            'G' => self::DATE_FORMAT,
             'H' => self::DATE_FORMAT,
-            'I' => self::DATE_FORMAT,
         ];
     }
 }

@@ -13,7 +13,6 @@ class ClientImportRowData extends Data
         public string $status,
         public ?string $name,
         public ?string $phoneDisplay,
-        public ?string $managerEmail,
         public ?string $reason,
     ) {}
 }

@@ -87,11 +87,6 @@ function close() {
                     <div class="min-w-0 space-y-1">
                         <p class="font-medium">
                             {{ request.employeeName }}
-                            <span
-                                class="text-xs font-normal text-muted-foreground"
-                            >
-                                · {{ request.officeName }}
-                            </span>
                         </p>
                         <p class="text-sm text-muted-foreground">
                             Requested

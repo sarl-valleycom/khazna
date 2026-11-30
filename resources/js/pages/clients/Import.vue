@@ -140,12 +140,8 @@ const statusLabels: Record<string, string> = {
                         </p>
                         <p class="flex gap-2">
                             <Check class="mt-0.5 size-4 text-success" />
-                            Required columns: name, phone,
-                            account_manager_email.
-                        </p>
-                        <p class="flex gap-2">
-                            <Check class="mt-0.5 size-4 text-success" />
-                            Account managers are matched by email.
+                            Required columns: name, phone. Optional: contact,
+                            email, address, notes.
                         </p>
                         <p class="flex gap-2">
                             <Check class="mt-0.5 size-4 text-success" />
@@ -216,7 +212,6 @@ const statusLabels: Record<string, string> = {
                                     <TableHead class="w-28">Status</TableHead>
                                     <TableHead>Name</TableHead>
                                     <TableHead>Phone</TableHead>
-                                    <TableHead>Manager</TableHead>
                                     <TableHead>Details</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -245,9 +240,6 @@ const statusLabels: Record<string, string> = {
                                     </TableCell>
                                     <TableCell>
                                         {{ row.phoneDisplay ?? '—' }}
-                                    </TableCell>
-                                    <TableCell>
-                                        {{ row.managerEmail ?? '—' }}
                                     </TableCell>
                                     <TableCell class="text-muted-foreground">
                                         {{ row.reason ?? 'Ready to import' }}

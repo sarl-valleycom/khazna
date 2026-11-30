@@ -24,8 +24,10 @@ use Illuminate\Support\Facades\DB;
 /**
  * The dashboard numbers, one method each, so each can be tested against a
  * dataset worked out by hand (FR-DSH-02). Every method respects what the user may
- * see and, when given, narrows to one office. Nothing here is cached: a card only
- * gets caching if it ever takes more than 300 ms.
+ * see. Contracts, dues and employees are company-wide, so an office only narrows
+ * the figures that come from accounts: the balances and the money collected into
+ * them. Nothing here is cached: a card only gets caching if it ever takes more
+ * than 300 ms.
  */
 class DashboardMetrics extends Metrics
 {
@@ -87,7 +89,6 @@ class DashboardMetrics extends Metrics
             ->whereIn('cycle', [Cycle::Monthly->value, Cycle::Quarterly->value, Cycle::Yearly->value])
             ->whereDate('starts_on', '<=', $this->today->toDateString())
             ->where(fn (Builder $query): Builder => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', $this->today->toDateString()))
-            ->when($this->officeId !== null, fn (Builder $query): Builder => $query->where('office_id', $this->officeId))
             ->get(['id', 'amount_cents', 'cycle'])
             ->each(function (Contract $contract) use (&$total): void {
                 $total += Money::fromCents($contract->amount_cents)->multiplyByRatio(1, $contract->cycle->months())->cents;
@@ -131,9 +132,7 @@ class DashboardMetrics extends Metrics
             ->limit(1);
 
         return (int) Employee::query()
-            ->visibleTo($this->user)
             ->where('status', EmployeeStatus::Active)
-            ->when($this->officeId !== null, fn (Builder $query): Builder => $query->where('office_id', $this->officeId))
             ->addSelect(['employees.id', 'current_salary' => $current])
             ->get()
             ->sum('current_salary');
@@ -183,8 +182,7 @@ class DashboardMetrics extends Metrics
         return Due::query()
             ->visibleTo($this->user)
             ->where('direction', Direction::In->value)
-            ->whereIn('status', [DueStatus::Pending->value, DueStatus::Partial->value])
-            ->when($this->officeId !== null, fn (Builder $query): Builder => $query->where('office_id', $this->officeId));
+            ->whereIn('status', [DueStatus::Pending->value, DueStatus::Partial->value]);
     }
 
     /**

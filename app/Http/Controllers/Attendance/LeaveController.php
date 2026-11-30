@@ -33,7 +33,7 @@ class LeaveController extends Controller
             ->where('status', LeaveStatus::Approved)
             ->whereDate('from', '<=', "{$year}-12-31")
             ->whereDate('to', '>=', "{$year}-01-01")
-            ->with(['employee.office'])
+            ->with('employee')
             ->orderByDesc('from')
             ->get()
             ->map(fn (LeaveRequest $leave): LeaveEntryData => LeaveEntryData::fromLeave($leave))
@@ -45,7 +45,6 @@ class LeaveController extends Controller
             'leaves' => $leaves,
             'employees' => Employee::query()
                 ->where('status', EmployeeStatus::Active)
-                ->with('office:id,name')
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Employee $employee): AttendanceEmployeeOptionData => AttendanceEmployeeOptionData::fromEmployee($employee))

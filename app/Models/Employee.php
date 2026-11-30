@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Enums\EmployeeStatus;
 use App\Enums\EmploymentType;
 use App\Models\Concerns\Auditable;
-use App\Models\Concerns\HasVisibility;
 use App\Support\AlgerianDate;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -13,7 +12,6 @@ use Database\Factories\EmployeeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use LogicException;
@@ -24,7 +22,6 @@ use LogicException;
  * lists or serialises employees can therefore carry a salary by accident.
  *
  * @property int $id
- * @property int $office_id
  * @property string $name
  * @property string|null $phone
  * @property string|null $title
@@ -42,14 +39,14 @@ use LogicException;
  * @property CarbonImmutable|null $attendance_code_set_at
  */
 #[Fillable([
-    'office_id', 'name', 'phone', 'title', 'hire_date', 'status', 'left_on',
+    'name', 'phone', 'title', 'hire_date', 'status', 'left_on',
     'contract_type', 'hourly_rate', 'expected_minutes_per_day',
     'work_days', 'schedule_start', 'schedule_end',
 ])]
 class Employee extends Model
 {
     /** @use HasFactory<EmployeeFactory> */
-    use Auditable, HasFactory, HasVisibility, SoftDeletes {
+    use Auditable, HasFactory, SoftDeletes {
         Auditable::auditSecurityAttributes as private baseAuditSecurityAttributes;
     }
 
@@ -59,7 +56,6 @@ class Employee extends Model
     protected function casts(): array
     {
         return [
-            'office_id' => 'integer',
             'hire_date' => 'immutable_date',
             'left_on' => 'immutable_date',
             'status' => EmployeeStatus::class,
@@ -85,12 +81,6 @@ class Employee extends Model
     public function hasAttendanceCode(): bool
     {
         return $this->attendance_code_hash !== null;
-    }
-
-    /** @return BelongsTo<Office, $this> */
-    public function office(): BelongsTo
-    {
-        return $this->belongsTo(Office::class);
     }
 
     /** @return HasMany<EmployeeSalary, $this> */

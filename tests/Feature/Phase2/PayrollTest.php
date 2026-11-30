@@ -52,7 +52,7 @@ function payrollWorld(): array
 
 function payrollEmployee(Office $office, int $salaryCents, array $attributes = []): Employee
 {
-    return Employee::factory()->forOffice($office)->earning($salaryCents, '2025-01-01')->create($attributes);
+    return Employee::factory()->earning($salaryCents, '2025-01-01')->create($attributes);
 }
 
 /**
@@ -151,8 +151,7 @@ test('SRS scenario 9: closing the month twice gives one salary due per employee'
         ->and($dues->pluck('direction')->unique()->all())->toBe([Direction::Out])
         ->and($dues->pluck('period')->map->toDateString()->unique()->all())->toBe(['2026-03-01'])
         ->and($dues->pluck('due_on')->map->toDateString()->unique()->all())->toBe(['2026-04-05'])
-        ->and($dues->pluck('category_id')->unique()->all())->toBe([Category::named(Category::SALARIES)->id])
-        ->and($dues->pluck('office_id')->unique()->all())->toBe([$office->id]);
+        ->and($dues->pluck('category_id')->unique()->all())->toBe([Category::named(Category::SALARIES)->id]);
 });
 
 test('the preview writes nothing', function () {
@@ -169,7 +168,7 @@ test('month-close skips inactive people, people hired later, people with no sala
     $active = payrollEmployee($office, 5_000_000);
     payrollEmployee($office, 5_000_000, ['status' => 'inactive']);
     payrollEmployee($office, 5_000_000, ['hire_date' => '2026-04-10']);
-    $noSalary = Employee::factory()->forOffice($office)->create(['hire_date' => '2025-01-01']);
+    $noSalary = Employee::factory()->create(['hire_date' => '2025-01-01']);
     $covered = payrollEmployee($office, 1_000_000, ['name' => 'Advanced']);
     $this->actingAs($owner);
 
@@ -416,7 +415,7 @@ test('SRS scenario 23: finance sees payroll in a statement as one anonymous line
     $this->actingAs($owner)->post(route('payroll.adjustments.store'), advancePayload($a, $account, ['paid_on' => '2026-04-02', 'amount_cents' => 700_000, 'month' => '2026-04']));
 
     // An ordinary entry on the same day stays visible and named.
-    $client = Client::factory()->forOffice($office)->create();
+    $client = Client::factory()->create();
     $sale = Due::factory()->forClient($client)->create(['amount_due_cents' => 300_000]);
     app(RecordPayment::class)->handle($owner, $sale, new PaymentInput(300_000, $account->id, PaymentMethod::Cash, '2026-04-02', null, null, null, false));
 

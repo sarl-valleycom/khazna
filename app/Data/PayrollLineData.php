@@ -12,7 +12,6 @@ class PayrollLineData extends Data
     public function __construct(
         public int $employeeId,
         public string $employeeName,
-        public string $officeName,
         public int $salaryCents,
         public int $bonusCents,
         public int $deductionCents,

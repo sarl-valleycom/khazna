@@ -33,8 +33,6 @@ type Props = {
     attention: App.Data.AttentionContractData[];
     weekEnd: string;
     clients: App.Data.ContractClientOptionData[];
-    officeOptions: App.Data.OfficeOptionData[];
-    assignees: App.Data.AccountManagerOptionData[];
     kinds: Option[];
     directions: Option[];
 };
@@ -97,8 +95,6 @@ const hint = computed(() =>
             :kinds="props.kinds"
             :directions="props.directions"
             :clients="props.clients"
-            :offices="props.officeOptions"
-            :assignees="props.assignees"
         />
 
         <div class="flex flex-wrap items-baseline justify-between gap-2">

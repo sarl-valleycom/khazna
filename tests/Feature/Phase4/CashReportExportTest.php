@@ -50,11 +50,11 @@ function cashWorld(): array
     $owner = User::factory()->owner()->create();
 
     $income = function (int $cents, string $on) use ($account, $owner): void {
-        $due = Due::factory()->forClient(Client::factory()->forOffice($account->office)->create())->create(['amount_due_cents' => $cents]);
+        $due = Due::factory()->forClient(Client::factory()->create())->create(['amount_due_cents' => $cents]);
         app(RecordPayment::class)->handle($owner, $due, new PaymentInput($cents, $account->id, PaymentMethod::Cash, $on, null, null, null, false));
     };
     $cost = function (int $cents, string $on, string $category) use ($account, $owner): void {
-        $due = Due::factory()->forSupplier(Supplier::factory()->create(), $account->office)->create(['amount_due_cents' => $cents, 'category_id' => Category::named($category)->id]);
+        $due = Due::factory()->forSupplier(Supplier::factory()->create())->create(['amount_due_cents' => $cents, 'category_id' => Category::named($category)->id]);
         app(RecordPayment::class)->handle($owner, $due, new PaymentInput($cents, $account->id, PaymentMethod::Cash, $on, null, null, null, false));
     };
 
@@ -130,7 +130,7 @@ test('the office sheet lists the result and the balance of each office', functio
 
 test('finance gets no payroll in the totals, and the owner does', function () {
     ['account' => $account, 'owner' => $owner, 'office' => $office] = cashWorld();
-    Employee::factory()->forOffice($office)->earning(6_000_000, '2025-01-01')->create(['name' => 'Samir Haddad']);
+    Employee::factory()->earning(6_000_000, '2025-01-01')->create(['name' => 'Samir Haddad']);
     app(CloseMonth::class)->handle(CarbonImmutable::parse('2026-02-01'));
     $due = Due::query()->whereNotNull('employee_id')->sole();
     app(RecordPayment::class)->handle($owner, $due, new PaymentInput($due->amount_due_cents, $account->id, PaymentMethod::Ccp, '2026-03-02', null, null, null, false));
@@ -155,7 +155,7 @@ test('reversed dates are swapped and a restricted user stays in their office', f
     $world = cashWorld();
     $otherOffice = Office::factory()->create(['name' => 'Oran Office']);
     $otherAccount = Account::factory()->forOffice($otherOffice)->create(['opening_balance_cents' => 0, 'opening_date' => '2026-01-01']);
-    $due = Due::factory()->forClient(Client::factory()->forOffice($otherOffice)->create())->create(['amount_due_cents' => 123_400]);
+    $due = Due::factory()->forClient(Client::factory()->create())->create(['amount_due_cents' => 123_400]);
     app(RecordPayment::class)->handle($world['owner'], $due, new PaymentInput(123_400, $otherAccount->id, PaymentMethod::Cash, '2026-03-03', null, null, null, false));
 
     $this->actingAs(User::factory()->finance()->forOffice($otherOffice->id)->create());

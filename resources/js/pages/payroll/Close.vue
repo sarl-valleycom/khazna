@@ -285,9 +285,6 @@ function money(cents: number): string {
                                     <p class="font-medium">
                                         {{ line.employeeName }}
                                     </p>
-                                    <p class="text-xs text-muted-foreground">
-                                        {{ line.officeName }}
-                                    </p>
                                 </td>
                                 <td class="px-4 py-2 text-right tabular-nums">
                                     {{ money(line.salaryCents) }}

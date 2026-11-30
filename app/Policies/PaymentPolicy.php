@@ -32,11 +32,12 @@ class PaymentPolicy
             return false;
         }
 
-        if ($user->office_id !== null && $due->office_id !== $user->office_id) {
+        // Money belongs to the office of the account it went into.
+        if ($user->office_id !== null && $payment->account?->office_id !== $user->office_id) {
             return false;
         }
 
         return ! $user->isAccountManager()
-            || $due->client?->account_manager_id === $user->id;
+            || $due->client_id !== null;
     }
 }

@@ -27,10 +27,8 @@ type Props = {
     direction: 'asc' | 'desc';
     filters: App.Data.ContractFiltersData;
     clients: App.Data.ContractClientOptionData[];
-    offices: App.Data.OfficeOptionData[];
     statuses: Array<{ value: string; label: string }>;
     cycles: Array<{ value: string; label: string }>;
-    canChooseOffice: boolean;
     types: Array<{ value: string; label: string }>;
     suppliers: Array<{ id: number; name: string }>;
     categories: Array<{ id: number; name: string }>;
@@ -123,9 +121,6 @@ function openEdit(contract: App.Data.ContractData) {
                     >
                         {{ row.partyName }}
                     </Link>
-                    <p class="text-xs text-muted-foreground">
-                        {{ row.officeName }}
-                    </p>
                 </template>
                 <template v-else-if="column.key === 'amount_cents'">
                     <MoneyText
@@ -179,9 +174,7 @@ function openEdit(contract: App.Data.ContractData) {
     <ContractFormDialog
         v-model:open="dialogOpen"
         :clients="props.clients"
-        :offices="props.offices"
         :cycles="props.cycles"
-        :can-choose-office="props.canChooseOffice"
         :types="props.types"
         :suppliers="props.suppliers"
         :categories="props.categories"

@@ -33,13 +33,12 @@ afterEach(function () {
 /**
  * @return array<string, mixed>
  */
-function costPayload(Supplier $supplier, Category $category, Office $office, array $overrides = []): array
+function costPayload(Supplier $supplier, Category $category, array $overrides = []): array
 {
     return [
         'type' => 'recurring_cost',
         'supplier_id' => $supplier->id,
         'category_id' => $category->id,
-        'office_id' => $office->id,
         'amount_cents' => 1_500_000,
         'cycle' => 'monthly',
         'starts_on' => '2026-03-01',
@@ -52,16 +51,12 @@ function costPayload(Supplier $supplier, Category $category, Office $office, arr
 
 function costContract(array $overrides = []): Contract
 {
-    $office = $overrides['office'] ?? Office::factory()->create();
-    unset($overrides['office']);
-
     return Contract::factory()->create([
         'type' => ContractType::RecurringCost,
         'direction' => Direction::Out,
         'client_id' => null,
         'supplier_id' => Supplier::factory()->create()->id,
         'category_id' => Category::named('Hosting')->id,
-        'office_id' => $office->id,
         'cycle' => 'monthly',
         'starts_on' => '2026-01-10',
         ...$overrides,
@@ -106,9 +101,8 @@ test('owner and finance manage suppliers', function (Role $role) {
 test('a supplier with a live contract or an open due cannot be deleted', function () {
     $this->actingAsRole(Role::Owner);
     $withContract = costContract();
-    $office = Office::factory()->create();
     $withDue = Supplier::factory()->create();
-    Due::factory()->forSupplier($withDue, $office)->create();
+    Due::factory()->forSupplier($withDue)->create();
 
     $this->delete(route('suppliers.destroy', $withContract->supplier_id))->assertSessionHas('error');
     $this->delete(route('suppliers.destroy', $withDue))->assertSessionHas('error');
@@ -138,29 +132,27 @@ test('categories can be added and renamed but never change kind', function () {
 test('a recurring cost needs a supplier and a category and is money out', function () {
     CarbonImmutable::setTestNow('2026-03-01 09:00:00');
     $owner = $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
     $supplier = Supplier::factory()->create();
     $category = Category::named('Rent');
 
-    $this->post(route('contracts.store'), costPayload($supplier, $category, $office, ['supplier_id' => null]))
+    $this->post(route('contracts.store'), costPayload($supplier, $category, ['supplier_id' => null]))
         ->assertSessionHasErrors('supplier_id');
-    $this->post(route('contracts.store'), costPayload($supplier, $category, $office, ['category_id' => null]))
+    $this->post(route('contracts.store'), costPayload($supplier, $category, ['category_id' => null]))
         ->assertSessionHasErrors('category_id');
     // A client has no place on a cost, and an income category is not a cost category.
-    $this->post(route('contracts.store'), costPayload($supplier, $category, $office, ['client_id' => 1]))
+    $this->post(route('contracts.store'), costPayload($supplier, $category, ['client_id' => 1]))
         ->assertSessionHasErrors('client_id');
     $income = Category::query()->where('kind', 'income')->firstOrFail();
-    $this->post(route('contracts.store'), costPayload($supplier, $income, $office))->assertSessionHasErrors('category_id');
+    $this->post(route('contracts.store'), costPayload($supplier, $income))->assertSessionHasErrors('category_id');
 
-    $this->post(route('contracts.store'), costPayload($supplier, $category, $office))->assertSessionHasNoErrors();
+    $this->post(route('contracts.store'), costPayload($supplier, $category))->assertSessionHasNoErrors();
 
     $contract = Contract::query()->sole();
     expect($contract->type)->toBe(ContractType::RecurringCost)
         ->and($contract->direction)->toBe(Direction::Out)
         ->and($contract->client_id)->toBeNull()
         ->and($contract->supplier_id)->toBe($supplier->id)
-        ->and($contract->category_id)->toBe($category->id)
-        ->and($contract->office_id)->toBe($office->id);
+        ->and($contract->category_id)->toBe($category->id);
 });
 
 test('generation makes outgoing dues that carry the contract category', function () {
@@ -174,8 +166,7 @@ test('generation makes outgoing dues that carry the contract category', function
         ->and($due->kind)->toBe(DueKind::Expense)
         ->and($due->client_id)->toBeNull()
         ->and($due->supplier_id)->toBe($contract->supplier_id)
-        ->and($due->category_id)->toBe($contract->category_id)
-        ->and($due->office_id)->toBe($contract->office_id);
+        ->and($due->category_id)->toBe($contract->category_id);
 
     // The nightly run covers supplier contracts too, and stays idempotent.
     expect(app(GenerateDues::class)->handle()->created)->toBe(0);
@@ -184,10 +175,10 @@ test('generation makes outgoing dues that carry the contract category', function
 test('account managers cannot create, see or open recurring costs', function () {
     $office = Office::factory()->create();
     $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $contract = costContract(['office' => $office]);
+    $contract = costContract();
     $this->actingAs($manager);
 
-    $this->post(route('contracts.store'), costPayload(Supplier::factory()->create(), Category::named('Rent'), $office))->assertForbidden();
+    $this->post(route('contracts.store'), costPayload(Supplier::factory()->create(), Category::named('Rent')))->assertForbidden();
     $this->get(route('contracts.show', $contract))->assertForbidden();
     $this->get(route('contracts.index'))->assertInertia(fn (Assert $page) => $page
         ->has('contracts', 0)
@@ -205,17 +196,16 @@ test('the type and supplier of an existing contract cannot change', function () 
     $contract = costContract();
     $other = Supplier::factory()->create();
 
-    $this->patch(route('contracts.update', $contract), costPayload($other, Category::named('Rent'), $contract->office))
+    $this->patch(route('contracts.update', $contract), costPayload($other, Category::named('Rent')))
         ->assertSessionHasErrors('supplier_id');
 
     $this->patch(route('contracts.update', $contract), [
         'type' => 'saas_renewal',
-        'client_id' => Client::factory()->forOffice($contract->office)->create()->id,
+        'client_id' => Client::factory()->create()->id,
         'amount_cents' => 100_000,
         'cycle' => 'monthly',
         'starts_on' => '2026-03-01',
         'auto_renew' => true,
-        'office_id' => $contract->office_id,
     ])
         ->assertSessionHasErrors('type');
 
@@ -235,14 +225,14 @@ test('paying a cost files the ledger entry under its category, and so does the r
     CarbonImmutable::setTestNow('2026-03-05 09:00:00');
     $owner = User::factory()->owner()->create();
     $contract = costContract(['starts_on' => '2026-03-01']);
-    $due = Due::factory()->forSupplier($contract->supplier, $contract->office)->create([
+    $due = Due::factory()->forSupplier($contract->supplier)->create([
         'contract_id' => $contract->id,
         'category_id' => $contract->category_id,
         'amount_due_cents' => 800_000,
         'due_on' => '2026-03-01',
         'period' => '2026-03-01',
     ]);
-    $account = Account::factory()->forOffice($contract->office)->create(['opening_balance_cents' => 5_000_000, 'opening_date' => '2026-01-01']);
+    $account = Account::factory()->create(['opening_balance_cents' => 5_000_000, 'opening_date' => '2026-01-01']);
 
     $payment = app(RecordPayment::class)->handle($owner, $due, new PaymentInput(800_000, $account->id, PaymentMethod::Cash, '2026-03-05', null, null, null, false));
     app(ReversePayment::class)->handle($owner, $payment, 'Paid twice');
@@ -260,11 +250,9 @@ test('paying a cost files the ledger entry under its category, and so does the r
 test('Needs attention lists contracts that end within thirty days until they are renewed or closed', function () {
     CarbonImmutable::setTestNow('2026-03-11 10:00:00');
     $owner = User::factory()->owner()->create();
-    $office = Office::factory()->create();
-    $client = Client::factory()->forOffice($office)->create();
+    $client = Client::factory()->create();
     $make = fn (array $attributes) => Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
         'cycle' => 'monthly',
         'starts_on' => '2026-01-15',
         'auto_renew' => true,
@@ -303,7 +291,7 @@ test('outgoing dues show on triage as money to pay with the Pay action for owner
     CarbonImmutable::setTestNow('2026-03-11 10:00:00');
     $office = Office::factory()->create();
     $supplier = Supplier::factory()->create(['name' => 'Landlord']);
-    Due::factory()->forSupplier($supplier, $office)->create(['due_on' => '2026-03-01', 'period' => '2026-03-01', 'amount_due_cents' => 4_500_000]);
+    Due::factory()->forSupplier($supplier)->create(['due_on' => '2026-03-01', 'period' => '2026-03-01', 'amount_due_cents' => 4_500_000]);
 
     foreach ([Role::Owner, Role::Finance] as $role) {
         $response = $this->actingAs(User::factory()->create(['role' => $role]))->get(route('home'));

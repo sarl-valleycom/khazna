@@ -60,7 +60,7 @@ Modeled on the CRM's `TodayReminders` page. Tabs:
 
 "Needs attention" = a delivered milestone that hasn't been invoiced, or a contract with no next due.
 
-Filters: direction (in / out), kind (SaaS / project / salary / expense), client, assignee.
+Filters: direction (in / out), kind (SaaS / project / salary / expense), client.
 
 Row actions:
 - **Pay**: one click, remaining amount prefilled, editable for partial payments
@@ -84,7 +84,7 @@ Row actions:
 |---|---|
 | `owner` | Everything, including salaries |
 | `finance` | Everything except salaries (optional split) |
-| `account_manager` | Only their own clients' receivables |
+| `account_manager` | Every client's receivables (no costs, salaries or accounts) |
 
 Lessons from the CRM's `doc/refactor` backlog, applied from day one:
 - **S11**: receipts on a private disk, served through an authorized route

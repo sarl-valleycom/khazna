@@ -126,7 +126,7 @@ function submit() {
                             :key="employee.id"
                             :value="String(employee.id)"
                         >
-                            {{ employee.name }} · {{ employee.officeName }}
+                            {{ employee.name }}
                         </SelectItem>
                     </SelectContent>
                 </Select>

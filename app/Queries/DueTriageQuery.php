@@ -88,7 +88,7 @@ class DueTriageQuery
     /**
      * Every due of the chosen tab, in the screen's order. The Excel export walks
      * this same builder, so the file holds exactly the rows the tab shows. The
-     * visibility scope (office, account manager, salary dues) is part of it.
+     * visibility scope (account manager, salary dues) is part of it.
      *
      * @return Builder<Due>
      */
@@ -194,11 +194,6 @@ class DueTriageQuery
             ->when($filters->direction !== '', fn (Builder $query): Builder => $query->where('direction', $filters->direction))
             ->when($types !== null, fn (Builder $query): Builder => $query->whereIn('type', $types ?? []))
             ->when($filters->client !== null, fn (Builder $query): Builder => $query->where('client_id', $filters->client))
-            ->when($filters->office !== null, fn (Builder $query): Builder => $query->where('office_id', $filters->office))
-            ->when($filters->assignee !== null, fn (Builder $query): Builder => $query->whereHas(
-                'client',
-                fn (Builder $client): Builder => $client->where('account_manager_id', $filters->assignee),
-            ))
             ->withParties()
             ->orderBy('id');
     }
@@ -226,11 +221,6 @@ class DueTriageQuery
             ->whereIn('status', [DueStatus::Pending->value, DueStatus::Partial->value])
             ->when($filters->direction !== '', fn (Builder $query): Builder => $query->where('direction', $filters->direction))
             ->when($filters->kind !== '', fn (Builder $query): Builder => $query->where('kind', $filters->kind))
-            ->when($filters->client !== null, fn (Builder $query): Builder => $query->where('client_id', $filters->client))
-            ->when($filters->office !== null, fn (Builder $query): Builder => $query->where('office_id', $filters->office))
-            ->when($filters->assignee !== null, fn (Builder $query): Builder => $query->whereHas(
-                'client',
-                fn (Builder $client): Builder => $client->where('account_manager_id', $filters->assignee),
-            ));
+            ->when($filters->client !== null, fn (Builder $query): Builder => $query->where('client_id', $filters->client));
     }
 }

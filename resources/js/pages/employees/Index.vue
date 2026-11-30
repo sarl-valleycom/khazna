@@ -21,7 +21,6 @@ type Row = App.Data.EmployeeData & { salary: string | null };
 type Props = {
     employees: Array<App.Data.EmployeeData | App.Data.EmployeeWithSalaryData>;
     canSeeSalaries: boolean;
-    offices: App.Data.OfficeOptionData[];
     statuses: Array<{ value: string; label: string }>;
 };
 
@@ -70,8 +69,7 @@ const rows = computed<Row[]>(() =>
                                 />
                             </p>
                             <p class="text-xs text-muted-foreground">
-                                {{ employee.title ?? 'No title' }} ·
-                                {{ employee.officeName }}
+                                {{ employee.title ?? 'No title' }}
                                 <template v-if="employee.hireDate">
                                     · since {{ formatDate(employee.hireDate) }}
                                 </template>
@@ -97,7 +95,6 @@ const rows = computed<Row[]>(() =>
 
     <EmployeeFormDialog
         v-model:open="dialogOpen"
-        :offices="props.offices"
         :statuses="props.statuses"
         :can-see-salaries="props.canSeeSalaries"
     />

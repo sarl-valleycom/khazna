@@ -25,7 +25,7 @@ use Illuminate\Validation\ValidationException;
 uses(RefreshDatabase::class);
 
 /**
- * One office with an account, a client managed by $manager and an open due.
+ * One office with an account and an account manager of that office, plus a client and an open due.
  *
  * @return array{office: Office, account: Account, client: Client, due: Due, manager: User}
  */
@@ -34,7 +34,7 @@ function payScenario(int $dueCents = 1_000_000, array $dueOverrides = []): array
     $office = Office::factory()->create();
     $manager = User::factory()->accountManager()->forOffice($office->id)->create();
     $account = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 5_000_000]);
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
     $due = Due::factory()->forClient($client)->create([
         'amount_due_cents' => $dueCents,
         ...$dueOverrides,
@@ -204,20 +204,27 @@ test('settled and canceled dues refuse payments', function () {
     expect(Payment::query()->count())->toBe(0);
 });
 
-test('payments are limited to dues the user can see', function () {
+test('a payment can only go into an account of the payer\'s own office', function () {
     $s = payScenario();
     $other = payScenario();
 
+    // Dues are company-wide, but the money must land in an account the user may use.
     $this->actingAs($s['manager'])
         ->post(route('payments.store', $other['due']), payPayload($other['account']))
-        ->assertForbidden();
+        ->assertSessionHasErrors('account_id');
 
     $restrictedFinance = User::factory()->finance()->forOffice($s['office']->id)->create();
     $this->actingAs($restrictedFinance)
         ->post(route('payments.store', $other['due']), payPayload($other['account']))
-        ->assertForbidden();
+        ->assertSessionHasErrors('account_id');
 
     expect(Payment::query()->count())->toBe(0);
+
+    $this->actingAs($restrictedFinance)
+        ->post(route('payments.store', $other['due']), payPayload($s['account']))
+        ->assertSessionHasNoErrors();
+
+    expect(Payment::query()->sole()->account_id)->toBe($s['account']->id);
 });
 
 test('validation covers amount, method and receipt rules', function () {

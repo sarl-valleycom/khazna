@@ -8,7 +8,6 @@ use App\Models\Client;
 use App\Models\Due;
 use App\Models\Office;
 use App\Models\Payment;
-use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -33,7 +32,7 @@ function pdfText(TestResponse $response): string
 
 function statementClient(array $attributes = []): Client
 {
-    return Client::factory()->create(['office_id' => Office::factory()->create()->id, ...$attributes]);
+    return Client::factory()->create($attributes);
 }
 
 function statementDue(Client $client, string $dueOn, int $amount, int $paid = 0, array $attributes = []): Due
@@ -52,7 +51,7 @@ function statementPayment(Due $due, string $paidOn, int $amount, array $attribut
 {
     return Payment::factory()->create([
         'due_id' => $due->id,
-        'account_id' => Account::factory()->create(['office_id' => $due->office_id])->id,
+        'account_id' => Account::factory()->create()->id,
         'amount_cents' => $amount,
         'paid_on' => $paidOn,
         'method' => PaymentMethod::Ccp,
@@ -142,13 +141,21 @@ test('a bad or reversed period is handled, and a huge one is refused', function 
     $this->get(route('clients.statement', ['client' => $client, 'from' => '2000-01-01', 'to' => '2026-11-30']))->assertStatus(422);
 });
 
-test('an account manager can only print the statement of their own client', function () {
-    $manager = $this->actingAsRole(Role::AccountManager);
-    $mine = statementClient(['account_manager_id' => $manager->id]);
-    $other = statementClient(['account_manager_id' => User::factory()->accountManager()->create()->id]);
+test('an account manager prints the statement of any client, with only the payments made into their office', function () {
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-18 12:00:00', 'Africa/Algiers'));
+    $office = Office::factory()->create();
+    $this->actingAsRole(Role::AccountManager, ['office_id' => $office->id]);
+    $client = statementClient();
+    $due = statementDue($client, '2026-11-05', 200000, 200000, ['description' => 'Hosting plan']);
+    statementPayment($due, '2026-11-06', 100000, ['reference' => 'HERE-REF', 'account_id' => Account::factory()->forOffice($office)->create()->id]);
+    statementPayment($due, '2026-11-07', 100000, ['reference' => 'ELSEWHERE-REF']);
 
-    $this->get(route('clients.statement', $mine))->assertOk();
-    $this->get(route('clients.statement', $other))->assertForbidden();
+    $text = pdfText($this->get(route('clients.statement', $client))->assertOk());
+
+    // Dues are company-wide; a payment belongs to the office of the account it went into.
+    expect($text)->toContain('Hosting plan')
+        ->and($text)->toContain('HERE-REF')
+        ->and($text)->not->toContain('ELSEWHERE-REF');
 });
 
 test('the statement never shows another client dues or payments', function () {

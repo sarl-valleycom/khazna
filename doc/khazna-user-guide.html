@@ -221,14 +221,14 @@
 
       <rect x="270" y="502" width="610" height="48" rx="12" fill="#fdf1de" stroke="#a8630a"/>
       <text x="286" y="522" font-weight="800" fill="#a8630a">ADMIN <tspan font-weight="400" fill="#223"> · Users · Offices · Settings · Audit log</tspan></text>
-      <text x="286" y="541" font-size="12" fill="#667">The “All offices” box at the top narrows every page to one office.</text>
+      <text x="286" y="541" font-size="12" fill="#667">The “All offices” box at the top narrows the money accounts to one office.</text>
     </g>
   </g>
 </svg>
 <figcaption>The menu grouped by purpose.</figcaption>
 </figure>
 
-<div class="tip"><b class="l">Tip</b><span>The <b>office switcher</b> at the top of the menu filters <i>every</i> page — Triage, Dashboard, Forecast — to one office. Switch back to “All offices” to see the whole company.</span></div>
+<div class="tip"><b class="l">Tip</b><span>The <b>office switcher</b> at the top of the menu narrows the <i>money accounts</i> — balances, the cash report, money collected — to one office. Clients, contracts, dues and employees always belong to the whole company.</span></div>
 
 <!-- 3 -->
 <h2 id="setup"><span class="num">3</span>First-day setup</h2>
@@ -337,8 +337,8 @@
 <p class="path">Menu → Clients</p>
 <ol class="steps">
   <li>Click <span class="btn dark">New client</span>.</li>
-  <li>Fill <b>Name</b>, <b>Phone</b> and choose the <b>Account manager</b> (the colleague responsible for this client). These three are required.</li>
-  <li>The <b>Office</b> follows the account manager automatically; change it only if the client belongs elsewhere.</li>
+  <li>Fill <b>Name</b> and <b>Phone</b>. These two are required; contact person, email, address and notes are optional.</li>
+  <li>There is no account manager or office to choose: every client is shared by everyone, in every office.</li>
   <li>Click <span class="btn dark">Save</span>. A green message confirms it.</li>
 </ol>
 <div class="note"><b class="l">Phone format</b><span>Use an Algerian mobile number such as <b>0550 12 34 56</b>. Anything else is refused with a clear message.</span></div>
@@ -349,7 +349,7 @@
   <li><span class="btn">Add due</span> — create a one-off charge that is not part of a contract (a setup fee, for instance).</li>
   <li><span class="btn">Statement PDF</span> — a printable account statement for the client.</li>
 </ul>
-<p>Back on the list you can search by name or phone, filter by account manager, <span class="btn">Import CSV</span> a whole spreadsheet of clients (a template is provided), or <span class="btn">Export to Excel</span>.</p>
+<p>Back on the list you can search by name or phone, <span class="btn">Import CSV</span> a whole spreadsheet of clients (a template is provided), or <span class="btn">Export to Excel</span>.</p>
 
 <!-- 6 -->
 <h2 id="contracts"><span class="num">6</span>Contracts</h2>
@@ -367,7 +367,7 @@
     <span class="pill out">Money out</span>
     <h3 style="margin-top:8px">Recurring cost</h3>
     <p>You pay a supplier regularly: hosting, domain, rent, tools.</p>
-    <p class="path">You choose: supplier · category · amount · cycle · start date · office</p>
+    <p class="path">You choose: supplier · category · amount · cycle · start date</p>
   </div>
   <div class="card">
     <span class="pill in">Money in</span>
@@ -469,7 +469,7 @@
 <h2 id="costs"><span class="num">9</span>Suppliers &amp; recurring costs</h2>
 <ol class="steps">
   <li><b>Menu → Suppliers → New supplier.</b> Only the name is required; contact, phone and email are optional.</li>
-  <li><b>Menu → Contracts → New contract → Type: Recurring cost.</b> Choose the supplier, a <b>category</b> (e.g. Hosting) and an <b>office</b>, then amount and cycle.</li>
+  <li><b>Menu → Contracts → New contract → Type: Recurring cost.</b> Choose the supplier and a <b>category</b> (e.g. Hosting), then amount and cycle.</li>
   <li>Dues for the cost appear by themselves, marked <span class="pill out">Money out</span>. Pay them with <span class="btn dark">Pay</span>, choosing the account the money leaves.</li>
 </ol>
 <div class="tip"><b class="l">Tip</b><span>No suppliers in the list when creating a cost? Create the supplier first — the dropdown only shows existing ones.</span></div>
@@ -480,7 +480,7 @@
 <h3>Add an employee</h3>
 <p class="path">Menu → Employees → New employee</p>
 <ul>
-  <li><b>Name</b> (required), title, phone, hire date, office.</li>
+  <li><b>Name</b> (required), title, phone, hire date.</li>
   <li><b>Contract type</b>: fixed monthly, hourly or freelancer. An <b>hourly rate</b> is only used for hourly/freelancer pay.</li>
   <li><b>Schedule</b>: start and end times, expected minutes per day (480 = 8 hours) and the work days (Sunday–Thursday by default).</li>
   <li><b>Monthly salary</b> and the date it starts from. Later raises: open the employee’s page and use <b>Add a raise</b> — the salary history is kept.</li>
@@ -561,7 +561,7 @@
 </div>
 
 <h3>Forecast</h3>
-<p>Will there be enough cash on the 5th to pay salaries? The Forecast shows your <b>real account balances today</b>, then adds expected money in and out, week by week, for <b>30, 60 or 90 days</b> — for the whole company and for each office.</p>
+<p>Will there be enough cash on the 5th to pay salaries? The Forecast shows your <b>real account balances today</b>, then adds expected money in and out, week by week, for <b>30, 60 or 90 days</b>, for the whole company.</p>
 <ul>
   <li><b>Lowest point</b> tells you the worst moment. Red weeks mean you may run short.</li>
   <li>Tick <i>“Also count overdue money in”</i> to see the picture if late clients paid right away.</li>
@@ -586,7 +586,7 @@
 
 <table>
   <tr><th>Menu item</th><th>Owner</th><th>Finance</th><th>Account manager</th></tr>
-  <tr><td>Triage · Dashboard · Clients · Contracts</td><td class="tick">✓</td><td class="tick">✓</td><td class="tick">✓ <span class="path">(own office only)</span></td></tr>
+  <tr><td>Triage · Dashboard · Clients · Contracts</td><td class="tick">✓</td><td class="tick">✓</td><td class="tick">✓ <span class="path">(client side only)</span></td></tr>
   <tr><td>Forecast · Cash report · Accounts · Employees · Suppliers · Categories</td><td class="tick">✓</td><td class="tick">✓</td><td class="cross">—</td></tr>
   <tr><td>Payroll &amp; salaries</td><td class="tick">✓</td><td class="cross">only if the company enables it</td><td class="cross">—</td></tr>
   <tr><td>Attendance · Users · Offices · Settings · Audit log</td><td class="tick">✓</td><td class="cross">—</td><td class="cross">—</td></tr>
@@ -642,7 +642,7 @@
 <h2 id="faq"><span class="num">15</span>Quick answers</h2>
 <details><summary>Where do I start each morning?</summary><p>Triage. Clear the Overdue tab, then glance at Today and Needs attention.</p></details>
 <details><summary>A client paid only half. What now?</summary><p>Click Pay, change the amount to what you actually received, and save. The due becomes Partial and keeps showing what is left.</p></details>
-<details><summary>I cannot see a client / account / employee.</summary><p>Your role or office may not include it. Account managers only see their office’s clients. Also check the office switcher at the top of the menu.</p></details>
+<details><summary>I cannot see a client / account / employee.</summary><p>Your role may not include it. Clients, contracts, dues and employees are visible to the whole company (account managers see the client side only); if you belong to one office, you only see that office's money accounts. Also check the office switcher at the top of the menu.</p></details>
 <details><summary>The Pay button asks me for an account — why?</summary><p>So that the balance of that bank, CCP or cash box goes up. Without it your balances would drift from reality.</p></details>
 <details><summary>Can I delete a payment?</summary><p>No — reverse it. That keeps the account statement honest. The original line stays, struck through, with your reason.</p></details>
 <details><summary>Why did my contract create two dues at once?</summary><p>Khazna creates dues a little ahead of time (the current one and the next), so upcoming money shows in the Forecast.</p></details>

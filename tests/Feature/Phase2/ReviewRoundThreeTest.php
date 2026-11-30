@@ -58,11 +58,11 @@ test('money dated exactly on the account opening date is accepted, whatever the 
     ['office' => $office, 'account' => $account, 'owner' => $owner] = thirdWorld('2026-03-01');
     $other = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 0, 'opening_date' => '2026-03-01']);
 
-    $due = Due::factory()->forClient(Client::factory()->forOffice($office)->create())->create(['amount_due_cents' => 100_000]);
+    $due = Due::factory()->forClient(Client::factory()->create())->create(['amount_due_cents' => 100_000]);
     app(RecordPayment::class)->handle($owner, $due, new PaymentInput(100_000, $account->id, PaymentMethod::Cash, '2026-03-01', null, null, null, false));
     app(RecordTransfer::class)->handle($owner, $account->id, $other->id, 50_000, 0, '2026-03-01', null);
     app(RecordManualEntry::class)->handle($owner, $account->id, Direction::Out, 1_000, '2026-03-01', Category::named(Category::BANK_FEES)->id, 'Fee', null);
-    app(AddAdjustment::class)->handle($owner, Employee::factory()->forOffice($office)->earning(5_000_000)->create(), [
+    app(AddAdjustment::class)->handle($owner, Employee::factory()->earning(5_000_000)->create(), [
         'type' => 'advance', 'month' => '2026-03-01', 'amount_cents' => 20_000, 'reason' => 'Rent', 'paid_on' => '2026-03-01', 'method' => 'cash', 'account_id' => $account->id,
     ]);
 
@@ -76,7 +76,7 @@ test('money dated exactly on the account opening date is accepted, whatever the 
 test('reversing a payment after its due was recategorised files the reversal where the money went', function () {
     ['office' => $office, 'account' => $account, 'owner' => $owner] = thirdWorld();
     $hosting = Category::named('Hosting');
-    $due = Due::factory()->forSupplier(Supplier::factory()->create(), $office)->create(['amount_due_cents' => 200_000, 'category_id' => $hosting->id]);
+    $due = Due::factory()->forSupplier(Supplier::factory()->create())->create(['amount_due_cents' => 200_000, 'category_id' => $hosting->id]);
     $payment = app(RecordPayment::class)->handle($owner, $due, new PaymentInput(200_000, $account->id, PaymentMethod::Cash, '2026-03-05', null, null, null, false));
 
     $due->update(['category_id' => Category::named(Category::BANK_FEES)->id]);
@@ -131,12 +131,12 @@ test('closing a month asks the database the same number of questions for three e
     };
 
     foreach (range(1, 3) as $i) {
-        Employee::factory()->forOffice($office)->earning(5_000_000 + $i, '2025-01-01')->create();
+        Employee::factory()->earning(5_000_000 + $i, '2025-01-01')->create();
     }
     $few = $count();
 
     foreach (range(1, 6) as $i) {
-        Employee::factory()->forOffice($office)->earning(6_000_000 + $i, '2025-01-01')->create();
+        Employee::factory()->earning(6_000_000 + $i, '2025-01-01')->create();
     }
 
     expect($count())->toBe($few);
@@ -206,10 +206,11 @@ test('updating a cost contract without sending its type keeps it a cost contract
 test('a project milestone falling due is not an upcoming renewal', function () {
     thirdNow();
     $owner = User::factory()->owner()->create();
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $office = Office::factory()->create();
+    $client = Client::factory()->create();
 
     $this->actingAs($owner)->post(route('contracts.store'), [
-        'type' => 'custom_project', 'client_id' => $client->id, 'office_id' => $client->office_id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
+        'type' => 'custom_project', 'client_id' => $client->id, 'office_id' => $office->id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
         'milestones' => [
             ['label' => 'Deposit', 'mode' => 'percent', 'value' => 50, 'trigger' => 'date', 'due_on' => '2026-04-10'],
             ['label' => 'Launch', 'mode' => 'percent', 'value' => 50, 'trigger' => 'delivery'],

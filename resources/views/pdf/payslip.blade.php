@@ -11,11 +11,10 @@
     <p class="muted"><bdi dir="ltr">{{ $month->format('F Y') }}</bdi></p>
 
     <div class="box">
-        <strong><bdi>{{ $employee->name }}</bdi></strong><br>
+        <strong><bdi>{{ $employee->name }}</bdi></strong>
         @if ($employee->title)
-            <bdi>{{ $employee->title }}</bdi><br>
+            <br><bdi>{{ $employee->title }}</bdi>
         @endif
-        {{ $employee->office->name ?? '' }}
     </div>
 
     <h2>Pay</h2>

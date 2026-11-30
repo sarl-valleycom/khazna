@@ -32,7 +32,6 @@ class AttendanceEmployeeSummarySheet extends SpreadsheetExport implements FromAr
 
         return [
             ['Employee', $this->employee->name],
-            ['Office', $this->employee->office->name ?? ''],
             ['Month', $this->month->format('F Y')],
             ['Worked', WorkedTime::format($s['worked'])],
             ['Worked (min)', $s['worked']],

@@ -66,7 +66,7 @@ function money(cents: number): string {
     <div class="flex flex-1 flex-col gap-4 p-4">
         <PageHeader
             title="Dashboard"
-            :description="`${props.monthLabel}${props.officeId ? ' · one office' : ' · all offices'}. Use the office switcher to narrow every card.`"
+            :description="`${props.monthLabel}${props.officeId ? ' · one office' : ' · all offices'}. The office switcher narrows account balances and money collected; everything else is company-wide.`"
         />
 
         <div

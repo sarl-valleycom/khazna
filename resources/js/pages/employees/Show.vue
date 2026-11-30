@@ -34,7 +34,6 @@ type Props = {
         | App.Data.EmployeeWithSalaryData
         | { employee: App.Data.EmployeeData };
     canSeeSalaries: boolean;
-    offices: App.Data.OfficeOptionData[];
     statuses: Array<{ value: string; label: string }>;
     accounts: App.Data.PaymentAccountData[];
     adjustmentTypes: Array<{ value: string; label: string }>;
@@ -104,7 +103,7 @@ function saveSalary() {
     <div class="flex flex-1 flex-col gap-4 p-4">
         <PageHeader
             :title="person.name"
-            :description="`${person.title ?? 'No title'} · ${person.officeName}`"
+            :description="person.title ?? 'No title'"
         >
             <template #actions>
                 <Button variant="outline" as-child>
@@ -313,7 +312,6 @@ function saveSalary() {
 
     <EmployeeFormDialog
         v-model:open="editOpen"
-        :offices="props.offices"
         :statuses="props.statuses"
         :can-see-salaries="props.canSeeSalaries"
         :employee="person"

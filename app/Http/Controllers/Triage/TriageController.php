@@ -2,23 +2,19 @@
 
 namespace App\Http\Controllers\Triage;
 
-use App\Data\AccountManagerOptionData;
 use App\Data\AttentionContractData;
 use App\Data\ContractClientOptionData;
 use App\Data\DueRowData;
-use App\Data\OfficeOptionData;
 use App\Data\TriageFiltersData;
 use App\Data\TriageTabData;
 use App\Enums\AdjustmentType;
 use App\Enums\Direction;
 use App\Enums\DueKind;
 use App\Enums\EmployeeStatus;
-use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\Due;
 use App\Models\Employee;
-use App\Models\Office;
 use App\Models\User;
 use App\Queries\DueTriageQuery;
 use App\Queries\PaymentAccountOptionsQuery;
@@ -90,7 +86,7 @@ class TriageController extends Controller
             'paymentAccounts' => $paymentOptions['accounts'],
             // For the Advance action on a salary due: only built for someone who may see salaries.
             'payrollEmployees' => $actor->can('view-salaries')
-                ? Employee::query()->visibleTo($actor)->where('status', EmployeeStatus::Active)->orderBy('name')->get(['id', 'name'])
+                ? Employee::query()->where('status', EmployeeStatus::Active)->orderBy('name')->get(['id', 'name'])
                     ->map(fn (Employee $employee): array => ['id' => $employee->id, 'name' => $employee->name])->values()->all()
                 : [],
             'payrollTypes' => $actor->can('view-salaries')
@@ -98,28 +94,10 @@ class TriageController extends Controller
                 : [],
             'paymentDefaults' => $paymentOptions['defaults'],
             'clients' => Client::query()
-                ->visibleTo($actor)
-                ->with('office:id,name')
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Client $client): ContractClientOptionData => ContractClientOptionData::fromClient($client))
                 ->all(),
-            // Not `offices`: that name is the shared prop the office switcher reads.
-            'officeOptions' => $actor->office_id === null
-                ? Office::query()->where('active', true)->orderBy('name')->get()
-                    ->map(fn (Office $office): OfficeOptionData => new OfficeOptionData($office->id, $office->name, $office->city))
-                    ->all()
-                : [],
-            'assignees' => $actor->isAccountManager()
-                ? []
-                : User::query()
-                    ->with('office:id,name')
-                    ->where('role', Role::AccountManager)
-                    ->when($actor->office_id !== null, fn ($query) => $query->where('office_id', $actor->office_id))
-                    ->orderBy('name')
-                    ->get()
-                    ->map(fn (User $user): AccountManagerOptionData => AccountManagerOptionData::fromUser($user))
-                    ->all(),
             // Salary is not even offered as a filter to anyone who may not see salary dues.
             'kinds' => collect(DueKind::cases())
                 ->reject(fn (DueKind $kind): bool => $kind === DueKind::Salary && ! $actor->can('view-salaries'))

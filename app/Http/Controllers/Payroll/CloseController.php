@@ -25,7 +25,7 @@ class CloseController extends Controller
     public function show(Request $request, CloseMonth $close): Response
     {
         $month = $this->month($this->queryString($request, 'month'));
-        $lines = $close->preview($month, $this->actor($request));
+        $lines = $close->preview($month);
 
         $ready = array_filter($lines, fn (PayrollLineData $line): bool => $line->state === 'ready');
         $total = array_sum(array_map(fn (PayrollLineData $line): int => $line->netCents, $ready));

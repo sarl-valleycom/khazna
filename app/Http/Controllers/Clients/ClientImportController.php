@@ -56,7 +56,7 @@ class ClientImportController extends Controller
         }
 
         try {
-            $result = $parser->handle($contents, $actor);
+            $result = $parser->handle($contents);
         } catch (InvalidArgumentException $exception) {
             throw ValidationException::withMessages([
                 'file' => $exception->getMessage(),
@@ -160,7 +160,6 @@ class ClientImportController extends Controller
             'email',
             'address',
             'notes',
-            'account_manager_email',
         ])."\n".implode(',', [
             'Example company',
             'Example contact',
@@ -168,7 +167,6 @@ class ClientImportController extends Controller
             'contact@example.com',
             '1 Example street, Algiers',
             '',
-            'manager@example.com',
         ])."\n";
 
         return response($content, 200, [
@@ -179,8 +177,8 @@ class ClientImportController extends Controller
 
     /**
      * @return array{
-     *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, manager_email: string|null, reason: string|null}>,
-     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null, account_manager_id: int, office_id: int|null}>,
+     *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>,
+     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>,
      *     total_count: int,
      *     valid_count: int,
      *     invalid_count: int,
@@ -197,14 +195,14 @@ class ClientImportController extends Controller
             return null;
         }
 
-        /** @var array{rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, manager_email: string|null, reason: string|null}>, valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null, account_manager_id: int, office_id: int|null}>, total_count: int, valid_count: int, invalid_count: int, duplicate_count: int, user_id: int, file_name: string} $payload */
+        /** @var array{rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>, valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>, total_count: int, valid_count: int, invalid_count: int, duplicate_count: int, user_id: int, file_name: string} $payload */
         return $payload;
     }
 
     /**
      * @param  array{
-     *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, manager_email: string|null, reason: string|null}>,
-     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null, account_manager_id: int, office_id: int|null}>,
+     *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>,
+     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>,
      *     total_count: int,
      *     valid_count: int,
      *     invalid_count: int,
@@ -220,7 +218,6 @@ class ClientImportController extends Controller
             status: $row['status'],
             name: $row['name'],
             phoneDisplay: $row['phone_display'],
-            managerEmail: $row['manager_email'],
             reason: $row['reason'],
         ), $payload['rows']);
 

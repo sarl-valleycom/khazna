@@ -52,19 +52,19 @@ function finAccount(?Office $office = null): Account
 
 function finIncome(User $by, Account $account, int $cents, string $on): void
 {
-    $due = Due::factory()->forClient(Client::factory()->forOffice($account->office)->create())->create(['amount_due_cents' => $cents]);
+    $due = Due::factory()->forClient(Client::factory()->create())->create(['amount_due_cents' => $cents]);
     app(RecordPayment::class)->handle($by, $due, new PaymentInput($cents, $account->id, PaymentMethod::Cash, $on, null, null, null, false));
 }
 
 function finCost(User $by, Account $account, int $cents, string $on, string $category): void
 {
-    $due = Due::factory()->forSupplier(Supplier::factory()->create(), $account->office)->create(['amount_due_cents' => $cents, 'category_id' => Category::named($category)->id]);
+    $due = Due::factory()->forSupplier(Supplier::factory()->create())->create(['amount_due_cents' => $cents, 'category_id' => Category::named($category)->id]);
     app(RecordPayment::class)->handle($by, $due, new PaymentInput($cents, $account->id, PaymentMethod::Cash, $on, null, null, null, false));
 }
 
 function finEmployee(array $attributes = [], int $salaryCents = 6_000_000): Employee
 {
-    return Employee::factory()->forOffice(Office::factory()->create())->earning($salaryCents, '2025-01-01')->create($attributes);
+    return Employee::factory()->earning($salaryCents, '2025-01-01')->create($attributes);
 }
 
 function finAdjust(Employee $employee, AdjustmentType $type, int $cents, string $reason, string $month = '2026-03-01'): void
@@ -101,7 +101,7 @@ test('the monthly summary totals money in, money out, outstanding and salaries b
     finIncome($owner, $account, 999_900, '2026-02-10');   // February: not in March
 
     // A client still owes 15 000.00, already late.
-    Due::factory()->forClient(Client::factory()->forOffice($account->office)->create())->create([
+    Due::factory()->forClient(Client::factory()->create())->create([
         'amount_due_cents' => 1_500_000,
         'due_on' => '2026-03-01',
         'period' => '2026-03-01',
@@ -244,7 +244,7 @@ test('only someone who may see salaries can print a payslip', function () {
 test('an employee with no salary that month has no payslip', function () {
     finMarch();
     $this->actingAsRole(Role::Owner);
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create();
+    $employee = Employee::factory()->create();
 
     $this->get(route('employees.payslip', ['employee' => $employee, 'month' => '2026-03']))->assertNotFound();
 });

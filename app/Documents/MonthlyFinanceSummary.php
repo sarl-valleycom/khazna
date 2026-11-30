@@ -17,6 +17,9 @@ use Illuminate\Database\Eloquent\Builder;
  * someone who may see salaries, the salary total. It reuses the cash report and
  * the dashboard numbers, so the PDF can never disagree with the screens.
  *
+ * An office narrows money in and out, which come from that office's accounts.
+ * What clients owe and the salaries are company-wide.
+ *
  * Amounts stay in integer centimes until the page prints them.
  */
 class MonthlyFinanceSummary
@@ -51,18 +54,16 @@ class MonthlyFinanceSummary
             'overdueCents' => $metrics->overdue(),
             // The salary block exists only for someone with the salary permission. For anyone
             // else it is not built, so no total can leak through a rounded-up difference.
-            'salary' => $canSeeSalaries ? $this->salary($viewer, $from, $officeId) : null,
+            'salary' => $canSeeSalaries ? $this->salary($from) : null,
         ];
     }
 
     /**
      * @return array{people: int, baseCents: int, bonusCents: int, deductionCents: int, advanceCents: int, netCents: int}
      */
-    private function salary(User $viewer, CarbonImmutable $month, ?int $officeId): array
+    private function salary(CarbonImmutable $month): array
     {
         $employees = Employee::query()
-            ->visibleTo($viewer)
-            ->when($officeId !== null, fn (Builder $query) => $query->where('office_id', $officeId))
             ->where(fn (Builder $query) => $query
                 ->where('status', EmployeeStatus::Active)
                 ->orWhereDate('left_on', '>=', $month->toDateString()))

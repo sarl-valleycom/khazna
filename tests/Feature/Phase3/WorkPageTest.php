@@ -12,7 +12,6 @@ use App\Models\AttendanceSession;
 use App\Models\AttendanceSetting;
 use App\Models\CorrectionRequest;
 use App\Models\Employee;
-use App\Models\Office;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +36,7 @@ function workAt(string $dateTime): CarbonImmutable
  */
 function workEmployee(array $attributes = []): array
 {
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create($attributes);
+    $employee = Employee::factory()->create($attributes);
 
     return [$employee, app(AttendanceCode::class)->generate($employee)];
 }
@@ -136,7 +135,7 @@ test('replacing or removing a code ends the sign-in made with the old one', func
 });
 
 test('only the owner can make or remove a code', function () {
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create();
+    $employee = Employee::factory()->create();
 
     foreach ([Role::Finance, Role::AccountManager] as $role) {
         $this->actingAsRole($role);
@@ -342,7 +341,7 @@ test('a malformed correction time is refused', function () {
 });
 
 test('the owner makes a code, can read it again and can remove it', function () {
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create();
+    $employee = Employee::factory()->create();
     $this->actingAsRole(Role::Owner);
 
     $this->post(route('employees.attendance-code.store', $employee))->assertStatus(303);
@@ -363,7 +362,7 @@ test('the owner makes a code, can read it again and can remove it', function () 
 });
 
 test('only the owner can read an attendance code', function () {
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create();
+    $employee = Employee::factory()->create();
     app(AttendanceCode::class)->generate($employee);
 
     $this->actingAsRole(Role::Finance);
@@ -381,7 +380,7 @@ test('a new code replaces the old one', function () {
 });
 
 test('the owner cannot make a code for someone outside their view', function () {
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create();
+    $employee = Employee::factory()->create();
 
     $this->post(route('employees.attendance-code.store', $employee))->assertRedirect(route('login'));
 });

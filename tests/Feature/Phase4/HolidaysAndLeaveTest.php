@@ -9,7 +9,6 @@ use App\Models\Activity;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\LeaveRequest;
-use App\Models\Office;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -22,7 +21,7 @@ afterEach(function () {
 
 function calendarEmployee(array $attributes = []): Employee
 {
-    return Employee::factory()->forOffice(Office::factory()->create())->create($attributes);
+    return Employee::factory()->create($attributes);
 }
 
 test('guests are sent to the login and only the owner can open holidays and leave', function () {
@@ -258,7 +257,7 @@ test('the leave page stays fast even for a leave that is already enormous', func
 
 test('counting work days by weeks gives the same answer as counting day by day', function () {
     foreach ([null, [0, 1, 2, 3, 4], [1, 2, 3], [0, 6], [0, 1, 2, 3, 4, 5, 6], [3]] as $workDays) {
-        $employee = Employee::factory()->forOffice(Office::factory()->create())->create(['work_days' => $workDays]);
+        $employee = Employee::factory()->create(['work_days' => $workDays]);
 
         foreach ([['2026-11-01', '2026-11-01'], ['2026-11-01', '2026-11-07'], ['2026-11-04', '2026-11-18'], ['2026-02-27', '2026-04-03'], ['2026-01-01', '2028-06-30'], ['2026-11-09', '2026-11-08']] as [$from, $to]) {
             $naive = 0;

@@ -32,9 +32,9 @@ function forecastAccount(Office $office, int $balance): Account
     return Account::factory()->forOffice($office)->create(['opening_balance_cents' => $balance, 'opening_date' => '2026-01-01']);
 }
 
-function inDue(Office $office, string $dueOn, int $cents, array $overrides = []): Due
+function inDue(string $dueOn, int $cents, array $overrides = []): Due
 {
-    return Due::factory()->forClient(Client::factory()->forOffice($office)->create())->create([
+    return Due::factory()->forClient(Client::factory()->create())->create([
         'due_on' => $dueOn,
         'period' => $dueOn,
         'amount_due_cents' => $cents,
@@ -42,9 +42,9 @@ function inDue(Office $office, string $dueOn, int $cents, array $overrides = [])
     ]);
 }
 
-function outDue(Office $office, string $dueOn, int $cents, array $overrides = []): Due
+function outDue(string $dueOn, int $cents, array $overrides = []): Due
 {
-    return Due::factory()->forSupplier(Supplier::factory()->create(), $office)->create([
+    return Due::factory()->forSupplier(Supplier::factory()->create())->create([
         'due_on' => $dueOn,
         'period' => $dueOn,
         'amount_due_cents' => $cents,
@@ -67,10 +67,10 @@ test('it starts from the real balance of the accounts, bucketed by week with a r
     forecastNow();
     $office = Office::factory()->create();
     forecastAccount($office, 10_000_000);
-    inDue($office, '2026-03-12', 2_000_000);                    // week 1
-    inDue($office, '2026-03-20', 1_500_000);                    // week 2
-    outDue($office, '2026-03-13', 800_000);                     // week 1
-    outDue($office, '2026-03-26', 3_000_000);                   // week 3
+    inDue('2026-03-12', 2_000_000);                    // week 1
+    inDue('2026-03-20', 1_500_000);                    // week 2
+    outDue('2026-03-13', 800_000);                     // week 1
+    outDue('2026-03-26', 3_000_000);                   // week 3
     $owner = User::factory()->owner()->create();
 
     $forecast = forecastFor($owner);
@@ -99,11 +99,11 @@ test('dues use their remaining amount on their due date and ignore settled, canc
     forecastNow();
     $office = Office::factory()->create();
     forecastAccount($office, 0);
-    inDue($office, '2026-03-12', 1_000_000, ['status' => 'partial', 'amount_paid_cents' => 400_000]); // 6,000 left
-    inDue($office, '2026-03-12', 900_000, ['status' => 'paid', 'amount_paid_cents' => 900_000]);
-    inDue($office, '2026-03-12', 900_000, ['status' => 'canceled']);
-    inDue($office, '2026-03-12', 700_000)->update(['due_on' => null, 'period' => null]);   // waiting for delivery
-    inDue($office, '2026-06-30', 500_000);                                                  // beyond the window
+    inDue('2026-03-12', 1_000_000, ['status' => 'partial', 'amount_paid_cents' => 400_000]); // 6,000 left
+    inDue('2026-03-12', 900_000, ['status' => 'paid', 'amount_paid_cents' => 900_000]);
+    inDue('2026-03-12', 900_000, ['status' => 'canceled']);
+    inDue('2026-03-12', 700_000)->update(['due_on' => null, 'period' => null]);   // waiting for delivery
+    inDue('2026-06-30', 500_000);                                                  // beyond the window
 
     $week = forecastFor(User::factory()->owner()->create())['company']['buckets'][0];
 
@@ -114,8 +114,8 @@ test('overdue money out counts on day zero, overdue money in is listed apart and
     forecastNow();
     $office = Office::factory()->create();
     forecastAccount($office, 5_000_000);
-    outDue($office, '2026-02-25', 1_200_000);     // overdue payable: certain to leave
-    inDue($office, '2026-02-20', 3_000_000);      // overdue receivable: might never come
+    outDue('2026-02-25', 1_200_000);     // overdue payable: certain to leave
+    inDue('2026-02-20', 3_000_000);      // overdue receivable: might never come
     $owner = User::factory()->owner()->create();
 
     $default = forecastFor($owner)['company'];
@@ -137,9 +137,9 @@ test('SRS scenario 13: 200,000 in and 350,000 out over 30 days from a 100,000 op
     forecastNow();
     $office = Office::factory()->create();
     forecastAccount($office, 10_000_000);
-    inDue($office, '2026-03-14', 20_000_000);
-    outDue($office, '2026-03-20', 20_000_000);
-    outDue($office, '2026-03-28', 15_000_000);
+    inDue('2026-03-14', 20_000_000);
+    outDue('2026-03-20', 20_000_000);
+    outDue('2026-03-28', 15_000_000);
 
     $company = forecastFor(User::factory()->owner()->create())['company'];
 
@@ -149,41 +149,36 @@ test('SRS scenario 13: 200,000 in and 350,000 out over 30 days from a 100,000 op
         ->and(collect($company['buckets'])->pluck('negative')->all())->toBe([false, false, true, true, true]);
 });
 
-test('SRS scenario 24: one office can be short while the company total looks healthy', function () {
+test('there is one forecast for the company, over every office account', function () {
     forecastNow();
     $one = Office::factory()->create(['name' => 'Office 1']);
     $two = Office::factory()->create(['name' => 'Office 2']);
     forecastAccount($one, 8_000_000);                                   // 80,000
     forecastAccount($two, 50_000_000);                                  // 500,000
-    $team = Employee::factory()->forOffice($one)->earning(12_000_000)->create();
-    salaryDue($team, '2026-03-15', 12_000_000);                         // office 1 owes 120,000 on the 15th
+    $team = Employee::factory()->earning(12_000_000)->create();
+    salaryDue($team, '2026-03-15', 12_000_000);                         // 120,000 on the 15th
     $owner = User::factory()->owner()->create();
 
     $forecast = forecastFor($owner);
-    $office1 = collect($forecast['offices'])->firstWhere('label', 'Office 1');
-    $office2 = collect($forecast['offices'])->firstWhere('label', 'Office 2');
 
-    expect($forecast['company']['endBalanceCents'])->toBe(46_000_000)        // looks fine overall
-        ->and($forecast['company']['firstNegativeBucket'])->toBeNull()
-        ->and($office1['endBalanceCents'])->toBe(-4_000_000)                // but office 1 goes negative
-        ->and($office1['firstNegativeBucket'])->toBe('W1')
-        ->and($office2['endBalanceCents'])->toBe(50_000_000)
-        ->and($office2['firstNegativeBucket'])->toBeNull();
-
-    // Filtered to office 1 the page shows exactly its own accounts and dues.
-    expect($office1['startBalanceCents'])->toBe(8_000_000);
+    // Dues carry no office, so they are run against the cash of every office together.
+    expect($forecast)->not->toHaveKey('offices')
+        ->and($forecast['company']['label'])->toBe('Company')
+        ->and($forecast['company']['startBalanceCents'])->toBe(58_000_000)
+        ->and($forecast['company']['endBalanceCents'])->toBe(46_000_000)
+        ->and($forecast['company']['firstNegativeBucket'])->toBeNull();
 });
 
 test('weeks where the balance falls below the next salary run are highlighted', function () {
     forecastNow();
     $office = Office::factory()->create();
     forecastAccount($office, 12_000_000);
-    $a = Employee::factory()->forOffice($office)->earning(5_000_000)->create();
-    $b = Employee::factory()->forOffice($office)->earning(4_000_000)->create();
+    $a = Employee::factory()->earning(5_000_000)->create();
+    $b = Employee::factory()->earning(4_000_000)->create();
     salaryDue($a, '2026-03-28', 5_000_000);
     salaryDue($b, '2026-03-28', 4_000_000);                              // the next salary run is 90,000 together
-    outDue($office, '2026-03-12', 5_000_000);                            // week 1: 120,000 - 50,000 = 70,000, under the run
-    inDue($office, '2026-03-20', 6_000_000);                             // week 2: back to 130,000, safe
+    outDue('2026-03-12', 5_000_000);                            // week 1: 120,000 - 50,000 = 70,000, under the run
+    inDue('2026-03-20', 6_000_000);                             // week 2: back to 130,000, safe
     // week 3 pays the 90,000 run: 40,000 left
 
     $company = forecastFor(User::factory()->owner()->create())['company'];
@@ -196,9 +191,9 @@ test('finance gets a forecast without payroll, the owner gets it with', function
     forecastNow();
     $office = Office::factory()->create();
     forecastAccount($office, 9_000_000);
-    $employee = Employee::factory()->forOffice($office)->earning(5_000_000)->create();
+    $employee = Employee::factory()->earning(5_000_000)->create();
     salaryDue($employee, '2026-03-28', 5_000_000);
-    outDue($office, '2026-03-20', 1_000_000);
+    outDue('2026-03-20', 1_000_000);
 
     $owner = forecastFor(User::factory()->owner()->create());
     $finance = forecastFor(User::factory()->finance()->create());
@@ -228,30 +223,30 @@ test('accounts not reconciled for over 30 days, or never, are flagged', function
         ->and($stale[$never->id]['lastReconciled'])->toBeNull();
 });
 
-test('a user restricted to an office only forecasts that office', function () {
+test('a user restricted to an office forecasts from that office\'s cash', function () {
     forecastNow();
     $mine = Office::factory()->create(['name' => 'Mine']);
     $theirs = Office::factory()->create(['name' => 'Theirs']);
     forecastAccount($mine, 1_000_000);
     forecastAccount($theirs, 9_000_000);
-    inDue($theirs, '2026-03-14', 7_000_000);
+    inDue('2026-03-14', 7_000_000);
     $finance = User::factory()->finance()->forOffice($mine->id)->create();
 
     $forecast = forecastFor($finance);
 
+    // Only their office's accounts start the forecast; the dues are company-wide.
     expect($forecast['company']['label'])->toBe('Mine')
         ->and($forecast['company']['startBalanceCents'])->toBe(1_000_000)
-        ->and($forecast['company']['endBalanceCents'])->toBe(1_000_000)
-        ->and(collect($forecast['offices'])->pluck('label')->all())->toBe(['Mine']);
+        ->and($forecast['company']['endBalanceCents'])->toBe(8_000_000);
 });
 
 test('clicking a bucket lists the dues it contains', function () {
     forecastNow();
     $office = Office::factory()->create();
     forecastAccount($office, 0);
-    inDue($office, '2026-03-12', 1_000_000);
-    outDue($office, '2026-03-13', 400_000);
-    outDue($office, '2026-03-30', 100_000);
+    inDue('2026-03-12', 1_000_000);
+    outDue('2026-03-13', 400_000);
+    outDue('2026-03-30', 100_000);
 
     $week1 = forecastFor(User::factory()->owner()->create())['company']['buckets'][0];
 

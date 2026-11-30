@@ -13,7 +13,6 @@ class MonthlySummaryRowData extends Data
     public function __construct(
         public int $employeeId,
         public string $name,
-        public string $officeName,
         public int $expectedMinutes,
         public int $workedMinutes,
         public int $toMakeUpMinutes,
@@ -36,7 +35,6 @@ class MonthlySummaryRowData extends Data
         return new self(
             employeeId: $employee->id,
             name: $employee->name,
-            officeName: $employee->office->name ?? '',
             expectedMinutes: $summary['expected'],
             workedMinutes: $summary['worked'],
             toMakeUpMinutes: $summary['to_make_up'],

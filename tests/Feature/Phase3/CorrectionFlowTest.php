@@ -8,7 +8,6 @@ use App\Models\AttendanceSession;
 use App\Models\AttendanceSetting;
 use App\Models\CorrectionRequest;
 use App\Models\Employee;
-use App\Models\Office;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -28,7 +27,7 @@ function correctionAt(string $dateTime): CarbonImmutable
  */
 function correctionEmployee(object $test): Employee
 {
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create();
+    $employee = Employee::factory()->create();
     $code = app(AttendanceCode::class)->generate($employee);
 
     $test->post(route('work.enter'), ['code' => $code])->assertRedirect(route('work.show'));
@@ -108,7 +107,7 @@ test('a malformed end time is refused before anything is written', function () {
 test('an employee cannot correct another employee session', function () {
     CarbonImmutable::setTestNow(correctionAt('2026-11-17 08:00:00'));
     correctionEmployee($this);
-    $other = Employee::factory()->forOffice(Office::factory()->create())->create();
+    $other = Employee::factory()->create();
     $session = autoClosedSession($other);
 
     $this->post(route('work.correct', $session), ['ended_at' => '18:30'])

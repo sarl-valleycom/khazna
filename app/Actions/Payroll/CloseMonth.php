@@ -26,16 +26,15 @@ class CloseMonth
     public function __construct(private readonly PayrollCalculator $calculator) {}
 
     /**
-     * What closing the month would do. Writes nothing (FR-SAL-05). With an actor, only the
-     * employees that user may see are included; without one (a console run) everyone is.
+     * What closing the month would do, for every payable employee. Writes nothing (FR-SAL-05).
      *
      * @return array<int, PayrollLineData>
      */
-    public function preview(CarbonImmutable $month, ?User $actor = null): array
+    public function preview(CarbonImmutable $month): array
     {
         $first = $month->startOfMonth();
 
-        return $this->lines($first, $this->calculator->payableEmployees($first, $actor));
+        return $this->lines($first, $this->calculator->payableEmployees($first));
     }
 
     /**
@@ -66,7 +65,7 @@ class CloseMonth
             // Lock the people first, then read their salaries. A raise being saved at this moment
             // (SetSalary locks the same row) is either fully in these figures or waits until the
             // month is closed and is then refused as falling inside it.
-            $employees = $this->calculator->payableEmployees($first, $actor, lock: true)->keyBy('id');
+            $employees = $this->calculator->payableEmployees($first, lock: true)->keyBy('id');
 
             foreach ($this->lines($first, $employees->values()) as $line) {
                 if ($line->state !== 'ready') {
@@ -88,7 +87,6 @@ class CloseMonth
                         'kind' => DueKind::Salary,
                         'direction' => Direction::Out,
                         'employee_id' => $employee->id,
-                        'office_id' => $employee->office_id,
                         'category_id' => $category->id,
                         'period' => $first->toDateString(),
                         'due_on' => $dueOn,
@@ -177,7 +175,6 @@ class CloseMonth
         return new PayrollLineData(
             employeeId: $employee->id,
             employeeName: $employee->name,
-            officeName: $employee->office->name ?? '',
             salaryCents: $figures['salary'],
             bonusCents: $figures['bonuses'],
             deductionCents: $figures['deductions'],

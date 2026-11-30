@@ -20,7 +20,7 @@ class AttendanceCorrectionController extends Controller
 
         $rows = CorrectionRequest::query()
             ->pending()
-            ->with(['employee:id,name,office_id', 'employee.office:id,name', 'session'])
+            ->with(['employee:id,name', 'session'])
             ->orderBy('created_at')
             ->get()
             ->map(fn (CorrectionRequest $request): CorrectionRequestData => CorrectionRequestData::fromRequest($request))

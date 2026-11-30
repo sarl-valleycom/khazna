@@ -11,7 +11,6 @@ class AttendancePresenceData extends Data
     public function __construct(
         public int $employeeId,
         public string $name,
-        public string $officeName,
         public string $state,
         public string $stateLabel,
         public ?string $since,

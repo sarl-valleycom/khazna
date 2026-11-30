@@ -11,6 +11,7 @@ use App\Models\Due;
 use App\Models\DueReminder;
 use App\Models\Office;
 use App\Models\Setting;
+use App\Models\Supplier;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
@@ -24,13 +25,13 @@ afterEach(function () {
 });
 
 /**
- * A client with an office, which dues and contracts require.
+ * A client. Clients, like their dues, belong to no office.
  *
  * @param  array<string, mixed>  $attributes
  */
 function triageClient(array $attributes = []): Client
 {
-    return Client::factory()->forOffice(Office::factory()->create())->create($attributes);
+    return Client::factory()->create($attributes);
 }
 
 /** Wednesday 11 March 2026, Algiers. The Saturday-to-Friday week ends on Friday 13 March. */
@@ -163,12 +164,8 @@ test('an unknown tab falls back to Overdue', function () {
 
 test('filters narrow both the rows and the tab counts', function () {
     triageNow();
-    $office = Office::factory()->create();
-    $otherOffice = Office::factory()->create();
-    $managerA = User::factory()->accountManager()->forOffice($office->id)->create();
-    $managerB = User::factory()->accountManager()->forOffice($otherOffice->id)->create();
-    $clientA = Client::factory()->forManager($managerA)->forOffice($office)->create();
-    $clientB = Client::factory()->forManager($managerB)->forOffice($otherOffice)->create();
+    $clientA = Client::factory()->create();
+    $clientB = Client::factory()->create();
     triageDue($clientA, '2026-03-01', 100, ['direction' => Direction::In, 'kind' => DueKind::Saas]);
     triageDue($clientA, '2026-03-02', 200, ['direction' => Direction::Out, 'kind' => DueKind::Expense]);
     triageDue($clientB, '2026-03-03', 400, ['direction' => Direction::In, 'kind' => DueKind::Project]);
@@ -181,62 +178,58 @@ test('filters narrow both the rows and the tab counts', function () {
         ->and($count(['direction' => 'out']))->toBe(['count' => 1, 'total' => 200])
         ->and($count(['kind' => 'project']))->toBe(['count' => 1, 'total' => 400])
         ->and($count(['client' => $clientA->id]))->toBe(['count' => 2, 'total' => 300])
-        ->and($count(['office' => $otherOffice->id]))->toBe(['count' => 1, 'total' => 400])
-        ->and($count(['assignee' => $managerA->id]))->toBe(['count' => 2, 'total' => 300])
-        ->and($count(['assignee' => $managerA->id, 'direction' => 'in']))->toBe(['count' => 1, 'total' => 100]);
+        ->and($count(['client' => $clientA->id, 'direction' => 'in']))->toBe(['count' => 1, 'total' => 100]);
 });
 
-test('FR-TRI-09: an account manager sees only their own clients', function () {
+test('FR-TRI-09: an account manager sees the dues of every client, but never costs', function () {
     triageNow();
     $office = Office::factory()->create();
-    $mine = User::factory()->accountManager()->forOffice($office->id)->create();
-    $theirs = User::factory()->accountManager()->forOffice($office->id)->create();
-    $myClient = Client::factory()->forManager($mine)->forOffice($office)->create();
-    $theirClient = Client::factory()->forManager($theirs)->forOffice($office)->create();
-    $own = triageDue($myClient, '2026-03-01', 100);
-    triageDue($theirClient, '2026-03-02', 900);
+    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
+    $clientA = Client::factory()->create();
+    $clientB = Client::factory()->create();
+    triageDue($clientA, '2026-03-01', 100);
+    triageDue($clientB, '2026-03-02', 900);
+    Due::factory()->forSupplier(Supplier::factory()->create())->create([
+        'period' => '2026-03-03',
+        'due_on' => '2026-03-03',
+        'amount_due_cents' => 5_000,
+    ]);
 
-    $response = $this->actingAs($mine)->get(route('home'));
+    $response = $this->actingAs($manager)->get(route('home'));
 
-    expect(triageTabs($response)['overdue'])->toBe(['count' => 1, 'total' => 100]);
+    expect(triageTabs($response)['overdue'])->toBe(['count' => 2, 'total' => 1_000]);
 
     $response->assertInertia(fn (Assert $page) => $page
-        ->has('dues.data', 1)
-        ->where('dues.data.0.id', $own->id)
-        ->has('clients', 1)
-        ->where('clients.0.id', $myClient->id)
-        ->where('assignees', [])
-        ->where('officeOptions', []));
-
-    // Filtering by someone else's client or manager cannot widen the scope.
-    $this->actingAs($mine)->get(route('home', ['client' => $theirClient->id]))
-        ->assertInertia(fn (Assert $page) => $page->has('dues.data', 0));
-    $this->actingAs($mine)->get(route('home', ['assignee' => $theirs->id]))
-        ->assertInertia(fn (Assert $page) => $page->has('dues.data', 0));
+        ->has('dues.data', 2)
+        ->has('clients', 2)
+        ->missing('assignees')
+        ->missing('officeOptions'));
 });
 
-test('SRS scenario 21: a user restricted to office 1 sees only office 1 and direct links are denied', function () {
+test('SRS scenario 21: a user restricted to office 1 sees every due, but only office 1 accounts', function () {
     triageNow();
     $one = Office::factory()->create();
     $two = Office::factory()->create();
     $finance = User::factory()->finance()->forOffice($one->id)->create();
-    $clientOne = Client::factory()->forOffice($one)->create();
-    $clientTwo = Client::factory()->forOffice($two)->create();
-    $dueOne = triageDue($clientOne, '2026-03-01', 100);
+    $clientOne = Client::factory()->create();
+    $clientTwo = Client::factory()->create();
+    triageDue($clientOne, '2026-03-01', 100);
     $dueTwo = triageDue($clientTwo, '2026-03-01', 900);
+    $accountOne = Account::factory()->forOffice($one)->create();
     $accountTwo = Account::factory()->forOffice($two)->create();
 
+    // Dues are company-wide; the accounts money can go into are the office's own.
     $this->actingAs($finance)->get(route('home'))
         ->assertInertia(fn (Assert $page) => $page
-            ->has('dues.data', 1)
-            ->where('dues.data.0.id', $dueOne->id)
-            ->where('officeOptions', [])
-            ->has('paymentAccounts', 0));
+            ->has('dues.data', 2)
+            ->missing('officeOptions')
+            ->has('paymentAccounts', 1)
+            ->where('paymentAccounts.0.id', $accountOne->id));
 
     $this->get(route('accounts.show', $accountTwo))->assertForbidden();
-    $this->get(route('clients.show', $clientTwo))->assertForbidden();
-    $this->post(route('dues.reminders.store', $dueTwo))->assertForbidden();
-    $this->patch(route('dues.postpone', $dueTwo), ['new_due_on' => '2026-04-01', 'reason' => 'x'])->assertForbidden();
+    $this->get(route('clients.show', $clientTwo))->assertOk();
+    $this->patch(route('dues.postpone', $dueTwo), ['new_due_on' => '2026-04-01', 'reason' => 'Asked for more time.'])
+        ->assertSessionHasNoErrors();
 });
 
 test('Needs attention lists active contracts with no further due scheduled', function () {
@@ -244,7 +237,6 @@ test('Needs attention lists active contracts with no further due scheduled', fun
     $client = triageClient();
     $make = fn (array $attributes) => Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'status' => ContractStatus::Active,
         'cycle' => 'monthly',
         'starts_on' => '2025-06-15',
@@ -295,7 +287,7 @@ test('rows are ordered by due date and paginated', function () {
 test('the triage page loads without lazy-loading or extra queries per row', function () {
     triageNow();
     $client = triageClient();
-    $account = Account::factory()->forOffice($client->office)->create();
+    $account = Account::factory()->forOffice(Office::factory()->create())->create();
 
     foreach (range(1, 12) as $day) {
         triageDue($client, '2026-03-0'.min($day, 9));
@@ -341,7 +333,7 @@ test('the reminder uses the owner-edited template and the contract name', functi
     triageNow();
     Setting::put(Setting::REMINDER_TEMPLATE, 'Salam {client}: {amount} ({contract}) avant le {date}. {unknown}');
     $client = triageClient(['name' => 'Amine', 'phone' => '0661 23 45 67']);
-    $contract = Contract::factory()->create(['client_id' => $client->id, 'office_id' => $client->office_id]);
+    $contract = Contract::factory()->create(['client_id' => $client->id]);
     $due = triageDue($client, '2026-03-20', 500_000, ['contract_id' => $contract->id]);
 
     $this->actingAs(User::factory()->owner()->create())
@@ -352,13 +344,13 @@ test('the reminder uses the owner-edited template and the contract name', functi
 
 test('a reminder needs a valid phone and an open due the user can see', function () {
     triageNow();
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $stranger = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $manager = User::factory()->accountManager()->forOffice(Office::factory()->create()->id)->create();
+    $client = Client::factory()->create();
     $due = triageDue($client, '2026-03-15');
+    $cost = Due::factory()->forSupplier(Supplier::factory()->create())->create(['due_on' => '2026-03-15', 'period' => '2026-03-15']);
 
-    $this->actingAs($stranger)->postJson(route('dues.reminders.store', $due))->assertForbidden();
+    // Account managers never see a cost, so they cannot send a reminder for one.
+    $this->actingAs($manager)->postJson(route('dues.reminders.store', $cost))->assertForbidden();
 
     $due->update(['status' => DueStatus::Paid, 'amount_paid_cents' => $due->amount_due_cents]);
     $this->actingAs($manager)->postJson(route('dues.reminders.store', $due))->assertForbidden();

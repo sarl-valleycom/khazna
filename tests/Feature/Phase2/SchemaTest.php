@@ -64,13 +64,12 @@ test('a salary can only be due once per employee and month', function () {
 });
 
 test('dues and contracts can belong to a supplier or an employee instead of a client', function () {
-    $office = Office::factory()->create();
     $supplier = Supplier::factory()->create(['name' => 'Hosting SARL']);
-    $employee = Employee::factory()->forOffice($office)->create(['name' => 'Karim']);
+    $employee = Employee::factory()->create(['name' => 'Karim']);
 
-    $supplierDue = Due::factory()->forSupplier($supplier, $office)->create();
+    $supplierDue = Due::factory()->forSupplier($supplier)->create();
     $salaryDue = Due::factory()->forEmployee($employee, '2026-03-01')->create();
-    $clientDue = Due::factory()->forClient(Client::factory()->forOffice($office)->create(['name' => 'Alpha']))->create();
+    $clientDue = Due::factory()->forClient(Client::factory()->create(['name' => 'Alpha']))->create();
 
     $loaded = Due::query()->withParties()->orderBy('id')->get();
 
@@ -81,7 +80,6 @@ test('dues and contracts can belong to a supplier or an employee instead of a cl
     $contract = Contract::factory()->create([
         'client_id' => null,
         'supplier_id' => $supplier->id,
-        'office_id' => $office->id,
         'direction' => Direction::Out,
         'type' => 'recurring_cost',
     ]);
@@ -91,7 +89,7 @@ test('dues and contracts can belong to a supplier or an employee instead of a cl
 
 test('a milestone waiting for delivery has no date, is never overdue and sits in no time-based tab', function () {
     CarbonImmutable::setTestNow('2026-03-11 10:00:00');
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $waiting = Due::factory()->forClient($client)->waitingForDelivery()->create(['amount_due_cents' => 900_000]);
     $owner = User::factory()->owner()->create();
 
@@ -113,7 +111,7 @@ test('a milestone waiting for delivery has no date, is never overdue and sits in
 
 test('salary dues are visible to people with the salary permission and to nobody else', function () {
     $office = Office::factory()->create();
-    $employee = Employee::factory()->forOffice($office)->create();
+    $employee = Employee::factory()->create();
     $due = Due::factory()->forEmployee($employee, '2026-03-01')->create(['amount_due_cents' => 5_500_000]);
 
     $owner = User::factory()->owner()->create();
@@ -137,7 +135,7 @@ test('salary dues are visible to people with the salary permission and to nobody
 test('a due that is only open money out never appears for account managers', function () {
     $office = Office::factory()->create();
     $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    Due::factory()->forSupplier(Supplier::factory()->create(), $office)->create();
+    Due::factory()->forSupplier(Supplier::factory()->create())->create();
 
     expect(Due::query()->visibleTo($manager)->count())->toBe(0);
 });

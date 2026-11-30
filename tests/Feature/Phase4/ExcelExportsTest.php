@@ -11,7 +11,6 @@ use App\Models\Contract;
 use App\Models\Due;
 use App\Models\Employee;
 use App\Models\Office;
-use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -57,8 +56,7 @@ test('guests are sent to the login for every export', function () {
 
 test('the clients export has a bold frozen header and one row per client', function () {
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create(['name' => 'Algiers HQ']);
-    exportClient(['name' => 'Amal Trading', 'phone' => '0555123456', 'office_id' => $office->id, 'notes' => 'VIP']);
+    exportClient(['name' => 'Amal Trading', 'phone' => '0555123456', 'notes' => 'VIP']);
 
     $response = $this->get(route('clients.export'));
     $sheet = exportSheet($response);
@@ -70,7 +68,9 @@ test('the clients export has a bold frozen header and one row per client', funct
         ->and($sheet->getFreezePane())->toBe('A2')
         ->and(exportRows($sheet))->toHaveCount(1)
         ->and(exportRows($sheet)[0][1])->toBe('Amal Trading')
-        ->and(exportRows($sheet)[0][8])->toBe('Algiers HQ');
+        ->and(exportRows($sheet)[0][6])->toBe('VIP')
+        // Clients have no account manager or office, so the sheet ends at Notes.
+        ->and($sheet->getHighestColumn())->toBe('G');
 
     expect($response->headers->get('content-disposition'))->toContain('khazna-clients-');
 });
@@ -131,16 +131,14 @@ test('a chunked export never skips or repeats a row when names tie', function ()
         ->and($ids->unique())->toHaveCount(10);
 });
 
-test('an account manager exports only their own clients', function () {
-    $manager = $this->actingAsRole(Role::AccountManager);
-    $other = User::factory()->accountManager()->create();
-    exportClient(['name' => 'Mine', 'account_manager_id' => $manager->id]);
-    exportClient(['name' => 'Not mine', 'account_manager_id' => $other->id]);
+test('an account manager in any office exports every client', function () {
+    $this->actingAsRole(Role::AccountManager, ['office_id' => Office::factory()->create()->id]);
+    exportClient(['name' => 'Alpha']);
+    exportClient(['name' => 'Beta']);
 
     $rows = exportRows(exportSheet($this->get(route('clients.export'))));
 
-    expect($rows)->toHaveCount(1)
-        ->and($rows[0][1])->toBe('Mine');
+    expect(collect($rows)->pluck(1)->all())->toBe(['Alpha', 'Beta']);
 });
 
 test('the contracts export applies the status filter and writes money and dates as numbers', function () {
@@ -161,17 +159,17 @@ test('the contracts export applies the status filter and writes money and dates 
     expect($sheet->getTitle())->toBe('Contracts')
         ->and($rows)->toHaveCount(1)
         ->and($rows[0][1])->toBe('Amal Trading')
-        ->and((float) $rows[0][5])->toBe(12500.5)
-        ->and(Date::excelToDateTimeObject($rows[0][7])->format('Y-m-d'))->toBe('2026-03-15')
-        ->and($rows[0][8])->toBeNull()
-        ->and($sheet->getStyle('F2')->getNumberFormat()->getFormatCode())->toBe('#,##0.00')
-        ->and($sheet->getStyle('H2')->getNumberFormat()->getFormatCode())->toBe('yyyy-mm-dd');
+        ->and((float) $rows[0][4])->toBe(12500.5)
+        ->and(Date::excelToDateTimeObject($rows[0][6])->format('Y-m-d'))->toBe('2026-03-15')
+        ->and($rows[0][7])->toBeNull()
+        ->and($sheet->getStyle('E2')->getNumberFormat()->getFormatCode())->toBe('#,##0.00')
+        ->and($sheet->getStyle('G2')->getNumberFormat()->getFormatCode())->toBe('yyyy-mm-dd');
 });
 
 test('the dues export follows the chosen tab and writes the amounts in DA', function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-18 12:00:00', 'Africa/Algiers'));
     $this->actingAsRole(Role::Owner);
-    $client = exportClient(['name' => 'Amal Trading', 'office_id' => Office::factory()->create()->id]);
+    $client = exportClient(['name' => 'Amal Trading']);
     Due::factory()->forClient($client)->create([
         'due_on' => '2026-11-10',
         'period' => '2026-11-10',
@@ -186,18 +184,18 @@ test('the dues export follows the chosen tab and writes the amounts in DA', func
 
     expect($overdue)->toHaveCount(1)
         ->and($overdue[0][1])->toBe('Amal Trading')
-        ->and((float) $overdue[0][9])->toBe(50000.0)
-        ->and((float) $overdue[0][10])->toBe(10000.5)
-        ->and((float) $overdue[0][11])->toBe(39999.5)
-        ->and($overdue[0][13])->toBe('Overdue')
+        ->and((float) $overdue[0][8])->toBe(50000.0)
+        ->and((float) $overdue[0][9])->toBe(10000.5)
+        ->and((float) $overdue[0][10])->toBe(39999.5)
+        ->and($overdue[0][12])->toBe('Overdue')
         ->and($month)->toHaveCount(1);
 });
 
 test('a finance user cannot export salary dues, and the owner can', function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-18 12:00:00', 'Africa/Algiers'));
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create(['name' => 'Karim']);
+    $employee = Employee::factory()->create(['name' => 'Karim']);
     Due::factory()->forEmployee($employee, '2026-10-01')->create(['due_on' => '2026-11-05']);
-    Due::factory()->forClient(exportClient(['name' => 'Amal Trading', 'office_id' => Office::factory()->create()->id]))->create(['due_on' => '2026-11-05']);
+    Due::factory()->forClient(exportClient(['name' => 'Amal Trading']))->create(['due_on' => '2026-11-05']);
 
     $this->actingAsRole(Role::Finance);
     $finance = exportRows(exportSheet($this->get(route('dues.export', ['tab' => 'overdue']))));
@@ -218,8 +216,8 @@ test('the needs-attention tab has no export', function () {
 
 test('the sessions export is owner only and carries the screen numbers', function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-18 12:00:00', 'Africa/Algiers'));
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create(['name' => 'Karim']);
-    $other = Employee::factory()->forOffice(Office::factory()->create())->create(['name' => 'Sara']);
+    $employee = Employee::factory()->create(['name' => 'Karim']);
+    $other = Employee::factory()->create(['name' => 'Sara']);
     AttendanceSession::factory()->create([
         'employee_id' => $employee->id,
         'started_at' => CarbonImmutable::parse('2026-11-16 09:03:00', 'Africa/Algiers')->utc(),
@@ -244,18 +242,18 @@ test('the sessions export is owner only and carries the screen numbers', functio
     expect($sheet->getTitle())->toBe('Sessions')
         ->and($rows)->toHaveCount(1)
         ->and($rows[0][1])->toBe('Karim')
-        ->and(Date::excelToDateTimeObject($rows[0][3])->format('Y-m-d'))->toBe('2026-11-16')
-        ->and($rows[0][4])->toBe('09:03')
-        ->and($rows[0][5])->toBe('17:10')
-        ->and($rows[0][9])->toBe(487)
-        ->and($rows[0][10])->toBe('8h 07m')
-        ->and($rows[0][11])->toBe('Finished the audit.');
+        ->and(Date::excelToDateTimeObject($rows[0][2])->format('Y-m-d'))->toBe('2026-11-16')
+        ->and($rows[0][3])->toBe('09:03')
+        ->and($rows[0][4])->toBe('17:10')
+        ->and($rows[0][8])->toBe(487)
+        ->and($rows[0][9])->toBe('8h 07m')
+        ->and($rows[0][10])->toBe('Finished the audit.');
 });
 
 test('a zero amount is written as zero, not left as an empty cell', function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-18 12:00:00', 'Africa/Algiers'));
     $this->actingAsRole(Role::Owner);
-    Due::factory()->forClient(exportClient(['name' => 'Amal Trading', 'office_id' => Office::factory()->create()->id]))->create([
+    Due::factory()->forClient(exportClient(['name' => 'Amal Trading']))->create([
         'due_on' => '2026-11-10',
         'period' => '2026-11-10',
         'amount_due_cents' => 5000000,
@@ -264,8 +262,8 @@ test('a zero amount is written as zero, not left as an empty cell', function () 
 
     $sheet = exportSheet($this->get(route('dues.export', ['tab' => 'overdue'])));
 
-    // K is "Paid (DA)", M is "Credit (DA)": both are zero here and must still be cells with a 0 in them.
-    expect($sheet->getCell('K2')->getValue())->toBe(0.0)
-        ->and($sheet->getCell('K2')->getDataType())->toBe('n')
-        ->and($sheet->getCell('M2')->getValue())->toBe(0.0);
+    // J is "Paid (DA)", L is "Credit (DA)": both are zero here and must still be cells with a 0 in them.
+    expect($sheet->getCell('J2')->getValue())->toBe(0.0)
+        ->and($sheet->getCell('J2')->getDataType())->toBe('n')
+        ->and($sheet->getCell('L2')->getValue())->toBe(0.0);
 });

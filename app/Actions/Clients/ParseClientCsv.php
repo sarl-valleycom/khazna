@@ -2,26 +2,23 @@
 
 namespace App\Actions\Clients;
 
-use App\Enums\Role;
 use App\Models\Client;
-use App\Models\User;
 use App\Support\Phone;
-use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
 
 class ParseClientCsv
 {
     /**
      * @return array{
-     *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, manager_email: string|null, reason: string|null}>,
-     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null, account_manager_id: int, office_id: int|null}>,
+     *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>,
+     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>,
      *     total_count: int,
      *     valid_count: int,
      *     invalid_count: int,
      *     duplicate_count: int
      * }
      */
-    public function handle(string $contents, User $actor): array
+    public function handle(string $contents): array
     {
         $contents = $this->utf8($contents);
         $delimiter = $this->delimiter($contents);
@@ -44,7 +41,7 @@ class ParseClientCsv
         }
 
         $columns = $this->columns($header);
-        $missing = array_diff(['name', 'phone', 'account_manager_email'], array_keys($columns));
+        $missing = array_diff(['name', 'phone'], array_keys($columns));
 
         if ($missing !== []) {
             fclose($stream);
@@ -54,7 +51,6 @@ class ParseClientCsv
             ]));
         }
 
-        $managers = $this->managers($actor);
         $rows = [];
         $validData = [];
         $seenPhones = [];
@@ -74,7 +70,6 @@ class ParseClientCsv
             $email = $this->field($record, $columns, 'email');
             $address = $this->field($record, $columns, 'address');
             $notes = $this->field($record, $columns, 'notes');
-            $managerEmail = strtolower($this->field($record, $columns, 'account_manager_email'));
             $errors = [];
 
             if ($name === '') {
@@ -107,20 +102,10 @@ class ParseClientCsv
                 $errors[] = __('Notes must be 5000 characters or less.');
             }
 
-            $manager = $managerEmail === '' ? null : ($managers[$managerEmail] ?? null);
-
-            if ($managerEmail === '') {
-                $errors[] = __('Account manager email is required.');
-            } elseif (filter_var($managerEmail, FILTER_VALIDATE_EMAIL) === false) {
-                $errors[] = __('Enter a valid account manager email.');
-            } elseif ($manager === null) {
-                $errors[] = __('No active account manager with this email.');
-            }
-
             $status = $errors === [] ? 'valid' : 'invalid';
             $reason = $errors === [] ? null : implode(' ', $errors);
 
-            if ($status === 'valid' && $normalizedPhone !== null && $manager !== null) {
+            if ($status === 'valid' && $normalizedPhone !== null) {
                 if (isset($seenPhones[$normalizedPhone])) {
                     $status = 'duplicate';
                     $reason = (string) __('Same phone as line :line.', ['line' => $seenPhones[$normalizedPhone]]);
@@ -133,8 +118,6 @@ class ParseClientCsv
                         'email' => $email === '' ? null : $email,
                         'address' => $address === '' ? null : $address,
                         'notes' => $notes === '' ? null : $notes,
-                        'account_manager_id' => $manager->id,
-                        'office_id' => $actor->office_id ?? $manager->office_id,
                     ];
                 }
             }
@@ -144,7 +127,6 @@ class ParseClientCsv
                 'status' => $status,
                 'name' => $name === '' ? null : $name,
                 'phone_display' => Phone::formatLocal($phone),
-                'manager_email' => $managerEmail === '' ? null : $managerEmail,
                 'reason' => $reason,
             ];
         }
@@ -235,9 +217,6 @@ class ParseClientCsv
             'phone_number' => 'phone',
             'mobile' => 'phone',
             'contact_person' => 'contact',
-            'account_manager' => 'account_manager_email',
-            'account_manager_e_mail' => 'account_manager_email',
-            'manager_email' => 'account_manager_email',
         ];
 
         $columns = [];
@@ -287,33 +266,8 @@ class ParseClientCsv
     }
 
     /**
-     * @return array<string, User>
-     */
-    private function managers(User $actor): array
-    {
-        $managers = User::query()
-            ->where('role', Role::AccountManager->value)
-            ->where('active', true)
-            ->when(
-                $actor->office_id !== null,
-                fn (Builder $query): Builder => $query->where(
-                    fn (Builder $query): Builder => $query->whereNull('office_id')->orWhere('office_id', $actor->office_id),
-                ),
-            )
-            ->get(['id', 'name', 'email', 'office_id']);
-
-        $map = [];
-
-        foreach ($managers as $manager) {
-            $map[strtolower($manager->email)] = $manager;
-        }
-
-        return $map;
-    }
-
-    /**
-     * @param  list<array{line: int, status: string, name: string|null, phone_display: string|null, manager_email: string|null, reason: string|null}>  $rows
-     * @param  array<int, array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null, account_manager_id: int, office_id: int|null}>  $validData
+     * @param  list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>  $rows
+     * @param  array<int, array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>  $validData
      * @param  array<string, int>  $seenPhones
      */
     private function flagExistingPhones(array &$rows, array &$validData, array $seenPhones): void

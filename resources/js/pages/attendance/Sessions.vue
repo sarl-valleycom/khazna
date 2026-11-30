@@ -42,7 +42,6 @@ type Props = {
     direction: 'asc' | 'desc';
     filters: App.Data.AttendanceFiltersData;
     employees: App.Data.AttendanceEmployeeOptionData[];
-    offices: App.Data.OfficeOptionData[];
     statuses: Array<{ value: string; label: string }>;
 };
 
@@ -109,7 +108,6 @@ const hasFilters = computed(
     () =>
         props.filters.q !== '' ||
         props.filters.employee !== null ||
-        props.filters.office !== null ||
         props.filters.status !== '' ||
         props.filters.from !== null ||
         props.filters.to !== null,
@@ -123,7 +121,6 @@ function clearFilters() {
     updateQuery({
         q: null,
         employee: null,
-        office: null,
         status: null,
         from: null,
         to: null,
@@ -226,36 +223,6 @@ function reviewTone(status: string): string {
 
             <div class="w-full sm:w-44">
                 <label class="mb-1 block text-xs text-muted-foreground"
-                    >Office</label
-                >
-                <Select
-                    :model-value="
-                        props.filters.office === null
-                            ? 'all'
-                            : String(props.filters.office)
-                    "
-                    @update:model-value="
-                        (value) => choose('office', String(value))
-                    "
-                >
-                    <SelectTrigger aria-label="Office">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">All offices</SelectItem>
-                        <SelectItem
-                            v-for="office in props.offices"
-                            :key="office.id"
-                            :value="String(office.id)"
-                        >
-                            {{ office.name }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-            </div>
-
-            <div class="w-full sm:w-44">
-                <label class="mb-1 block text-xs text-muted-foreground"
                     >Status</label
                 >
                 <Select
@@ -330,9 +297,6 @@ function reviewTone(status: string): string {
             <template #cell="{ row, column }">
                 <template v-if="column.key === 'employeeName'">
                     <p class="font-medium">{{ row.employeeName }}</p>
-                    <p class="text-xs text-muted-foreground">
-                        {{ row.officeName }}
-                    </p>
                 </template>
                 <template v-else-if="column.key === 'startedAt'">
                     {{ formatDateTime(String(row.startedAt)) }}

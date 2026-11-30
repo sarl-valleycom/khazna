@@ -48,10 +48,6 @@ class ContractIndexQuery
             $query->where('client_id', $filters->client);
         }
 
-        if ($filters->office !== null) {
-            $query->where('office_id', $filters->office);
-        }
-
         $direction = $filters->direction === 'asc' ? 'asc' : 'desc';
 
         // The id makes the order unique, so paging and chunked exports never skip or repeat a row.

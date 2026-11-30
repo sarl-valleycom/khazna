@@ -12,8 +12,6 @@ class AttendanceEmployeeOptionData extends Data
     public function __construct(
         public int $id,
         public string $name,
-        public int $officeId,
-        public string $officeName,
     ) {}
 
     public static function fromEmployee(Employee $employee): self
@@ -21,8 +19,6 @@ class AttendanceEmployeeOptionData extends Data
         return new self(
             id: $employee->id,
             name: $employee->name,
-            officeId: $employee->office_id,
-            officeName: $employee->office->name ?? '',
         );
     }
 }

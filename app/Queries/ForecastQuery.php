@@ -17,10 +17,10 @@ use Illuminate\Support\Collection;
 /**
  * Cash forecast, bucketed by week (FR-DSH-03..05, 2.7).
  *
- * It starts from the real balances of the accounts in scope, never a typed figure.
- * An office is forecast with its own accounts against its own dues, because cash in
- * one office cannot pay the other office's salaries until it is transferred: the
- * company total can look healthy while one office is short (SRS scenario 24).
+ * It starts from the real balances of the accounts the user may see, never a typed
+ * figure, and runs every open due against them. Dues are company-wide (they carry
+ * no office), so there is one forecast; only the starting cash depends on which
+ * office's accounts the user may see.
  *
  * Rules:
  *  - an open money-in due counts at its remaining amount on its due date;
@@ -40,8 +40,7 @@ class ForecastQuery
      * @return array{
      *     days: int,
      *     includesPayroll: bool,
-     *     company: array<string, mixed>,
-     *     offices: array<int, array<string, mixed>>
+     *     company: array<string, mixed>
      * }
      */
     public function handle(User $user, int $days, bool $includeOverdueIn, ?CarbonImmutable $today = null): array
@@ -74,25 +73,14 @@ class ForecastQuery
             ->orderBy('id')
             ->get();
 
+        // A user restricted to one office starts from that office's cash.
         $onlyOffice = $offices->count() === 1 ? $offices->first() : null;
-
-        $scopes = $offices->map(fn (Office $office): array => $this->scope(
-            $office->name,
-            $office->id,
-            $accounts->where('office_id', $office->id),
-            $dues->where('office_id', $office->id),
-            $reconciled,
-            $today,
-            $days,
-            $includeOverdueIn,
-        ))->values()->all();
 
         return [
             'days' => $days,
             'includesPayroll' => $user->can('view-salaries'),
             'company' => $this->scope(
                 $onlyOffice !== null ? $onlyOffice->name : __('Company'),
-                null,
                 $accounts,
                 $dues,
                 $reconciled,
@@ -100,7 +88,6 @@ class ForecastQuery
                 $days,
                 $includeOverdueIn,
             ),
-            'offices' => $scopes,
         ];
     }
 
@@ -110,7 +97,7 @@ class ForecastQuery
      * @param  Collection<int, mixed>  $reconciled
      * @return array<string, mixed>
      */
-    private function scope(string $label, ?int $officeId, Collection $accounts, Collection $dues, Collection $reconciled, CarbonImmutable $today, int $days, bool $includeOverdueIn): array
+    private function scope(string $label, Collection $accounts, Collection $dues, Collection $reconciled, CarbonImmutable $today, int $days, bool $includeOverdueIn): array
     {
         $bucketCount = (int) ceil($days / 7);
         $buckets = [];
@@ -198,7 +185,6 @@ class ForecastQuery
 
         return [
             'label' => $label,
-            'officeId' => $officeId,
             'startBalanceCents' => $start,
             'endBalanceCents' => $running,
             'lowestBalanceCents' => $lowest,

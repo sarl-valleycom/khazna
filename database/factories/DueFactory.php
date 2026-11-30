@@ -8,7 +8,6 @@ use App\Enums\DueStatus;
 use App\Models\Client;
 use App\Models\Due;
 use App\Models\Employee;
-use App\Models\Office;
 use App\Models\Supplier;
 use App\Support\AlgerianDate;
 use Carbon\CarbonImmutable;
@@ -30,7 +29,6 @@ class DueFactory extends Factory
             'direction' => Direction::In,
             'contract_id' => null,
             'client_id' => Client::factory(),
-            'office_id' => Office::factory(),
             'period' => $dueOn->toDateString(),
             'due_on' => $dueOn->toDateString(),
             'amount_due_cents' => fake()->numberBetween(1, 5000) * 1000,
@@ -41,12 +39,11 @@ class DueFactory extends Factory
         ];
     }
 
-    public function forSupplier(Supplier $supplier, Office $office): static
+    public function forSupplier(Supplier $supplier): static
     {
         return $this->state(fn (): array => [
             'client_id' => null,
             'supplier_id' => $supplier->id,
-            'office_id' => $office->id,
             'direction' => Direction::Out,
             'kind' => DueKind::Expense,
         ]);
@@ -60,7 +57,6 @@ class DueFactory extends Factory
         return $this->state(fn (): array => [
             'client_id' => null,
             'employee_id' => $employee->id,
-            'office_id' => $employee->office_id,
             'direction' => Direction::Out,
             'kind' => DueKind::Salary,
             'period' => $period->toDateString(),
@@ -75,9 +71,6 @@ class DueFactory extends Factory
 
     public function forClient(Client $client): static
     {
-        return $this->state(fn (): array => [
-            'client_id' => $client->id,
-            'office_id' => $client->office_id,
-        ]);
+        return $this->state(fn (): array => ['client_id' => $client->id]);
     }
 }

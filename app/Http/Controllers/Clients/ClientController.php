@@ -2,33 +2,27 @@
 
 namespace App\Http\Controllers\Clients;
 
-use App\Actions\Clients\CascadeClientOffice;
-use App\Data\AccountManagerOptionData;
 use App\Data\ClientFiltersData;
 use App\Data\ClientRowData;
 use App\Data\ClientShowData;
 use App\Data\ContractData;
 use App\Data\DueRowData;
-use App\Data\OfficeOptionData;
 use App\Data\PaymentRowData;
 use App\Enums\ContractStatus;
 use App\Enums\Direction;
 use App\Enums\DueKind;
 use App\Enums\DueStatus;
-use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Clients\ClientRequest;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Due;
-use App\Models\Office;
 use App\Models\Payment;
 use App\Models\User;
 use App\Queries\ClientIndexQuery;
 use App\Queries\PaymentAccountOptionsQuery;
 use App\Support\Money;
 use App\Support\Phone;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -48,7 +42,7 @@ class ClientController extends Controller
         }
 
         $filters = ClientFiltersData::fromRequest($request);
-        $clients = $query->handle($actor, $filters);
+        $clients = $query->handle($filters);
 
         return Inertia::render('clients/Index', [
             'clients' => $clients->getCollection()
@@ -61,9 +55,6 @@ class ClientController extends Controller
             'sort' => $filters->sort,
             'direction' => $filters->direction,
             'filters' => $filters,
-            'managers' => $this->managers($actor),
-            'offices' => $this->offices($actor),
-            'canAssignManager' => $actor->isOwner() || $actor->isFinance(),
             'canImport' => $actor->can('import', Client::class),
         ]);
     }
@@ -77,8 +68,6 @@ class ClientController extends Controller
         if (! $actor instanceof User) {
             abort(403);
         }
-
-        $client->load(['accountManager:id,name,email,office_id', 'office:id,name']);
 
         $contracts = $client->contracts()
             ->visibleTo($actor)
@@ -99,7 +88,7 @@ class ClientController extends Controller
         $payments = Payment::query()
             ->visibleTo($actor)
             ->whereHas('due', fn ($query) => $query->where('client_id', $client->id))
-            ->with(['due.client:id,name,account_manager_id', 'account:id,name', 'recorder:id,name'])
+            ->with(['due.client:id,name', 'account:id,name,office_id', 'recorder:id,name'])
             ->orderByDesc('paid_on')
             ->orderByDesc('id')
             ->limit(50)
@@ -141,13 +130,7 @@ class ClientController extends Controller
     {
         $this->authorize('create', Client::class);
 
-        $actor = $request->user();
-
-        if (! $actor instanceof User) {
-            abort(403);
-        }
-
-        Client::query()->create($this->attributes($request, $actor));
+        Client::query()->create($this->attributes($request));
 
         return to_route('clients.index', [], 303)->with('success', __('Client created.'));
     }
@@ -156,17 +139,7 @@ class ClientController extends Controller
     {
         $this->authorize('update', $client);
 
-        $actor = $request->user();
-
-        if (! $actor instanceof User) {
-            abort(403);
-        }
-
-        $client->update($this->attributes($request, $actor));
-
-        if ($client->wasChanged('office_id')) {
-            app(CascadeClientOffice::class)->handle($client);
-        }
+        $client->update($this->attributes($request));
 
         return to_route('clients.show', $client, 303)->with('success', __('Client updated.'));
     }
@@ -192,33 +165,11 @@ class ClientController extends Controller
     }
 
     /**
-     * @return array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null, account_manager_id: int, office_id: int|null}
+     * @return array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}
      */
-    private function attributes(ClientRequest $request, User $actor): array
+    private function attributes(ClientRequest $request): array
     {
         $validated = $request->validated();
-        $manager = User::query()->whereKey($validated['account_manager_id'])->firstOrFail();
-
-        if ($actor->isAccountManager()) {
-            $manager = $actor;
-        }
-
-        if ($actor->office_id !== null
-            && $manager->office_id !== null
-            && $manager->office_id !== $actor->office_id) {
-            throw ValidationException::withMessages([
-                'account_manager_id' => __('Choose an account manager from your office.'),
-            ]);
-        }
-
-        $officeId = $actor->office_id ?? $validated['office_id'] ?? $manager->office_id;
-
-        if ($manager->office_id !== null && $officeId !== $manager->office_id) {
-            throw ValidationException::withMessages([
-                'office_id' => __("The client must be in the account manager's office."),
-            ]);
-        }
-
         $phone = Phone::normalize($validated['phone']);
 
         if ($phone === null) {
@@ -234,8 +185,6 @@ class ClientController extends Controller
             'email' => $this->nullable($validated['email'] ?? null),
             'address' => $this->nullable($validated['address'] ?? null),
             'notes' => $this->nullable($validated['notes'] ?? null),
-            'account_manager_id' => $manager->id,
-            'office_id' => $officeId,
         ];
     }
 
@@ -270,52 +219,5 @@ class ClientController extends Controller
             'value' => $direction->value,
             'label' => $direction->label(),
         ], Direction::cases());
-    }
-
-    /**
-     * @return list<AccountManagerOptionData>
-     */
-    private function managers(User $actor): array
-    {
-        if ($actor->isAccountManager()) {
-            $actor->loadMissing('office:id,name');
-
-            return [AccountManagerOptionData::fromUser($actor)];
-        }
-
-        $managers = User::query()
-            ->with('office:id,name')
-            ->where('role', Role::AccountManager->value)
-            ->when(
-                $actor->office_id !== null,
-                fn (Builder $query): Builder => $query->where(
-                    fn (Builder $query): Builder => $query->whereNull('office_id')->orWhere('office_id', $actor->office_id),
-                ),
-            )
-            ->orderBy('name')
-            ->get()
-            ->map(fn (User $manager): AccountManagerOptionData => AccountManagerOptionData::fromUser($manager))
-            ->all();
-
-        return array_values($managers);
-    }
-
-    /**
-     * @return list<OfficeOptionData>
-     */
-    private function offices(User $actor): array
-    {
-        $offices = Office::query()
-            ->visibleTo($actor)
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Office $office): OfficeOptionData => new OfficeOptionData(
-                id: $office->id,
-                name: $office->name,
-                city: $office->city,
-            ))
-            ->all();
-
-        return array_values($offices);
     }
 }

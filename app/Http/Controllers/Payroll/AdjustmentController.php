@@ -29,9 +29,8 @@ class AdjustmentController extends Controller
         $month = $this->month($this->queryString($request, 'month'));
 
         $adjustments = SalaryAdjustment::query()
-            ->with(['employee' => fn ($query) => $query->select('id', 'name', 'office_id')->withTrashed(), 'account:id,name'])
+            ->with(['employee' => fn ($query) => $query->select('id', 'name')->withTrashed(), 'account:id,name'])
             ->whereDate('month', $month->toDateString())
-            ->whereHas('employee', fn ($query) => $query->visibleTo($actor))
             ->orderBy('type')
             ->orderBy('id')
             ->get()
@@ -55,7 +54,6 @@ class AdjustmentController extends Controller
             'monthLabel' => $month->format('F Y'),
             'adjustments' => $adjustments,
             'employees' => Employee::query()
-                ->visibleTo($actor)
                 ->where('status', EmployeeStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'name'])
@@ -72,7 +70,7 @@ class AdjustmentController extends Controller
     public function store(AdjustmentRequest $request, AddAdjustment $add): RedirectResponse
     {
         $actor = $this->actor($request);
-        $employee = Employee::query()->visibleTo($actor)->findOrFail($request->integer('employee_id'));
+        $employee = Employee::query()->findOrFail($request->integer('employee_id'));
         $this->authorize('setSalary', $employee);
 
         $data = $request->validated();

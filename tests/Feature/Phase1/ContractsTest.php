@@ -9,7 +9,6 @@ use App\Models\Activity;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Office;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -30,7 +29,6 @@ function contractPayload(Client $client, array $overrides = []): array
         'ends_on' => null,
         'auto_renew' => true,
         'notes' => 'Renewed yearly.',
-        'office_id' => $client->office_id,
         ...$overrides,
     ];
 }
@@ -43,50 +41,28 @@ test('guests are redirected from the contract pages', function () {
     $this->get(route('contracts.attachment', $contract))->assertRedirect(route('login'));
 });
 
-test('roles only see contracts in their scope', function () {
+test('contracts are company-wide: every role sees them, whatever their office', function () {
     $office = Office::factory()->create();
-    $otherOffice = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $otherManager = User::factory()->accountManager()->forOffice($otherOffice->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
-    $otherClient = Client::factory()->forManager($otherManager)->forOffice($otherOffice)->create();
-    $contract = Contract::factory()->create(['client_id' => $client->id, 'office_id' => $office->id]);
-    $otherContract = Contract::factory()->create(['client_id' => $otherClient->id, 'office_id' => $otherOffice->id]);
+    $contract = Contract::factory()->create(['client_id' => Client::factory()->create()->id]);
+    $otherContract = Contract::factory()->create(['client_id' => Client::factory()->create()->id]);
 
-    $this->actingAsRole(Role::Owner);
+    foreach ([Role::Owner, Role::Finance, Role::AccountManager] as $role) {
+        $this->actingAsRole($role, ['office_id' => $office->id]);
 
-    $this->get(route('contracts.index'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('contracts/Index')
-            ->has('contracts', 2));
+        $this->get(route('contracts.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('contracts/Index')
+                ->has('contracts', 2));
 
-    $this->actingAsRole(Role::Finance, ['office_id' => $office->id]);
-
-    $this->get(route('contracts.index'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->has('contracts', 1)
-            ->where('contracts.0.id', $contract->id));
-
-    $this->get(route('contracts.show', $otherContract))->assertForbidden();
-
-    $this->actingAs($manager);
-
-    $this->get(route('contracts.index'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->has('contracts', 1)
-            ->where('contracts.0.id', $contract->id));
-
-    $this->get(route('contracts.show', $otherContract))->assertForbidden();
+        $this->get(route('contracts.show', $contract))->assertOk();
+        $this->get(route('contracts.show', $otherContract))->assertOk();
+    }
 });
 
 test('the owner creates a SaaS renewal with fixed type direction and status', function () {
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
 
     $response = $this->post(route('contracts.store'), contractPayload($client, [
         'notes' => '  Signed renewal.  ',
@@ -106,15 +82,12 @@ test('the owner creates a SaaS renewal with fixed type direction and status', fu
         ->and($contract->auto_renew)->toBeTrue()
         ->and($contract->notes)->toBe('Signed renewal.')
         ->and($contract->client_id)->toBe($client->id)
-        ->and($contract->office_id)->toBe($office->id)
         ->and(Activity::query()->where('subject_type', Contract::class)->count())->toBe(1);
 });
 
 test('contract validation rejects bad amounts cycles dates and attachments', function () {
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
 
     $this->post(route('contracts.store'), contractPayload($client, [
         'amount_cents' => 0,
@@ -132,48 +105,29 @@ test('contract validation rejects bad amounts cycles dates and attachments', fun
     expect(Contract::query()->count())->toBe(0);
 });
 
-test('an account manager creates contracts for their own clients and office only', function () {
-    $office = Office::factory()->create();
-    $otherOffice = Office::factory()->create();
-    $manager = $this->actingAsRole(Role::AccountManager, ['office_id' => $office->id]);
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
-    $foreignClient = Client::factory()->forOffice($otherOffice)->create();
+test('a contract needs no office, whoever creates it', function () {
+    $client = Client::factory()->create();
 
-    $this->post(route('contracts.store'), contractPayload($client, [
-        'office_id' => $otherOffice->id,
-    ]))->assertSessionHasNoErrors()->assertStatus(303);
+    $this->actingAsRole(Role::AccountManager, ['office_id' => Office::factory()->create()->id]);
+    $this->post(route('contracts.store'), contractPayload($client))
+        ->assertSessionHasNoErrors()->assertStatus(303);
 
-    expect(Contract::query()->firstOrFail()->office_id)->toBe($office->id);
-
-    $this->post(route('contracts.store'), contractPayload($foreignClient))
-        ->assertSessionHasErrors('client_id');
-
-    expect(Contract::query()->count())->toBe(1);
-});
-
-test('a contract needs an office when neither the actor nor the client has one', function () {
     $this->actingAsRole(Role::Owner);
-    $client = Client::factory()->create(['office_id' => null]);
+    $this->post(route('contracts.store'), contractPayload($client))
+        ->assertSessionHasNoErrors()->assertStatus(303);
 
-    $this->post(route('contracts.store'), contractPayload($client, [
-        'office_id' => null,
-    ]))->assertSessionHasErrors('office_id');
-
-    expect(Contract::query()->count())->toBe(0);
+    expect(Contract::query()->count())->toBe(2);
 });
 
 test('a contract can be updated without changing its client or type', function () {
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
         'amount_cents' => 1_000_000,
         'cycle' => Cycle::Monthly,
     ]);
-    $otherClient = Client::factory()->forOffice($office)->create();
+    $otherClient = Client::factory()->create();
 
     $this->patch(route('contracts.update', $contract), contractPayload($contract->client, [
         'client_id' => $otherClient->id,
@@ -239,31 +193,28 @@ test('contract status transitions require a reason and are audited', function ()
     expect($contract->refresh()->status)->toBe(ContractStatus::Canceled);
 });
 
-test('another account manager cannot change a contract status', function () {
-    $office = Office::factory()->create();
-    $contract = Contract::factory()->create(['office_id' => $office->id]);
-    $this->actingAsRole(Role::AccountManager, ['office_id' => $office->id]);
+test('an account manager in any office changes the status of a client contract', function () {
+    $contract = Contract::factory()->create();
+    $this->actingAsRole(Role::AccountManager, ['office_id' => Office::factory()->create()->id]);
 
     $this->patch(route('contracts.status', $contract), [
         'status' => 'paused',
-        'reason' => 'Nope.',
-    ])->assertForbidden();
+        'reason' => 'Client asked us to pause.',
+    ])->assertStatus(303);
+
+    expect($contract->refresh()->status)->toBe(ContractStatus::Paused);
 });
 
-test('contracts can be searched and filtered by status and office', function () {
+test('contracts can be searched and filtered by status', function () {
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $otherOffice = Office::factory()->create();
-    $client = Client::factory()->forOffice($office)->create(['name' => 'Alpha Telecom']);
-    $otherClient = Client::factory()->forOffice($otherOffice)->create(['name' => 'Beta Hosting']);
+    $client = Client::factory()->create(['name' => 'Alpha Telecom']);
+    $otherClient = Client::factory()->create(['name' => 'Beta Hosting']);
     $match = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
         'status' => ContractStatus::Paused,
     ]);
     Contract::factory()->create([
         'client_id' => $otherClient->id,
-        'office_id' => $otherOffice->id,
     ]);
 
     $this->get(route('contracts.index', ['q' => 'alpha']))
@@ -271,17 +222,12 @@ test('contracts can be searched and filtered by status and office', function () 
 
     $this->get(route('contracts.index', ['status' => 'paused']))
         ->assertInertia(fn (Assert $page) => $page->has('contracts', 1)->where('contracts.0.id', $match->id));
-
-    $this->get(route('contracts.index', ['office' => $otherOffice->id]))
-        ->assertInertia(fn (Assert $page) => $page->has('contracts', 1)->where('contracts.0.officeId', $otherOffice->id));
 });
 
 test('an attachment is stored privately and served safely', function () {
     Storage::fake('local');
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
 
     $this->post(route('contracts.store'), contractPayload($client, [
         'attachment' => UploadedFile::fake()->create('signed.pdf', 100, 'application/pdf'),
@@ -316,11 +262,10 @@ test('an attachment is stored privately and served safely', function () {
 
 test('a client page lists its visible contracts', function () {
     $office = Office::factory()->create();
-    $manager = $this->actingAsRole(Role::AccountManager, ['office_id' => $office->id]);
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $this->actingAsRole(Role::AccountManager, ['office_id' => $office->id]);
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
     ]);
 
     $this->get(route('clients.show', $client))
@@ -340,9 +285,7 @@ test('contracts cannot be permanently deleted', function () {
 
 test('the contract form can create and update a client contract with the null ids it always sends', function () {
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
 
     // Exactly what the browser form posts: every id key is present, the unused ones as null,
     // and an empty milestones list for a type that has none.
