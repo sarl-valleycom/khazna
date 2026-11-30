@@ -94,10 +94,11 @@ class ClientController extends Controller
             ->limit(50)
             ->get();
 
+        // Company-wide like the dues, so it agrees with what they show as paid. The payment
+        // list above stays limited to the accounts the viewer may see.
         $totalCollected = (int) Payment::query()
-            ->visibleTo($actor)
             ->notReversed()
-            ->whereHas('due', fn ($query) => $query->where('client_id', $client->id)->where('direction', Direction::In->value))
+            ->whereHas('due', fn ($query) => $query->visibleTo($actor)->where('client_id', $client->id)->where('direction', Direction::In->value))
             ->sum('amount_cents');
 
         $paymentOptions = app(PaymentAccountOptionsQuery::class)->handle($actor, [$client->id]);

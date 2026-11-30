@@ -40,7 +40,8 @@ class ForecastQuery
      * @return array{
      *     days: int,
      *     includesPayroll: bool,
-     *     company: array<string, mixed>
+     *     company: array<string, mixed>,
+     *     cashOffice: string|null
      * }
      */
     public function handle(User $user, int $days, bool $includeOverdueIn, ?CarbonImmutable $today = null): array
@@ -73,14 +74,16 @@ class ForecastQuery
             ->orderBy('id')
             ->get();
 
-        // A user restricted to one office starts from that office's cash.
-        $onlyOffice = $offices->count() === 1 ? $offices->first() : null;
+        // A user restricted to one office starts from that office's cash only: the other
+        // offices' balances are not theirs to see. The dues are still the company's, so
+        // the page says so rather than presenting it as that office's own forecast.
+        $cashOffice = $user->office_id !== null ? $offices->first()?->name : null;
 
         return [
             'days' => $days,
             'includesPayroll' => $user->can('view-salaries'),
             'company' => $this->scope(
-                $onlyOffice !== null ? $onlyOffice->name : __('Company'),
+                $cashOffice !== null ? __(':office cash, company dues', ['office' => $cashOffice]) : __('Company'),
                 $accounts,
                 $dues,
                 $reconciled,
@@ -88,6 +91,7 @@ class ForecastQuery
                 $days,
                 $includeOverdueIn,
             ),
+            'cashOffice' => $cashOffice,
         ];
     }
 

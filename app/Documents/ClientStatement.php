@@ -46,12 +46,12 @@ class ClientStatement
             ->orderBy('id')
             ->get();
 
-        // A payment shows to whoever may see it: an office-restricted viewer only gets the
-        // money that went into their office's accounts.
+        // The statement goes to the client, so it lists every payment on the client's dues,
+        // whichever office's account received it; otherwise the "paid" figures of the dues
+        // table would not add up. It shows no account, so no office's accounts are exposed.
         $payments = Payment::query()
-            ->visibleTo($viewer)
             ->notReversed()
-            ->whereHas('due', fn ($due) => $due->where('client_id', $client->id))
+            ->whereHas('due', fn ($due) => $due->visibleTo($viewer)->where('client_id', $client->id))
             ->whereDate('paid_on', '>=', $from->toDateString())
             ->whereDate('paid_on', '<=', $to->toDateString())
             ->with('due:id,description,period,due_on,kind')

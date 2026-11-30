@@ -163,6 +163,7 @@ test('there is one forecast for the company, over every office account', functio
 
     // Dues carry no office, so they are run against the cash of every office together.
     expect($forecast)->not->toHaveKey('offices')
+        ->and($forecast['cashOffice'])->toBeNull()
         ->and($forecast['company']['label'])->toBe('Company')
         ->and($forecast['company']['startBalanceCents'])->toBe(58_000_000)
         ->and($forecast['company']['endBalanceCents'])->toBe(46_000_000)
@@ -234,8 +235,9 @@ test('a user restricted to an office forecasts from that office\'s cash', functi
 
     $forecast = forecastFor($finance);
 
-    // Only their office's accounts start the forecast; the dues are company-wide.
-    expect($forecast['company']['label'])->toBe('Mine')
+    // Only their office's accounts start the forecast; the dues are company-wide, and it says so.
+    expect($forecast['company']['label'])->toBe('Mine cash, company dues')
+        ->and($forecast['cashOffice'])->toBe('Mine')
         ->and($forecast['company']['startBalanceCents'])->toBe(1_000_000)
         ->and($forecast['company']['endBalanceCents'])->toBe(8_000_000);
 });

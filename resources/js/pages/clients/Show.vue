@@ -202,6 +202,12 @@ const manualDueOpen = ref(false);
             <Card>
                 <CardHeader>
                     <CardTitle>Payment history</CardTitle>
+                    <p
+                        v-if="page.props.auth.user?.officeId"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Only payments into your office's accounts are listed.
+                    </p>
                 </CardHeader>
                 <CardContent v-if="props.payments.length > 0" class="p-0">
                     <div class="divide-y">

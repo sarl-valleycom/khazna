@@ -133,8 +133,9 @@ class Contract extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
+        // whereHas also leaves out contracts of deleted clients, as before.
         if ($user->role === Role::AccountManager) {
-            $query->whereNotNull($this->qualifyColumn('client_id'));
+            $query->whereHas('client');
         }
     }
 

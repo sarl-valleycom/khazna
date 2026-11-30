@@ -29,7 +29,7 @@ class AdjustmentController extends Controller
         $month = $this->month($this->queryString($request, 'month'));
 
         $adjustments = SalaryAdjustment::query()
-            ->with(['employee' => fn ($query) => $query->select('id', 'name')->withTrashed(), 'account:id,name'])
+            ->with(['employee' => fn ($query) => $query->select('id', 'name')->withTrashed(), 'account:id,name,office_id'])
             ->whereDate('month', $month->toDateString())
             ->orderBy('type')
             ->orderBy('id')
@@ -44,7 +44,13 @@ class AdjustmentController extends Controller
                 'amountFormatted' => Money::fromCents($adjustment->amount_cents)->format(),
                 'reason' => $adjustment->reason,
                 'paidOn' => $adjustment->paid_on?->toDateString(),
-                'accountName' => $adjustment->account->name ?? null,
+                // Salaries are company-wide, but an office-restricted user never learns which
+                // of another office's accounts an advance came out of.
+                'accountName' => $adjustment->account === null
+                    ? null
+                    : ($actor->office_id === null || $adjustment->account->office_id === $actor->office_id
+                        ? $adjustment->account->name
+                        : __('Another office')),
             ])
             ->values()
             ->all();

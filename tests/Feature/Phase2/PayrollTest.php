@@ -4,6 +4,7 @@ use App\Actions\Payments\RecordPayment;
 use App\Actions\Payments\ReversePayment;
 use App\Actions\Payroll\CloseMonth;
 use App\Data\PaymentInput;
+use App\Enums\AdjustmentType;
 use App\Enums\Direction;
 use App\Enums\DueKind;
 use App\Enums\DueStatus;
@@ -476,4 +477,31 @@ test('the employee page carries what the advance quick action needs, for salary 
     $this->actingAs(User::factory()->finance()->create())->get(route('employees.show', $employee))->assertInertia(fn (Assert $page) => $page
         ->where('accounts', [])
         ->where('adjustmentTypes', []));
+});
+
+test('an office-restricted user sees every advance, but not which other office\'s account paid it', function () {
+    config()->set('khazna.finance_can_view_salaries', true);
+    $mine = Office::factory()->create();
+    $employee = Employee::factory()->earning(5_000_000, '2025-01-01')->create();
+    $own = Account::factory()->forOffice($mine)->create(['name' => 'Near cash']);
+    $far = Account::factory()->create(['name' => 'Far cash']);
+
+    foreach ([$own, $far] as $account) {
+        SalaryAdjustment::query()->create([
+            'employee_id' => $employee->id,
+            'month' => '2026-03-01',
+            'type' => AdjustmentType::Advance,
+            'amount_cents' => 100_000,
+            'reason' => 'Advance',
+            'account_id' => $account->id,
+            'paid_on' => '2026-03-05',
+        ]);
+    }
+
+    $this->actingAs(User::factory()->finance()->forOffice($mine->id)->create())
+        ->get(route('payroll.adjustments', ['month' => '2026-03']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('adjustments', 2)
+            ->where('adjustments.0.accountName', 'Near cash')
+            ->where('adjustments.1.accountName', 'Another office'));
 });

@@ -136,9 +136,10 @@ class Due extends Model
             $query->whereNull($this->qualifyColumn('employee_id'));
         }
 
-        // Account managers deal with clients only: no supplier or expense dues.
+        // Account managers deal with clients only: no supplier or expense dues, and
+        // nothing of a deleted client.
         if ($user->role === Role::AccountManager) {
-            $query->whereNotNull($this->qualifyColumn('client_id'));
+            $query->whereHas('client');
         }
     }
 

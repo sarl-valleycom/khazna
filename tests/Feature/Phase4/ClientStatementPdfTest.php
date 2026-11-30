@@ -141,7 +141,7 @@ test('a bad or reversed period is handled, and a huge one is refused', function 
     $this->get(route('clients.statement', ['client' => $client, 'from' => '2000-01-01', 'to' => '2026-11-30']))->assertStatus(422);
 });
 
-test('an account manager prints the statement of any client, with only the payments made into their office', function () {
+test('an office-restricted account manager prints a complete statement for any client', function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-18 12:00:00', 'Africa/Algiers'));
     $office = Office::factory()->create();
     $this->actingAsRole(Role::AccountManager, ['office_id' => $office->id]);
@@ -152,10 +152,11 @@ test('an account manager prints the statement of any client, with only the payme
 
     $text = pdfText($this->get(route('clients.statement', $client))->assertOk());
 
-    // Dues are company-wide; a payment belongs to the office of the account it went into.
+    // The client's document lists every payment on its dues, whichever office received it,
+    // so the dues table and the payments add up.
     expect($text)->toContain('Hosting plan')
         ->and($text)->toContain('HERE-REF')
-        ->and($text)->not->toContain('ELSEWHERE-REF');
+        ->and($text)->toContain('ELSEWHERE-REF');
 });
 
 test('the statement never shows another client dues or payments', function () {

@@ -202,7 +202,9 @@ test('a restricted user sees every contract of a client, and only the payments m
         ->assertInertia(fn (Assert $page) => $page
             ->has('contracts', 2)
             ->has('payments', 1)
-            ->where('payments.0.id', $here->id));
+            ->where('payments.0.id', $here->id)
+            // The total agrees with the dues: every payment, whichever office received it.
+            ->where('totalCollectedCents', $here->amount_cents * 2));
 });
 
 test('the CSV template can be downloaded', function () {
