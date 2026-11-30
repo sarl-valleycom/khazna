@@ -175,7 +175,7 @@ test('rebalancing refuses a plan that a payment has overtaken', function () {
     $account = Account::factory()->forOffice($office)->create(['opening_date' => '2026-01-01']);
     $owner = User::factory()->owner()->create();
     $this->actingAs($owner)->post(route('contracts.store'), [
-        'type' => 'custom_project', 'client_id' => $client->id, 'office_id' => $office->id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
+        'type' => 'custom_project', 'client_id' => $client->id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
         'milestones' => [
             ['label' => 'A', 'mode' => 'percent', 'value' => 50, 'trigger' => 'delivery'],
             ['label' => 'B', 'mode' => 'percent', 'value' => 50, 'trigger' => 'delivery'],
@@ -201,13 +201,12 @@ test('rebalancing refuses a plan that a payment has overtaken', function () {
 
 test('someone deactivated during a month is still paid for it, and not for the months after', function () {
     fixNow();
-    $office = Office::factory()->create();
     $owner = $this->actingAsRole(Role::Owner);
     $employee = Employee::factory()->earning(6_000_000, '2025-01-01')->create(['name' => 'Leaver']);
     $stayer = Employee::factory()->earning(5_000_000, '2025-01-01')->create();
 
     // Deactivated on 2 April: the date is kept.
-    $this->patch(route('employees.update', $employee), ['name' => 'Leaver', 'office_id' => $office->id, 'status' => 'inactive'])->assertSessionHasNoErrors();
+    $this->patch(route('employees.update', $employee), ['name' => 'Leaver', 'status' => 'inactive'])->assertSessionHasNoErrors();
     expect($employee->refresh()->left_on->toDateString())->toBe('2026-04-02');
 
     $march = collect(app(CloseMonth::class)->preview(CarbonImmutable::parse('2026-03-01')))->pluck('employeeId')->all();
@@ -219,7 +218,7 @@ test('someone deactivated during a month is still paid for it, and not for the m
         ->and($may)->not->toContain($employee->id)->toContain($stayer->id);
 
     // Reactivating clears the date.
-    $this->patch(route('employees.update', $employee), ['name' => 'Leaver', 'office_id' => $office->id, 'status' => 'active']);
+    $this->patch(route('employees.update', $employee), ['name' => 'Leaver', 'status' => 'active']);
     expect($employee->refresh()->left_on)->toBeNull();
 });
 

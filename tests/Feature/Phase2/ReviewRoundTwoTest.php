@@ -41,11 +41,10 @@ function roundNow(): void
 /** @return array{contract: Contract, client: Client, owner: User} */
 function projectWithMilestones(): array
 {
-    $office = Office::factory()->create();
     $client = Client::factory()->create();
     $owner = User::factory()->owner()->create();
     test()->actingAs($owner)->post(route('contracts.store'), [
-        'type' => 'custom_project', 'client_id' => $client->id, 'office_id' => $office->id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
+        'type' => 'custom_project', 'client_id' => $client->id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
         'milestones' => [
             ['label' => 'Deposit', 'mode' => 'percent', 'value' => 40, 'trigger' => 'date', 'due_on' => '2026-05-01'],
             ['label' => 'Beta', 'mode' => 'percent', 'value' => 30, 'trigger' => 'delivery'],
@@ -181,7 +180,7 @@ test('recategorizing a cost contract moves its open dues, and not the ones alrea
     $open = Due::factory()->forSupplier($supplier)->create(['contract_id' => $contract->id, 'category_id' => $hosting->id, 'due_on' => '2026-04-10', 'period' => '2026-04-10', 'amount_due_cents' => 500_000]);
 
     $this->patch(route('contracts.update', $contract), [
-        'type' => 'recurring_cost', 'supplier_id' => $supplier->id, 'category_id' => $tools->id, 'office_id' => $office->id,
+        'type' => 'recurring_cost', 'supplier_id' => $supplier->id, 'category_id' => $tools->id,
         'amount_cents' => 500_000, 'cycle' => 'monthly', 'starts_on' => '2026-01-10', 'auto_renew' => true,
     ])->assertSessionHasNoErrors();
 

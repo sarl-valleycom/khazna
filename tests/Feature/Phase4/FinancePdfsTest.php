@@ -108,7 +108,7 @@ test('the monthly summary totals money in, money out, outstanding and salaries b
     ]);
 
     // Salaries: 60 000.00 base + 5 000.00 bonus - 10 000.00 advance = 55 000.00 net.
-    $employee = finEmployee(['office_id' => $account->office_id]);
+    $employee = finEmployee();
     finAdjust($employee, AdjustmentType::Bonus, 500_000, 'Good month');
     finAdjust($employee, AdjustmentType::Advance, 1_000_000, 'Advance');
 
@@ -132,7 +132,7 @@ test('without the salary permission the document has no salary block and no payr
     $owner = User::factory()->owner()->create();
     $account = finAccount();
     finIncome($owner, $account, 3_000_000, '2026-03-05');
-    $employee = finEmployee(['office_id' => $account->office_id]);
+    $employee = finEmployee();
     finAdjust($employee, AdjustmentType::Bonus, 500_000, 'Good month');
 
     $this->actingAsRole(Role::Finance);

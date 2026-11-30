@@ -181,7 +181,7 @@ test('updating a cost contract without sending its type keeps it a cost contract
     $supplier = Supplier::factory()->create();
     $category = Category::named('Hosting');
     $payload = [
-        'type' => 'recurring_cost', 'supplier_id' => $supplier->id, 'category_id' => $category->id, 'office_id' => $office->id,
+        'type' => 'recurring_cost', 'supplier_id' => $supplier->id, 'category_id' => $category->id,
         'amount_cents' => 1_500_000, 'cycle' => 'monthly', 'starts_on' => '2026-03-01', 'ends_on' => null, 'auto_renew' => true, 'notes' => null,
     ];
 
@@ -206,11 +206,10 @@ test('updating a cost contract without sending its type keeps it a cost contract
 test('a project milestone falling due is not an upcoming renewal', function () {
     thirdNow();
     $owner = User::factory()->owner()->create();
-    $office = Office::factory()->create();
     $client = Client::factory()->create();
 
     $this->actingAs($owner)->post(route('contracts.store'), [
-        'type' => 'custom_project', 'client_id' => $client->id, 'office_id' => $office->id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
+        'type' => 'custom_project', 'client_id' => $client->id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
         'milestones' => [
             ['label' => 'Deposit', 'mode' => 'percent', 'value' => 50, 'trigger' => 'date', 'due_on' => '2026-04-10'],
             ['label' => 'Launch', 'mode' => 'percent', 'value' => 50, 'trigger' => 'delivery'],
