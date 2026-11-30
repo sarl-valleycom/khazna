@@ -153,21 +153,14 @@ class ClientImportController extends Controller
     {
         $this->authorize('import', Client::class);
 
-        $content = "\xEF\xBB\xBF".implode(',', [
-            'name',
-            'contact',
-            'phone',
-            'email',
-            'address',
-            'notes',
-        ])."\n".implode(',', [
-            'Example company',
-            'Example contact',
-            '0550 12 34 56',
-            'contact@example.com',
-            '1 Example street, Algiers',
-            '',
-        ])."\n";
+        // fputcsv quotes the address, whose comma would otherwise split it into two columns.
+        $stream = fopen('php://temp', 'r+');
+        abort_if($stream === false, 500);
+        fputcsv($stream, ['name', 'contact', 'phone', 'email', 'address', 'notes'], ',', '"', '\\');
+        fputcsv($stream, ['Example company', 'Example contact', '0550 12 34 56', 'contact@example.com', '1 Example street, Algiers', ''], ',', '"', '\\');
+        rewind($stream);
+        $content = "\xEF\xBB\xBF".stream_get_contents($stream);
+        fclose($stream);
 
         return response($content, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',

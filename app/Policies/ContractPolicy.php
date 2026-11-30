@@ -38,10 +38,10 @@ class ContractPolicy
         return $this->canSee($user, $contract);
     }
 
-    /** Contracts are company-wide; account managers only deal with client contracts. */
+    /** Contracts are company-wide; account managers only deal with live clients' contracts. */
     private function canSee(User $user, Contract $contract): bool
     {
         return ! $user->isAccountManager()
-            || $contract->client_id !== null;
+            || $contract->hasLiveClient();
     }
 }

@@ -46,7 +46,8 @@ class CloseMonth
      *
      * With `$pay`, each due that is created is also paid in full, from that employee's own
      * account on the given date, in the same transaction: if any payment is refused (or an
-     * employee has no account), nothing is closed.
+     * employee has no account), nothing is closed. Closing covers every employee of the
+     * company, so only a user who may use every office's accounts can pay at close.
      *
      * @param  array<int|string, int>  $amounts  Amount in cents to use instead of the net, keyed by employee id.
      * @param  array{accounts: array<int|string, int|string>, method: string, paid_on: string}|null  $pay
@@ -54,6 +55,12 @@ class CloseMonth
      */
     public function handle(CarbonImmutable $month, ?User $actor = null, array $amounts = [], ?array $pay = null): array
     {
+        if ($pay !== null && $actor?->office_id !== null) {
+            throw ValidationException::withMessages([
+                'pay' => __('Paying at close covers every employee, so only a user who sees every office can do it. Close the month, then pay each salary from Triage.'),
+            ]);
+        }
+
         $first = $month->startOfMonth();
         $dueDay = max(1, min(28, (int) Setting::current(Setting::SALARY_DUE_DAY, (string) config('khazna.salary_due_day'))));
         $dueOn = $first->addMonthNoOverflow()->day($dueDay)->toDateString();

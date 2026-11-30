@@ -139,6 +139,22 @@ class Contract extends Model
         }
     }
 
+    /**
+     * Whether this belongs to a client that still exists: a soft-deleted client's records
+     * are hidden from account managers. Uses the loaded relation when there is one, so a
+     * list never lazy-loads it.
+     */
+    public function hasLiveClient(): bool
+    {
+        if ($this->client_id === null) {
+            return false;
+        }
+
+        return $this->relationLoaded('client')
+            ? $this->client !== null
+            : $this->client()->exists();
+    }
+
     public function forceDelete(): ?bool
     {
         throw new LogicException(__('Contracts are soft-deleted and cannot be permanently deleted.'));

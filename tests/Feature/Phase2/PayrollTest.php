@@ -505,3 +505,29 @@ test('an office-restricted user sees every advance, but not which other office\'
             ->where('adjustments.0.accountName', 'Near cash')
             ->where('adjustments.1.accountName', 'Another office'));
 });
+
+test('only a user who sees every office can pay salaries at close', function () {
+    config()->set('khazna.finance_can_view_salaries', true);
+    CarbonImmutable::setTestNow('2026-04-10 09:00:00');
+    $office = Office::factory()->create();
+    $employee = Employee::factory()->earning(5_000_000, '2025-01-01')->create();
+    $account = Account::factory()->forOffice($office)->create(['opening_date' => '2026-01-01']);
+    $finance = User::factory()->finance()->forOffice($office->id)->create();
+
+    $this->actingAs($finance)->get(route('payroll.close', ['month' => '2026-03']))
+        ->assertInertia(fn (Assert $page) => $page->where('canPayAtClose', false));
+
+    $this->post(route('payroll.close.store'), [
+        'month' => '2026-03',
+        'pay' => ['accounts' => [$employee->id => $account->id], 'method' => 'cash', 'paid_on' => '2026-04-05'],
+    ])->assertSessionHasErrors('pay');
+
+    expect(Due::query()->count())->toBe(0);
+
+    // Closing without paying still works for them.
+    $this->post(route('payroll.close.store'), ['month' => '2026-03'])->assertSessionHasNoErrors();
+    expect(Due::query()->count())->toBe(1);
+
+    $this->actingAs(User::factory()->owner()->create())->get(route('payroll.close', ['month' => '2026-03']))
+        ->assertInertia(fn (Assert $page) => $page->where('canPayAtClose', true));
+});

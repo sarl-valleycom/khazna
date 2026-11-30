@@ -35,6 +35,7 @@ type Props = {
     totalFormatted: string;
     result: { created: number; existing: number; skipped: number } | null;
     accounts: App.Data.PaymentAccountData[];
+    canPayAtClose: boolean;
     methods: Array<{ value: string; label: string }>;
 };
 
@@ -376,7 +377,14 @@ function money(cents: number): string {
                 />
             </CardContent>
         </Card>
-        <Card v-if="props.readyCount > 0">
+        <p
+            v-if="props.readyCount > 0 && !props.canPayAtClose"
+            class="text-sm text-muted-foreground"
+        >
+            Closing covers every employee, so salaries are paid one by one from
+            Triage, each from an account of your office.
+        </p>
+        <Card v-if="props.readyCount > 0 && props.canPayAtClose">
             <CardContent class="space-y-4 p-4">
                 <div class="flex items-center gap-2">
                     <Checkbox id="pay-now" v-model="payNow" />

@@ -330,7 +330,7 @@ The company has two offices in different cities, and each holds its own cash, CC
 | FR-OFF-01 | The owner can create and deactivate offices (name, city). At least one office exists | M | 1 |
 | FR-OFF-02 | A user can be restricted to one office. A restricted user sees and uses only that office's money accounts (payments, transfers, entries, reconciliation, reports), and only the payments made into them. An unrestricted user sees all offices | M | 1 |
 | FR-OFF-03 | Each money account belongs to one office. Clients, contracts, dues and employees belong to no office | M | 1 |
-| FR-OFF-04 | Account lists and the cash report can be filtered by office (the dashboard filter is FR-DSH-08) | M | 1 |
+| FR-OFF-04 | The cash report can be filtered by office (the dashboard filter is FR-DSH-08). The account list groups accounts by office | M | 1 |
 | FR-OFF-05 | A report shows money in, money out and balance per office, including inter-office transfers | S | 2 |
 
 **Accounts and ledger**

@@ -8,7 +8,10 @@ use App\Enums\Role;
 use App\Models\Activity;
 use App\Models\Client;
 use App\Models\Contract;
+use App\Models\Due;
 use App\Models\Office;
+use App\Models\Payment;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -315,4 +318,22 @@ test('a client contract still rejects a supplier or category', function () {
 
     $this->post(route('contracts.store'), contractPayload($client, ['supplier_id' => 1, 'category_id' => 1]))
         ->assertSessionHasErrors(['supplier_id', 'category_id']);
+});
+
+test('an account manager cannot open a deleted client\'s contract, due or payment by direct link', function () {
+    $client = Client::factory()->create();
+    $contract = Contract::factory()->create(['client_id' => $client->id]);
+    $due = Due::factory()->forClient($client)->create(['contract_id' => $contract->id]);
+    $payment = Payment::factory()->create(['due_id' => $due->id]);
+    $client->delete();
+    $manager = User::factory()->accountManager()->create();
+
+    expect($manager->can('view', $contract))->toBeFalse()
+        ->and($manager->can('view', $due))->toBeFalse()
+        ->and($manager->can('view', $payment->fresh()))->toBeFalse();
+
+    $this->actingAs($manager)->get(route('contracts.show', $contract))->assertForbidden();
+
+    // Owner and finance still reach the history of a deleted client.
+    expect(User::factory()->finance()->create()->can('view', $contract))->toBeTrue();
 });

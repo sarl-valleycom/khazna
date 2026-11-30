@@ -119,11 +119,11 @@ test('a month that has not started cannot be closed', function () {
 });
 
 test('closing a month asks the database the same number of questions for three employees as for nine', function () {
-    ['office' => $office, 'owner' => $owner] = thirdWorld();
-    $count = function () use ($owner): int {
+    ['office' => $office] = thirdWorld();
+    $count = function (): int {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        app(CloseMonth::class)->preview(CarbonImmutable::parse('2026-03-01'), $owner);
+        app(CloseMonth::class)->preview(CarbonImmutable::parse('2026-03-01'));
         $queries = count(DB::getQueryLog());
         DB::disableQueryLog();
 

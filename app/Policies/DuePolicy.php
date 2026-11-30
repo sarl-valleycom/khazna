@@ -55,6 +55,6 @@ class DuePolicy
         }
 
         return ! $user->isAccountManager()
-            || $due->client_id !== null;
+            || $due->hasLiveClient();
     }
 }

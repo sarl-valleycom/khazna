@@ -39,6 +39,8 @@ class CloseController extends Controller
             'totalFormatted' => Money::fromCents($total)->format(),
             'result' => $request->session()->get('close_result'),
             'accounts' => $this->accounts($this->actor($request)),
+            // Closing covers every employee, so paying at close needs every office's accounts.
+            'canPayAtClose' => $this->actor($request)->office_id === null,
             'methods' => collect(PaymentMethod::cases())
                 ->map(fn (PaymentMethod $method): array => ['value' => $method->value, 'label' => $method->label()])
                 ->all(),

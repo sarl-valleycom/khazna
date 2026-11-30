@@ -50,8 +50,6 @@ class ForecastQuery
         $days = in_array($days, [30, 60, 90], true) ? $days : 30;
         $end = $today->addDays($days - 1);
 
-        $offices = Office::query()->visibleTo($user)->where('active', true)->orderBy('name')->get(['id', 'name']);
-
         $accounts = Account::query()
             ->visibleTo($user)
             ->where('active', true)
@@ -77,13 +75,20 @@ class ForecastQuery
         // A user restricted to one office starts from that office's cash only: the other
         // offices' balances are not theirs to see. The dues are still the company's, so
         // the page says so rather than presenting it as that office's own forecast.
-        $cashOffice = $user->office_id !== null ? $offices->first()?->name : null;
+        // withTrashed: a user may still be held to an office that was since deactivated.
+        $cashOffice = $user->office_id === null
+            ? null
+            : Office::withTrashed()->find($user->office_id)?->name;
 
         return [
             'days' => $days,
             'includesPayroll' => $user->can('view-salaries'),
             'company' => $this->scope(
-                $cashOffice !== null ? __(':office cash, company dues', ['office' => $cashOffice]) : __('Company'),
+                match (true) {
+                    $cashOffice !== null => __(':office cash, company dues', ['office' => $cashOffice]),
+                    $user->office_id !== null => __('Your office cash, company dues'),
+                    default => __('Company'),
+                },
                 $accounts,
                 $dues,
                 $reconciled,

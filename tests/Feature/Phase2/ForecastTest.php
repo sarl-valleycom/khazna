@@ -275,3 +275,14 @@ test('the forecast page is for owner and finance only', function () {
                 ->has('company.buckets', 9));
     }
 });
+
+test('a restricted user\'s forecast names their office even after it was deactivated', function () {
+    forecastNow();
+    $office = Office::factory()->create(['name' => 'Closed office', 'active' => false]);
+    forecastAccount($office, 1_000_000);
+
+    $forecast = forecastFor(User::factory()->finance()->forOffice($office->id)->create());
+
+    expect($forecast['cashOffice'])->toBe('Closed office')
+        ->and($forecast['company']['label'])->toBe('Closed office cash, company dues');
+});

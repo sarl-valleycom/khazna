@@ -355,3 +355,14 @@ test('a phone added between the preview and the confirm is skipped, not duplicat
     expect(Client::query()->where('phone', '213550112233')->count())->toBe(1)
         ->and(Client::query()->where('name', 'Beta')->exists())->toBeTrue();
 });
+
+test('the CSV template keeps its example address in one column', function () {
+    $this->actingAsRole(Role::Owner);
+
+    $csv = $this->get(route('clients.import.template'))->getContent();
+    $rows = array_map(fn (string $line): array => str_getcsv($line, ',', '"', '\\'), array_values(array_filter(explode("\n", (string) $csv))));
+
+    expect($rows[0])->toHaveCount(6)
+        ->and($rows[1])->toHaveCount(6)
+        ->and($rows[1][4])->toBe('1 Example street, Algiers');
+});
