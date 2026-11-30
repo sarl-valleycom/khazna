@@ -64,7 +64,7 @@ This document specifies the requirements for **Khazna**, an internal application
 | MRR | Monthly recurring revenue |
 | CCP, BaridiMob | Algerian payment methods |
 | Algiers time | `Africa/Algiers` (UTC+1, no daylight-saving change) |
-| Office | One of the company's locations (a city). Owns accounts, employees and contracts |
+| Office | One of the company's locations (a city). Owns money accounts only; clients, contracts, dues and employees are company-wide |
 | Money account | A place where money is held: a cash box, a CCP account, a bank account |
 | Ledger entry | One movement of money in or out of one account. Entries are never edited or deleted |
 | Transfer | Money moved between two accounts. It is neither income nor expense |
@@ -115,11 +115,11 @@ Dues say what **should** happen. Accounts and the ledger record what **did** hap
 |---|---|
 | `owner` | Everything, including salaries, attendance of all employees, settings |
 | `finance` | Everything except salaries (optional split). Reads approved hours |
-| `account_manager` | Only receivables of their own clients |
+| `account_manager` | Receivables of every client. No costs, suppliers, salaries or money accounts |
 | Employee (Discord only) | Own attendance through Discord. No panel access |
 | System | Scheduler jobs, webhooks |
 
-Any panel user can also be restricted to one **office**. A restricted user sees only the accounts, employees, clients, contracts and dues of that office.
+Any panel user can also be restricted to one **office**. A restricted user sees and uses only that office's money accounts, and the payments that went into them. Clients, contracts, dues and employees are company-wide: the role alone decides who sees them.
 
 ### 2.4 Operating environment
 
@@ -158,7 +158,7 @@ Priority: **M** = must, **S** = should, **C** = could. Phase refers to section 9
 | FR-AUTH-01 | Users sign in with email and password. Accounts are created by the owner | M | 1 |
 | FR-AUTH-02 | Each user has one role: `owner`, `finance` or `account_manager` | M | 1 |
 | FR-AUTH-03 | Every resource, page and action is protected by a policy. No Livewire method runs without an authorization check | M | 1 |
-| FR-AUTH-04 | `account_manager` sees only clients, contracts, dues and payments that belong to them | M | 1 |
+| FR-AUTH-04 | `account_manager` sees every client, and the contracts, dues and payments of clients. Never costs, suppliers, salaries or money accounts | M | 1 |
 | FR-AUTH-05 | Salary-related data (employees' salaries, salary dues, adjustments, payroll proposals) is visible to `owner` only, unless the owner grants it to `finance` in settings | M | 2 |
 | FR-AUTH-06 | The owner can deactivate a user. Deactivated users cannot sign in, but their history stays | M | 1 |
 | FR-AUTH-07 | Two-factor authentication for `owner` and `finance` *(dropped: not planned now; optional two-factor stays, see doc/phases/README.md, Later)* | C | dropped |
@@ -168,10 +168,10 @@ Priority: **M** = must, **S** = should, **C** = could. Phase refers to section 9
 
 | ID | Requirement | Pri | Phase |
 |---|---|---|---|
-| FR-PTY-01 | Clients have name, contact person, phone, email, address, notes, an assigned account manager and an optional office | M | 1 |
+| FR-PTY-01 | Clients have name, contact person, phone, email, address and notes. A client has no account manager and no office: it is shared by every user in every office | M | 1 |
 | FR-PTY-02 | Phone numbers are validated and normalized with the `Phone` helper | M | 1 |
 | FR-PTY-03 | Clients can be imported from a CSV file, with a preview and an error report before saving | M | 1 |
-| FR-PTY-04 | Employees have name, phone, role title, hire date, base salary, status (active, inactive), Discord user ID, contract type and office | M | 2 |
+| FR-PTY-04 | Employees have name, phone, role title, hire date, base salary, status (active, inactive), Discord user ID and contract type. Employees belong to no office | M | 2 |
 | FR-PTY-05 | Suppliers (hosting, domains, tools, landlord) have name, contact and notes | S | 2 |
 | FR-PTY-06 | A party with history cannot be hard-deleted. It is soft-deleted or deactivated | M | 1 |
 | FR-PTY-07 | Each client page shows its contracts, open dues, payment history and total collected | S | 1 |
@@ -180,7 +180,7 @@ Priority: **M** = must, **S** = should, **C** = could. Phase refers to section 9
 
 | ID | Requirement | Pri | Phase |
 |---|---|---|---|
-| FR-CON-01 | A contract has a type (SaaS renewal, custom project, recurring cost), a party, a direction, an amount, a cycle (monthly, quarterly, yearly, one-time), start and end dates, status, auto-renew flag, office and (for costs) a category | M | 1 |
+| FR-CON-01 | A contract has a type (SaaS renewal, custom project, recurring cost), a party, a direction, an amount, a cycle (monthly, quarterly, yearly, one-time), start and end dates, status, auto-renew flag and (for costs) a category. Contracts belong to no office | M | 1 |
 | FR-CON-02 | Contract status is `active`, `paused` or `canceled`. Only `active` contracts generate new dues | M | 1 |
 | FR-CON-03 | Pausing or canceling a contract does not change paid dues. Open future dues are canceled with a recorded reason | M | 1 |
 | FR-CON-04 | Changing the amount of a contract affects dues generated afterwards. Existing dues keep their amount unless edited explicitly | M | 1 |
@@ -222,12 +222,12 @@ Priority: **M** = must, **S** = should, **C** = could. Phase refers to section 9
 | FR-TRI-01 | A page shows open dues in tabs: **Overdue, Today, This week, This month, Needs attention** | M | 1 |
 | FR-TRI-02 | Each tab shows a count and a total amount | M | 1 |
 | FR-TRI-03 | "Needs attention" shows a delivered milestone that has not been requested from the client, and an active contract with no next due | M | 2 |
-| FR-TRI-04 | Filters: direction (in/out), kind (SaaS, project, salary, expense), client, office, assignee | M | 1 |
+| FR-TRI-04 | Filters: direction (in/out), kind (SaaS, project, salary, expense), client | M | 1 |
 | FR-TRI-05 | Row action **Pay**: one click, the remaining amount prefilled, editable for partial payment | M | 1 |
 | FR-TRI-06 | Row action **Postpone**: new date and reason | M | 1 |
 | FR-TRI-07 | Row action **WhatsApp**: opens WhatsApp with a prefilled reminder for the client | M | 1 |
 | FR-TRI-08 | Row action **Advance**, available on salary dues | M | 2 |
-| FR-TRI-09 | An account manager sees only their own clients in this page | M | 1 |
+| FR-TRI-09 | An account manager sees the dues of every client in this page, never costs or salaries | M | 1 |
 | FR-TRI-10 | Tabs follow Algiers day boundaries and "This week" has a fixed definition (Saturday to Friday by default, configurable) | M | 1 |
 
 ### 3.7 Payroll
@@ -260,11 +260,11 @@ Priority: **M** = must, **S** = should, **C** = could. Phase refers to section 9
 | FR-DSH-01 | The dashboard shows: collected this month, outstanding, overdue, MRR, upcoming renewals (30 days), total salary bill | M | 2 |
 | FR-DSH-02 | **Collected** = payments on `in` dues dated in the month. **Outstanding** = remaining amount of open `in` dues. **Overdue** = the part of outstanding past its due date. **MRR** = active recurring `in` contracts normalized to monthly (quarterly ÷ 3, yearly ÷ 12) | M | 2 |
 | FR-DSH-03 | A **30 / 60 / 90-day forecast** shows expected money in against expected money out, by week, and the running balance | M | 2 |
-| FR-DSH-04 | The forecast starts from the current balance of the selected accounts (all accounts, or the accounts of one office), and highlights the days when that balance goes below the next salary total of the same scope. Cash in one office cannot pay another office's salaries until it is transferred, so each office has its own view | M | 2 |
+| FR-DSH-04 | The forecast starts from the current balance of the accounts the user may see (all accounts, or those of their office), runs every open due against it, and highlights the days when that balance goes below the next salary total. Dues belong to no office, so there is one forecast for the company | M | 2 |
 | FR-DSH-05 | A forecast figure can be opened to see the dues it is made of | S | 2 |
-| FR-DSH-06 | Account managers see a dashboard of their own clients only. Salary figures are shown to the owner only | M | 2 |
+| FR-DSH-06 | Account managers see a dashboard of client money only, without costs. Salary figures are shown to the owner only | M | 2 |
 | FR-DSH-07 | Revenue by client and by contract type, over a chosen period | C | 4 |
-| FR-DSH-08 | Dashboard, triage and forecast can be filtered by office. A card lists the balance of each account | M | 2 |
+| FR-DSH-08 | The dashboard can be narrowed to one office: account balances and money collected into that office's accounts. Revenue, money owed and salaries are company-wide. A card lists the balance of each account | M | 2 |
 
 ### 3.10 Reminders
 
@@ -321,16 +321,16 @@ The full specification is in `khazna-attendance.srs.md`. This section lists its 
 
 ### 3.15 Offices and money accounts
 
-The company has two offices in different cities, and each holds its own cash, CCP and bank accounts. The system must show where the money is, not only what is due.
+The company has two offices in different cities, and each holds its own cash, CCP and bank accounts. The system must show where the money is, not only what is due. Offices exist only for this: clients, contracts, dues and employees are shared by the whole company.
 
 **Offices**
 
 | ID | Requirement | Pri | Phase |
 |---|---|---|---|
 | FR-OFF-01 | The owner can create and deactivate offices (name, city). At least one office exists | M | 1 |
-| FR-OFF-02 | A user can be restricted to one office. A restricted user sees only that office's accounts, employees, clients, contracts and dues. An unrestricted user sees all offices | M | 1 |
-| FR-OFF-03 | Each employee, contract and money account belongs to one office. A client may have an office | M | 1 |
-| FR-OFF-04 | Lists and triage can be filtered by office (the dashboard and forecast filter is FR-DSH-08) | M | 1 |
+| FR-OFF-02 | A user can be restricted to one office. A restricted user sees and uses only that office's money accounts (payments, transfers, entries, reconciliation, reports), and only the payments made into them. An unrestricted user sees all offices | M | 1 |
+| FR-OFF-03 | Each money account belongs to one office. Clients, contracts, dues and employees belong to no office | M | 1 |
+| FR-OFF-04 | The cash report can be filtered by office (the dashboard filter is FR-DSH-08). The account list groups accounts by office | M | 1 |
 | FR-OFF-05 | A report shows money in, money out and balance per office, including inter-office transfers | S | 2 |
 
 **Accounts and ledger**
@@ -362,10 +362,10 @@ All tables use soft deletes. Money fields hold exact values, never floats. Times
 |---|---|---|
 | `users` | name, email, password, role, active, office_id (nullable) | Panel users. A null office means all offices |
 | `offices` | name, city, active | At least one |
-| `clients` | name, contact, phone, email, address, notes, account_manager_id, office_id (nullable), crm_lead_id (nullable, unique) | `crm_lead_id` supports sync |
-| `employees` | name, phone, title, hire_date, base_salary, status, discord_user_id, contract_type, hourly_rate, office_id, schedule fields | Salary fields owner-only |
+| `clients` | name, contact, phone, email, address, notes, crm_lead_id (nullable, unique) | Shared by every office. `crm_lead_id` supports sync |
+| `employees` | name, phone, title, hire_date, base_salary, status, discord_user_id, contract_type, hourly_rate, schedule fields | Company-wide. Salary fields owner-only |
 | `suppliers` | name, contact, notes | Optional |
-| `contracts` | type, direction, party (client, employee or supplier), amount, currency, cycle, starts_on, ends_on, status, auto_renew, office_id, category_id (costs), notes | Party is a polymorphic reference |
+| `contracts` | type, direction, party (client, employee or supplier), amount, currency, cycle, starts_on, ends_on, status, auto_renew, category_id (costs), notes | Company-wide. Party is a polymorphic reference |
 | `milestones` | contract_id, label, amount, due_on (nullable), trigger, delivered_at, requested_at | Custom projects |
 | `dues` | direction, contract_id (nullable), milestone_id (nullable), party, period, due_on, amount_due, amount_paid, status, canceled_reason | Unique (contract_id, period) |
 | `due_postponements` | due_id, old_due_on, new_due_on, reason, user_id | History |
@@ -421,7 +421,7 @@ Key constraints:
 | BR-07 | Month-close creates exactly one salary due per active employee per month |
 | BR-08 | Hours from attendance never change pay automatically. The owner approves each proposed adjustment |
 | BR-09 | Postponing, canceling, reversing and editing money always require a reason and are logged |
-| BR-10 | An account manager can see only their own clients' receivables |
+| BR-10 | An account manager sees every client's receivables, never costs, salaries or money accounts |
 | BR-11 | Only the owner sees salary data, unless granted to finance |
 | BR-12 | Monthly equivalent for MRR: monthly × 1, quarterly ÷ 3, yearly ÷ 12 |
 | BR-13 | Data with history is never hard-deleted |
@@ -429,8 +429,8 @@ Key constraints:
 | BR-15 | Every movement of money in or out of the company is one ledger entry on one account, written in the same transaction as the event that caused it |
 | BR-16 | An account's balance is its opening balance plus the sum of its entries. Entries are never edited or deleted. A mistake is corrected with an opposite entry |
 | BR-17 | A transfer moves money between accounts. It is neither income nor expense. A transfer fee is an expense on the source account |
-| BR-18 | A payment's office is the office of the account it went into. A contract's office is where its revenue or cost is attributed. They may differ |
-| BR-19 | A user restricted to an office sees only that office's accounts, employees, contracts and dues |
+| BR-18 | A payment's office is the office of the account it went into. Contracts and dues have no office |
+| BR-19 | A user restricted to an office sees only that office's accounts and the payments made into them |
 | BR-20 | Users without the salary permission see payroll entries only as one "Payroll" line in statements |
 
 ---
@@ -471,7 +471,7 @@ Key constraints:
 | 8 | A delivered milestone with no request recorded | The account manager opens triage | It appears under Needs attention |
 | 9 | 3 active employees, salary due day on the 5th | The owner closes the month, then closes it again | One salary due per employee, no duplicates |
 | 10 | An employee with base 60 000 DA, an advance of 10 000 DA and a bonus of 5 000 DA | Month-close | Salary due is 55 000 DA |
-| 11 | An account manager signed in | They try to open a salary URL or another manager's client by direct link | Access denied |
+| 11 | An account manager signed in | They try to open a salary URL, a cost contract or a money account by direct link | Access denied |
 | 12 | A receipt uploaded for a payment | An unauthorized user requests the file URL | Access denied |
 | 13 | Expected inflow 200 000 DA and outflow 350 000 DA over 30 days, opening balance 100 000 DA | The forecast is opened | The balance is shown going negative and the day is highlighted |
 | 14 | A won-lead webhook with a wrong secret | It reaches the endpoint | Rejected, nothing created |
@@ -481,10 +481,10 @@ Key constraints:
 | 18 | The payment of scenario 17 | It is reversed | Balance returns to 100,000 DA. The ledger now has two entries (the original and the opposite), none deleted |
 | 19 | "Cash A" holds 50,000 DA and "CCP B" holds 0 | A transfer of 20,000 DA with a 200 DA fee is recorded | Cash A is 29,800 DA, CCP B is 20,000 DA, the 200 DA fee is an expense, and the 20,000 DA is not counted as income or expense |
 | 20 | A transfer between an account of office 1 and an account of office 2 | The office report is opened | It appears as an inter-office transfer, not as income or expense |
-| 21 | A user restricted to office 1 | They open accounts, triage and the forecast, then try a direct link to an office 2 account | They see only office 1 data and the direct link is denied |
+| 21 | A user restricted to office 1 | They open accounts, triage and the forecast, then try a direct link to an office 2 account | They see every due, only office 1 accounts, and the direct link is denied |
 | 22 | Real cash count is 48,500 DA and Khazna shows 50,000 DA | The owner saves a reconciliation and records the difference | An adjustment entry of −1,500 DA with a reason exists and the balance is 48,500 DA |
 | 23 | A finance user without the salary permission | They open a statement that includes salary payments | Salary payments appear as one "Payroll" line, with no employee names |
-| 24 | Office 1 holds 80,000 DA and owes 120,000 DA of salaries on the 5th. Office 2 holds 500,000 DA | The forecast is filtered to office 1 | Office 1's balance is shown going negative, even though the company total is positive |
+| 24 | Office 1 holds 80,000 DA, office 2 holds 500,000 DA, and 120,000 DA of salaries are due on the 5th | The owner opens the forecast | One company forecast starts from 580,000 DA and ends at 460,000 DA |
 
 ---
 
@@ -493,7 +493,7 @@ Key constraints:
 | Phase | Content | Done when |
 |---|---|---|
 | **1. MVP** | Authentication, roles, clients with CSV import, contracts, `dues:generate`, offices, money accounts and ledger, payments with private receipts, triage page, manual WhatsApp reminders, audit log, settings | You can run all receivables from Khazna instead of a spreadsheet, and see the balance of every account in each office |
-| **2. Money out** | Employees, suppliers, recurring costs, project milestones, month-close, advances and adjustments, transfers, manual entries, categories, reconciliation, dashboard, per-office forecast | You see the cash picture of each office and can close a month's salaries |
+| **2. Money out** | Employees, suppliers, recurring costs, project milestones, month-close, advances and adjustments, transfers, manual entries, categories, reconciliation, dashboard, forecast | You see the company's cash picture and can close a month's salaries |
 | **3. Attendance** | Employee web page with a personal code (check in, break, check out, report, correction), live timer, hours to make up, auto-close, owner session pages (annex phases 1–2, redesigned: no Discord) | The team uses the page daily and you trust the numbers |
 | **4. Exports and documents** | Holiday and leave screens, monthly attendance summary, Excel exports, PDF statements, monthly summary and payslips | You can hand a client, an employee or the accountant a clean file |
 
@@ -522,7 +522,7 @@ Phases 3 and 4 depend on phase 2, because attendance needs the employees table a
 | 13 | Payment terms for custom project milestones after delivery | 0 days (due on delivery) |
 | 14 | Hosting and backup location | Not decided. To choose before launch |
 | 15 | Which offices and accounts exist today (names, cities, cash, CCP, bank)? | Two offices, each with one cash account and one CCP or bank account |
-| 16 | Does each office have its own clients and contracts, or are they shared? | Contracts carry an office. Clients may carry one. The owner sets both |
+| 16 | Does each office have its own clients and contracts, or are they shared? | Shared. Clients, contracts, dues and employees belong to the whole company; only money accounts belong to an office |
 | 17 | Who manages each office's cash, and should they be restricted to their office? | Owner and finance see all offices. Other users can be restricted to one |
 | 18 | Can finance see payroll lines in the ledger? | No. One masked "Payroll" line. Balances still reveal the payroll total, so this is a limited protection |
 | 19 | Who pays a transfer fee, and are transfers between offices settled in any special way? | The fee is an expense on the source account. No settlement process |

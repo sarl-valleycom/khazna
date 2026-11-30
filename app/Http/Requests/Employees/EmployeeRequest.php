@@ -28,7 +28,6 @@ class EmployeeRequest extends FormRequest
             'phone' => ['nullable', 'string', 'max:30'],
             'title' => ['nullable', 'string', 'max:255'],
             'hire_date' => ['nullable', 'date_format:Y-m-d'],
-            'office_id' => ['required', 'integer', Rule::exists('offices', 'id')->whereNull('deleted_at')],
             'status' => ['sometimes', Rule::enum(EmployeeStatus::class)],
             'contract_type' => ['sometimes', Rule::enum(EmploymentType::class)],
             'hourly_rate' => [...($mayTouchSalary ? ['nullable'] : ['prohibited']), 'integer', 'min:0', 'max:99999999999999'],
@@ -51,7 +50,6 @@ class EmployeeRequest extends FormRequest
         return [
             'name.required' => __('Name is required.'),
             'work_days.min' => __('Tick at least one work day.'),
-            'office_id.required' => __('Choose the office this person works in.'),
             'salary_cents.prohibited' => __('You are not allowed to set salaries.'),
             'salary_from.prohibited' => __('You are not allowed to set salaries.'),
             'hourly_rate.prohibited' => __('You are not allowed to set salaries.'),

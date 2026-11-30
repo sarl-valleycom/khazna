@@ -2,13 +2,12 @@
 
 /*
  * Only the attribute names live here; the messages themselves come from the framework.
- * Form fields use database-style keys ("amount_cents", "account_manager_id"); these
+ * Form fields use database-style keys ("amount_cents", "office_id"); these
  * give them the names people see on screen, so errors do not leak internals.
  */
 return [
     'attributes' => [
         'account_id' => 'account',
-        'account_manager_id' => 'account manager',
         'amount_cents' => 'amount',
         'category_id' => 'category',
         'client_id' => 'client',

@@ -27,7 +27,10 @@ afterEach(function () {
 
 /**
  * Two offices, three account managers and one record of every kind for each.
- * Names carry markers so a leak is a plain string search over the response.
+ * Client names carry a MARKER, contracts and dues (their notes and description)
+ * a DEAL marker, and each office's account and the payment made into it ACC and
+ * PAY markers, so a leak is a plain string search over the response. Clients,
+ * contracts and dues are company-wide; accounts and the money in them are not.
  *
  * @return array<string, mixed>
  */
@@ -49,27 +52,29 @@ function hardeningWorld(): array
     $world['amOther'] = User::factory()->accountManager()->forOffice($two->id)->create();
 
     $kinds = [
-        'mine' => ['amMine', $one, 'MARKERMINE'],
-        'peer' => ['amPeer', $one, 'MARKERPEER'],
-        'other' => ['amOther', $two, 'MARKEROTHEROFFICE'],
+        'mine' => [$one, 'MARKERMINE'],
+        'peer' => [$one, 'MARKERPEER'],
+        'other' => [$two, 'MARKEROTHEROFFICE'],
     ];
 
-    foreach ($kinds as $key => [$manager, $office, $marker]) {
+    foreach ($kinds as $key => [$office, $marker]) {
+        $deal = 'DEAL'.strtoupper($key);
         $account = Account::factory()->forOffice($office)->create(['name' => 'ACC'.strtoupper($key), 'opening_balance_cents' => 1_000_000]);
-        $client = Client::factory()->forManager($world[$manager])->forOffice($office)->create(['name' => $marker]);
-        $contract = Contract::factory()->create(['client_id' => $client->id, 'office_id' => $office->id, 'status' => 'active']);
+        $client = Client::factory()->create(['name' => $marker]);
+        $contract = Contract::factory()->create(['client_id' => $client->id, 'status' => 'active', 'notes' => $deal]);
         $due = Due::factory()->forClient($client)->create([
             'contract_id' => $contract->id,
             'due_on' => '2026-03-01',
             'period' => '2026-03-01',
             'amount_due_cents' => 500_000,
+            'description' => $deal,
         ]);
         $payment = app(RecordPayment::class)->handle($world['owner'], $due, new PaymentInput(
             amountCents: 100_000,
             accountId: $account->id,
             method: PaymentMethod::Cash,
             paidOn: AlgerianDate::todayString(),
-            reference: null,
+            reference: 'PAY'.strtoupper($key),
             notes: null,
             receipt: UploadedFile::fake()->create('r.pdf', 10, 'application/pdf'),
             confirmOverpayment: false,
@@ -93,67 +98,72 @@ function hardeningListUrls(array $world): array
         route('home', ['client' => $world['peer']['client']->id]),
         route('home', ['client' => $world['other']['client']->id]),
         route('home', ['office' => $world['two']->id]),
-        route('home', ['assignee' => $world['amPeer']->id]),
         route('contracts.index', ['client' => $world['peer']['client']->id]),
         route('clients.index', ['q' => 'MARKER']),
     ];
 }
 
-test('an account manager never sees a foreign client, contract, due, payment or account on any list', function () {
+test('an account manager sees every client, contract and due, but no account or payment of another office', function () {
     $world = hardeningWorld();
     $this->actingAs($world['amMine']);
 
     foreach (hardeningListUrls($world) as $url) {
         $content = $this->get($url)->assertOk()->getContent();
 
-        expect($content)->not->toContain('MARKERPEER', $url)
-            ->and($content)->not->toContain('MARKEROTHEROFFICE', $url)
+        expect($content)->not->toContain('PAYOTHER', $url)
             ->and($content)->not->toContain('ACCOTHER', $url);
     }
 
-    // Their own records are there.
-    expect($this->get(route('clients.index'))->getContent())->toContain('MARKERMINE')
-        ->and($this->get(route('home', ['tab' => 'overdue']))->getContent())->toContain('MARKERMINE');
+    // Clients, contracts and dues are company-wide: every one of them is listed.
+    $clients = $this->get(route('clients.index'))->getContent();
+    expect($clients)->toContain('MARKERMINE')
+        ->and($clients)->toContain('MARKERPEER')
+        ->and($clients)->toContain('MARKEROTHEROFFICE');
 
-    // The pages of their own records do not drag in anyone else's.
-    foreach ([route('clients.show', $world['mine']['client']), route('contracts.show', $world['mine']['contract'])] as $url) {
-        $content = $this->get($url)->assertOk()->getContent();
+    $triage = $this->get(route('home', ['tab' => 'overdue']))->getContent();
+    expect($triage)->toContain('DEALMINE')->and($triage)->toContain('DEALPEER')->and($triage)->toContain('DEALOTHER');
 
-        expect($content)->toContain('MARKERMINE')
-            ->and($content)->not->toContain('MARKERPEER')
-            ->and($content)->not->toContain('MARKEROTHEROFFICE');
-    }
+    // The other office's client page shows its due, but not the payment that landed in the other office.
+    $content = $this->get(route('clients.show', $world['other']['client']))->assertOk()->getContent();
+    expect($content)->toContain('DEALOTHER')->and($content)->not->toContain('PAYOTHER');
+
+    // A payment into their own office's account is there.
+    expect($this->get(route('clients.show', $world['peer']['client']))->getContent())->toContain('PAYPEER');
 
     // Balances and statements are not theirs to see.
     $this->get(route('accounts.index'))->assertForbidden();
 });
 
-test('an account manager is denied every direct link to someone else\'s records', function (string $who) {
+test('an account manager works on a peer\'s client records in the same office', function () {
     $world = hardeningWorld();
-    $foreign = $world[$who];
+    $peer = $world['peer'];
     $this->actingAs($world['amMine']);
 
-    $this->get(route('clients.show', $foreign['client']))->assertForbidden();
-    $this->patch(route('clients.update', $foreign['client']), [
-        'name' => 'X',
-        'phone' => '0550123456',
-        'account_manager_id' => $world['amMine']->id,
-    ])->assertForbidden();
-    $this->delete(route('clients.destroy', $foreign['client']))->assertForbidden();
-    $this->get(route('contracts.show', $foreign['contract']))->assertForbidden();
-    $this->get(route('contracts.attachment', $foreign['contract']))->assertForbidden();
-    $this->patch(route('contracts.status', $foreign['contract']), ['status' => 'paused', 'reason' => 'x'])->assertForbidden();
-    $this->post(route('dues.store', $foreign['client']), ['direction' => 'in', 'kind' => 'other', 'due_on' => '2026-04-01', 'amount_cents' => 100])->assertForbidden();
-    $this->patch(route('dues.postpone', $foreign['due']), ['new_due_on' => '2026-04-01', 'reason' => 'x'])->assertForbidden();
-    $this->patch(route('dues.cancel', $foreign['due']), ['reason' => 'x'])->assertForbidden();
-    $this->post(route('payments.store', $foreign['due']), ['amount_cents' => 100, 'account_id' => $foreign['account']->id, 'method' => 'cash', 'paid_on' => '2026-03-11'])->assertForbidden();
-    $this->postJson(route('dues.reminders.store', $foreign['due']))->assertForbidden();
+    $this->get(route('clients.show', $peer['client']))->assertOk();
+    $this->get(route('contracts.show', $peer['contract']))->assertOk();
+    $this->get(route('payments.receipt', $peer['payment']))->assertOk();
+    $this->patch(route('dues.postpone', $peer['due']), ['new_due_on' => '2026-04-01', 'reason' => 'Asked for more time.'])
+        ->assertSessionHasNoErrors();
+    $this->get(route('accounts.show', $peer['account']))->assertForbidden();
+});
+
+test('an account manager works on every contract and due, but never on another office\'s accounts or payments', function () {
+    $world = hardeningWorld();
+    $foreign = $world['other'];
+    $this->actingAs($world['amMine']);
+
+    $this->get(route('contracts.show', $foreign['contract']))->assertOk();
+    $this->patch(route('dues.postpone', $foreign['due']), ['new_due_on' => '2026-04-01', 'reason' => 'Asked for more time.'])
+        ->assertSessionHasNoErrors();
+
+    $this->post(route('payments.store', $foreign['due']), ['amount_cents' => 100, 'account_id' => $foreign['account']->id, 'method' => 'cash', 'paid_on' => '2026-03-11'])
+        ->assertSessionHasErrors('account_id');
     $this->post(route('payments.reverse', $foreign['payment']), ['reason' => 'x'])->assertForbidden();
     $this->get(route('payments.receipt', $foreign['payment']))->assertForbidden();
     $this->get(route('accounts.show', $foreign['account']))->assertForbidden();
-})->with(['a peer in the same office' => ['peer'], 'a manager in the other office' => ['other']]);
+});
 
-test('SRS 21: a user restricted to office 1 sees only office 1 and every link to office 2 is denied', function () {
+test('SRS 21: a user restricted to office 1 sees every contract and due, but no account or payment of office 2', function () {
     $world = hardeningWorld();
     $other = $world['other'];
     $this->actingAs($world['financeOne']);
@@ -161,21 +171,20 @@ test('SRS 21: a user restricted to office 1 sees only office 1 and every link to
     foreach ([...hardeningListUrls($world), route('accounts.index')] as $url) {
         $content = $this->get($url)->assertOk()->getContent();
 
-        expect($content)->not->toContain('MARKEROTHEROFFICE', $url)
+        expect($content)->not->toContain('PAYOTHER', $url)
             ->and($content)->not->toContain('ACCOTHER', $url);
     }
 
-    // Everything in their own office is visible, including peers' clients (they are finance, not an account manager).
+    // Clients, contracts and dues are shared by both offices.
     $content = $this->get(route('clients.index'))->getContent();
-    expect($content)->toContain('MARKERMINE')->and($content)->toContain('MARKERPEER');
+    expect($content)->toContain('MARKERMINE')->and($content)->toContain('MARKERPEER')->and($content)->toContain('MARKEROTHEROFFICE');
 
-    $this->get(route('clients.show', $other['client']))->assertForbidden();
-    $this->get(route('contracts.show', $other['contract']))->assertForbidden();
-    $this->get(route('contracts.attachment', $other['contract']))->assertForbidden();
-    $this->patch(route('dues.postpone', $other['due']), ['new_due_on' => '2026-04-01', 'reason' => 'x'])->assertForbidden();
-    $this->patch(route('dues.cancel', $other['due']), ['reason' => 'x'])->assertForbidden();
-    $this->post(route('payments.store', $other['due']), ['amount_cents' => 100, 'account_id' => $other['account']->id, 'method' => 'cash', 'paid_on' => '2026-03-11'])->assertForbidden();
-    $this->postJson(route('dues.reminders.store', $other['due']))->assertForbidden();
+    $this->get(route('clients.show', $other['client']))->assertOk();
+    $this->get(route('contracts.show', $other['contract']))->assertOk();
+    $this->patch(route('dues.postpone', $other['due']), ['new_due_on' => '2026-04-01', 'reason' => 'Asked for more time.'])
+        ->assertSessionHasNoErrors();
+
+    // Office 2's money stays out of reach.
     $this->post(route('payments.reverse', $other['payment']), ['reason' => 'x'])->assertForbidden();
     $this->get(route('payments.receipt', $other['payment']))->assertForbidden();
     $this->get(route('accounts.show', $other['account']))->assertForbidden();
@@ -186,9 +195,10 @@ test('SRS 21: a user restricted to office 1 sees only office 1 and every link to
         'opening_date' => '2026-01-01',
     ])->assertForbidden();
 
-    // And they cannot pay into an account of the other office for an office 1 due.
-    $mine = $world['mine'];
-    $this->post(route('payments.store', $mine['due']), ['amount_cents' => 100, 'account_id' => $other['account']->id, 'method' => 'cash', 'paid_on' => '2026-03-11'])
+    // And they cannot pay into an account of the other office, for any due.
+    $this->post(route('payments.store', $other['due']), ['amount_cents' => 100, 'account_id' => $other['account']->id, 'method' => 'cash', 'paid_on' => '2026-03-11'])
+        ->assertSessionHasErrors('account_id');
+    $this->post(route('payments.store', $world['mine']['due']), ['amount_cents' => 100, 'account_id' => $other['account']->id, 'method' => 'cash', 'paid_on' => '2026-03-11'])
         ->assertSessionHasErrors('account_id');
 });
 
@@ -216,30 +226,32 @@ test('role x resource x action policy matrix', function () {
         ['viewAny', Client::class, 1, 1, 1, 1, 1, 1],
         ['create', Client::class, 1, 1, 1, 1, 1, 1],
         ['import', Client::class, 1, 1, 1, 1, 0, 0],
-        ['view', $mine['client'], 1, 1, 1, 0, 1, 0],
-        ['update', $mine['client'], 1, 1, 1, 0, 1, 0],
-        ['delete', $mine['client'], 1, 1, 1, 0, 1, 0],
+        // Clients are shared by every user in every office.
+        ['view', $mine['client'], 1, 1, 1, 1, 1, 1],
+        ['update', $mine['client'], 1, 1, 1, 1, 1, 1],
+        ['delete', $mine['client'], 1, 1, 1, 1, 1, 1],
 
+        // Contracts and dues are company-wide; only a payment follows its account's office.
         ['viewAny', Contract::class, 1, 1, 1, 1, 1, 1],
         ['create', Contract::class, 1, 1, 1, 1, 1, 1],
-        ['view', $mine['contract'], 1, 1, 1, 0, 1, 0],
-        ['update', $mine['contract'], 1, 1, 1, 0, 1, 0],
-        ['changeStatus', $mine['contract'], 1, 1, 1, 0, 1, 0],
+        ['view', $mine['contract'], 1, 1, 1, 1, 1, 1],
+        ['update', $mine['contract'], 1, 1, 1, 1, 1, 1],
+        ['changeStatus', $mine['contract'], 1, 1, 1, 1, 1, 1],
 
         ['viewAny', Due::class, 1, 1, 1, 1, 1, 1],
         ['create', Due::class, 1, 1, 1, 1, 1, 1],
-        ['view', $mine['due'], 1, 1, 1, 0, 1, 0],
-        ['pay', $mine['due'], 1, 1, 1, 0, 1, 0],
-        ['postpone', $mine['due'], 1, 1, 1, 0, 1, 0],
-        ['cancel', $mine['due'], 1, 1, 1, 0, 1, 0],
-        ['remind', $mine['due'], 1, 1, 1, 0, 1, 0],
-        ['view', $settled, 1, 1, 1, 0, 1, 0],
+        ['view', $mine['due'], 1, 1, 1, 1, 1, 1],
+        ['pay', $mine['due'], 1, 1, 1, 1, 1, 1],
+        ['postpone', $mine['due'], 1, 1, 1, 1, 1, 1],
+        ['cancel', $mine['due'], 1, 1, 1, 1, 1, 1],
+        ['remind', $mine['due'], 1, 1, 1, 1, 1, 1],
+        ['view', $settled, 1, 1, 1, 1, 1, 1],
         ['pay', $settled, 0, 0, 0, 0, 0, 0],
         ['postpone', $settled, 0, 0, 0, 0, 0, 0],
         ['cancel', $settled, 0, 0, 0, 0, 0, 0],
         ['remind', $settled, 0, 0, 0, 0, 0, 0],
 
-        ['view', $mine['payment'], 1, 1, 1, 0, 1, 0],
+        ['view', $mine['payment'], 1, 1, 1, 0, 1, 1],
         ['reverse', $mine['payment'], 1, 1, 1, 0, 0, 0],
         ['reverse', $reversed, 0, 0, 0, 0, 0, 0],
 

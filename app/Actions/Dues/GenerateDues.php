@@ -93,7 +93,6 @@ class GenerateDues
                 'client_id' => $contract->client_id,
                 'supplier_id' => $contract->supplier_id,
                 'category_id' => $contract->category_id,
-                'office_id' => $contract->office_id,
                 'period' => $date->toDateString(),
                 'due_on' => $date->toDateString(),
                 'amount_due_cents' => $contract->amount_cents,

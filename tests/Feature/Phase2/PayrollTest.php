@@ -4,6 +4,7 @@ use App\Actions\Payments\RecordPayment;
 use App\Actions\Payments\ReversePayment;
 use App\Actions\Payroll\CloseMonth;
 use App\Data\PaymentInput;
+use App\Enums\AdjustmentType;
 use App\Enums\Direction;
 use App\Enums\DueKind;
 use App\Enums\DueStatus;
@@ -52,7 +53,7 @@ function payrollWorld(): array
 
 function payrollEmployee(Office $office, int $salaryCents, array $attributes = []): Employee
 {
-    return Employee::factory()->forOffice($office)->earning($salaryCents, '2025-01-01')->create($attributes);
+    return Employee::factory()->earning($salaryCents, '2025-01-01')->create($attributes);
 }
 
 /**
@@ -151,8 +152,7 @@ test('SRS scenario 9: closing the month twice gives one salary due per employee'
         ->and($dues->pluck('direction')->unique()->all())->toBe([Direction::Out])
         ->and($dues->pluck('period')->map->toDateString()->unique()->all())->toBe(['2026-03-01'])
         ->and($dues->pluck('due_on')->map->toDateString()->unique()->all())->toBe(['2026-04-05'])
-        ->and($dues->pluck('category_id')->unique()->all())->toBe([Category::named(Category::SALARIES)->id])
-        ->and($dues->pluck('office_id')->unique()->all())->toBe([$office->id]);
+        ->and($dues->pluck('category_id')->unique()->all())->toBe([Category::named(Category::SALARIES)->id]);
 });
 
 test('the preview writes nothing', function () {
@@ -169,7 +169,7 @@ test('month-close skips inactive people, people hired later, people with no sala
     $active = payrollEmployee($office, 5_000_000);
     payrollEmployee($office, 5_000_000, ['status' => 'inactive']);
     payrollEmployee($office, 5_000_000, ['hire_date' => '2026-04-10']);
-    $noSalary = Employee::factory()->forOffice($office)->create(['hire_date' => '2025-01-01']);
+    $noSalary = Employee::factory()->create(['hire_date' => '2025-01-01']);
     $covered = payrollEmployee($office, 1_000_000, ['name' => 'Advanced']);
     $this->actingAs($owner);
 
@@ -416,7 +416,7 @@ test('SRS scenario 23: finance sees payroll in a statement as one anonymous line
     $this->actingAs($owner)->post(route('payroll.adjustments.store'), advancePayload($a, $account, ['paid_on' => '2026-04-02', 'amount_cents' => 700_000, 'month' => '2026-04']));
 
     // An ordinary entry on the same day stays visible and named.
-    $client = Client::factory()->forOffice($office)->create();
+    $client = Client::factory()->create();
     $sale = Due::factory()->forClient($client)->create(['amount_due_cents' => 300_000]);
     app(RecordPayment::class)->handle($owner, $sale, new PaymentInput(300_000, $account->id, PaymentMethod::Cash, '2026-04-02', null, null, null, false));
 
@@ -477,4 +477,57 @@ test('the employee page carries what the advance quick action needs, for salary 
     $this->actingAs(User::factory()->finance()->create())->get(route('employees.show', $employee))->assertInertia(fn (Assert $page) => $page
         ->where('accounts', [])
         ->where('adjustmentTypes', []));
+});
+
+test('an office-restricted user sees every advance, but not which other office\'s account paid it', function () {
+    config()->set('khazna.finance_can_view_salaries', true);
+    $mine = Office::factory()->create();
+    $employee = Employee::factory()->earning(5_000_000, '2025-01-01')->create();
+    $own = Account::factory()->forOffice($mine)->create(['name' => 'Near cash']);
+    $far = Account::factory()->create(['name' => 'Far cash']);
+
+    foreach ([$own, $far] as $account) {
+        SalaryAdjustment::query()->create([
+            'employee_id' => $employee->id,
+            'month' => '2026-03-01',
+            'type' => AdjustmentType::Advance,
+            'amount_cents' => 100_000,
+            'reason' => 'Advance',
+            'account_id' => $account->id,
+            'paid_on' => '2026-03-05',
+        ]);
+    }
+
+    $this->actingAs(User::factory()->finance()->forOffice($mine->id)->create())
+        ->get(route('payroll.adjustments', ['month' => '2026-03']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('adjustments', 2)
+            ->where('adjustments.0.accountName', 'Near cash')
+            ->where('adjustments.1.accountName', 'Another office'));
+});
+
+test('only a user who sees every office can pay salaries at close', function () {
+    config()->set('khazna.finance_can_view_salaries', true);
+    CarbonImmutable::setTestNow('2026-04-10 09:00:00');
+    $office = Office::factory()->create();
+    $employee = Employee::factory()->earning(5_000_000, '2025-01-01')->create();
+    $account = Account::factory()->forOffice($office)->create(['opening_date' => '2026-01-01']);
+    $finance = User::factory()->finance()->forOffice($office->id)->create();
+
+    $this->actingAs($finance)->get(route('payroll.close', ['month' => '2026-03']))
+        ->assertInertia(fn (Assert $page) => $page->where('canPayAtClose', false));
+
+    $this->post(route('payroll.close.store'), [
+        'month' => '2026-03',
+        'pay' => ['accounts' => [$employee->id => $account->id], 'method' => 'cash', 'paid_on' => '2026-04-05'],
+    ])->assertSessionHasErrors('pay');
+
+    expect(Due::query()->count())->toBe(0);
+
+    // Closing without paying still works for them.
+    $this->post(route('payroll.close.store'), ['month' => '2026-03'])->assertSessionHasNoErrors();
+    expect(Due::query()->count())->toBe(1);
+
+    $this->actingAs(User::factory()->owner()->create())->get(route('payroll.close', ['month' => '2026-03']))
+        ->assertInertia(fn (Assert $page) => $page->where('canPayAtClose', true));
 });

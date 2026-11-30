@@ -12,7 +12,6 @@ use App\Models\AttendanceSession;
 use App\Models\AttendanceSetting;
 use App\Models\CorrectionRequest;
 use App\Models\Employee;
-use App\Models\Office;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -86,11 +85,9 @@ test('guests are redirected and non-owners cannot open the attendance pages', fu
     }
 });
 
-test('the session list filters by employee, office, date and status', function () {
-    $officeA = Office::factory()->create(['name' => 'Algiers']);
-    $officeB = Office::factory()->create(['name' => 'Oran']);
-    $alice = Employee::factory()->forOffice($officeA)->create(['name' => 'Alice']);
-    $bob = Employee::factory()->forOffice($officeB)->create(['name' => 'Bob']);
+test('the session list filters by employee, date and status', function () {
+    $alice = Employee::factory()->create(['name' => 'Alice']);
+    $bob = Employee::factory()->create(['name' => 'Bob']);
 
     adminSessionFor($alice, '2026-11-16 09:00:00', '2026-11-16 17:00:00');
     adminSessionFor($bob, '2026-11-17 09:00:00', '2026-11-17 17:00:00', [
@@ -103,7 +100,6 @@ test('the session list filters by employee, office, date and status', function (
     $this->get(route('attendance.sessions.index', [
         'q' => 'Ali',
         'employee' => $alice->id,
-        'office' => $officeA->id,
         'status' => AttendanceStatus::Closed->value,
         'from' => '2026-11-16',
         'to' => '2026-11-16',
@@ -113,12 +109,12 @@ test('the session list filters by employee, office, date and status', function (
             ->component('attendance/Sessions')
             ->where('total', 1)
             ->where('sessions.0.employeeName', 'Alice')
-            ->where('sessions.0.officeName', 'Algiers')
+            ->missing('sessions.0.officeName')
             ->where('filters.employee', $alice->id)
-            ->where('filters.office', $officeA->id)
+            ->missing('filters.office')
             ->where('filters.status', AttendanceStatus::Closed->value));
 
-    $this->get(route('attendance.sessions.index', ['office' => $officeB->id]))
+    $this->get(route('attendance.sessions.index', ['employee' => $bob->id]))
         ->assertInertia(fn (Assert $page) => $page
             ->where('total', 1)
             ->where('sessions.0.employeeName', 'Bob'));
@@ -128,8 +124,7 @@ test('the session list filters by employee, office, date and status', function (
 });
 
 test('the owner can add a session with a reason and it is audited', function () {
-    $office = Office::factory()->create();
-    $employee = Employee::factory()->forOffice($office)->create();
+    $employee = Employee::factory()->create();
     $this->actingAsRole(Role::Owner);
 
     $this->post(route('attendance.sessions.store'), adminSessionPayload($employee))
@@ -597,14 +592,13 @@ test('clearing every work day is refused', function () {
 
     $this->patch(route('employees.update', $employee), [
         'name' => $employee->name,
-        'office_id' => $employee->office_id,
         'work_days' => [],
     ])->assertSessionHasErrors('work_days');
 });
 
 test('a manual session cannot start or end in the future', function () {
     CarbonImmutable::setTestNow(adminAt('2026-11-16 12:00:00'));
-    $employee = Employee::factory()->forOffice(Office::factory()->create())->create();
+    $employee = Employee::factory()->create();
     $this->actingAsRole(Role::Owner);
 
     $this->post(route('attendance.sessions.store'), adminSessionPayload($employee, [

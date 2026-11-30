@@ -6,7 +6,6 @@ use App\Actions\Payroll\SetSalary;
 use App\Attendance\AttendanceCode;
 use App\Data\EmployeeData;
 use App\Data\EmployeeWithSalaryData;
-use App\Data\OfficeOptionData;
 use App\Data\PaymentAccountData;
 use App\Enums\AdjustmentType;
 use App\Enums\EmployeeStatus;
@@ -15,8 +14,6 @@ use App\Http\Requests\Employees\EmployeeRequest;
 use App\Models\Account;
 use App\Models\Employee;
 use App\Models\EmployeeSalary;
-use App\Models\Office;
-use App\Models\User;
 use App\Support\AlgerianDate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -35,8 +32,6 @@ class EmployeeController extends Controller
         $withSalary = $actor->can('view-salaries');
 
         $employees = Employee::query()
-            ->visibleTo($actor)
-            ->with('office:id,name')
             // The current salary comes from one subquery, and only for people who may see it.
             ->when($withSalary, fn (Builder $query) => $query->addSelect([
                 'employees.*',
@@ -59,7 +54,6 @@ class EmployeeController extends Controller
                 ->values()
                 ->all(),
             'canSeeSalaries' => $withSalary,
-            'offices' => $this->offices($actor),
             'statuses' => collect(EmployeeStatus::cases())
                 ->map(fn (EmployeeStatus $status): array => ['value' => $status->value, 'label' => $status->label()])
                 ->all(),
@@ -71,7 +65,6 @@ class EmployeeController extends Controller
         $this->authorize('view', $employee);
 
         $actor = $this->actor($request);
-        $employee->load('office:id,name');
 
         return Inertia::render('employees/Show', [
             // Owner only: the personal code, so it can be read out again.
@@ -81,7 +74,6 @@ class EmployeeController extends Controller
                 ? EmployeeWithSalaryData::fromEmployee($employee, withHistory: true)
                 : ['employee' => EmployeeData::fromEmployee($employee)],
             'canSeeSalaries' => $actor->can('view-salaries'),
-            'offices' => $this->offices($actor),
             'statuses' => collect(EmployeeStatus::cases())
                 ->map(fn (EmployeeStatus $status): array => ['value' => $status->value, 'label' => $status->label()])
                 ->all(),
@@ -102,7 +94,6 @@ class EmployeeController extends Controller
 
         $actor = $this->actor($request);
         $validated = $request->validated();
-        $this->assertOfficeAllowed($actor, (int) $validated['office_id']);
 
         DB::transaction(function () use ($validated, $setSalary, $actor): void {
             $employee = Employee::query()->create(collect($validated)->except(['salary_cents', 'salary_from'])->all());
@@ -119,9 +110,7 @@ class EmployeeController extends Controller
     {
         $this->authorize('update', $employee);
 
-        $actor = $this->actor($request);
         $validated = $request->validated();
-        $this->assertOfficeAllowed($actor, (int) $validated['office_id']);
 
         $data = collect($validated)->except(['salary_cents', 'salary_from'])->all();
 
@@ -136,25 +125,5 @@ class EmployeeController extends Controller
         $employee->update($data);
 
         return back(303)->with('success', __('Employee updated.'));
-    }
-
-    private function assertOfficeAllowed(User $actor, int $officeId): void
-    {
-        abort_if($actor->office_id !== null && $actor->office_id !== $officeId, 403);
-    }
-
-    /**
-     * @return array<int, OfficeOptionData>
-     */
-    private function offices(User $actor): array
-    {
-        return Office::query()
-            ->visibleTo($actor)
-            ->where('active', true)
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Office $office): OfficeOptionData => new OfficeOptionData($office->id, $office->name, $office->city))
-            ->values()
-            ->all();
     }
 }

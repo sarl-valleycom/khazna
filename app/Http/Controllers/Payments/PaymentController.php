@@ -19,7 +19,6 @@ class PaymentController extends Controller
 {
     public function store(PaymentRequest $request, Due $due, RecordPayment $record): RedirectResponse
     {
-        $due->loadMissing('client:id,name,account_manager_id');
         $this->authorize('pay', $due);
 
         $record->handle($this->actor($request), $due, PaymentInput::fromRequest($request));
@@ -29,7 +28,7 @@ class PaymentController extends Controller
 
     public function reverse(ReversePaymentRequest $request, Payment $payment, ReversePayment $reverse): RedirectResponse
     {
-        $payment->loadMissing('due.client:id,name,account_manager_id');
+        $payment->loadMissing(['due', 'account']);
         $this->authorize('reverse', $payment);
 
         $reverse->handle($this->actor($request), $payment, (string) $request->validated('reason'));
@@ -39,7 +38,7 @@ class PaymentController extends Controller
 
     public function receipt(Request $request, Payment $payment): StreamedResponse
     {
-        $payment->loadMissing('due.client:id,name,account_manager_id');
+        $payment->loadMissing(['due', 'account']);
         $this->authorize('view', $payment);
 
         abort_if($payment->receipt_path === null || $payment->receipt_mime === null, 404);

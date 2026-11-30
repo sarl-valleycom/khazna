@@ -42,7 +42,6 @@ type Bucket = {
 
 type Scope = {
     label: string;
-    officeId: number | null;
     startBalanceCents: number;
     endBalanceCents: number;
     lowestBalanceCents: number;
@@ -63,7 +62,7 @@ type Props = {
     includesPayroll: boolean;
     includeOverdueIn: boolean;
     company: Scope;
-    offices: Scope[];
+    cashOffice: string | null;
 };
 
 const props = defineProps<Props>();
@@ -99,20 +98,17 @@ function points(scope: Scope) {
 }
 
 function toggle(scope: Scope, bucket: Bucket) {
-    const key = `${scope.officeId ?? 'all'}-${bucket.index}`;
+    const key = `${scope.label}-${bucket.index}`;
 
     open.value = open.value === key ? null : key;
 }
 
 function isOpen(scope: Scope, bucket: Bucket): boolean {
-    return open.value === `${scope.officeId ?? 'all'}-${bucket.index}`;
+    return open.value === `${scope.label}-${bucket.index}`;
 }
 
-const scopes = computed(() =>
-    props.offices.length > 1
-        ? [props.company, ...props.offices]
-        : [props.company],
-);
+// Dues carry no office, so there is one forecast for the company.
+const scopes = computed(() => [props.company]);
 </script>
 
 <template>
@@ -157,13 +153,14 @@ const scopes = computed(() =>
             <p v-if="!props.includesPayroll" class="text-muted-foreground">
                 Payroll is not included in this view.
             </p>
+            <p v-if="props.cashOffice" class="text-muted-foreground">
+                Starts from {{ props.cashOffice }}'s accounts only, but counts
+                every due in the company: dues belong to no office.
+            </p>
         </div>
 
-        <div
-            class="grid gap-4"
-            :class="scopes.length > 1 ? 'xl:grid-cols-2' : ''"
-        >
-            <Card v-for="scope in scopes" :key="scope.officeId ?? 'all'">
+        <div class="grid gap-4">
+            <Card v-for="scope in scopes" :key="scope.label">
                 <CardHeader>
                     <CardTitle>{{ scope.label }}</CardTitle>
                 </CardHeader>

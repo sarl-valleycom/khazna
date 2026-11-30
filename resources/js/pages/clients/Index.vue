@@ -1,18 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus, Trash2, Upload } from '@lucide/vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import ConfirmDialog from '@/components/kit/ConfirmDialog.vue';
 import DataTable from '@/components/kit/DataTable.vue';
 import FilterBar from '@/components/kit/FilterBar.vue';
@@ -20,7 +13,7 @@ import FormDialog from '@/components/kit/FormDialog.vue';
 import ExportButton from '@/components/kit/ExportButton.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
 import { useClearErrorsOnEdit } from '@/composables/useClearErrorsOnEdit';
-import type { DataTableColumn, SelectFilter } from '@/components/kit/types';
+import type { DataTableColumn } from '@/components/kit/types';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Clients', href: '/clients' }] },
@@ -34,41 +27,17 @@ type Props = {
     sort: string;
     direction: 'asc' | 'desc';
     filters: App.Data.ClientFiltersData;
-    managers: App.Data.AccountManagerOptionData[];
-    offices: App.Data.OfficeOptionData[];
-    canAssignManager: boolean;
     canImport: boolean;
 };
 
 const props = defineProps<Props>();
-const page = usePage();
 
 const columns: DataTableColumn[] = [
     { key: 'name', label: 'Client', sortable: true },
     { key: 'phoneDisplay', label: 'Phone' },
-    { key: 'accountManagerName', label: 'Account manager' },
-    { key: 'officeName', label: 'Office' },
+    { key: 'email', label: 'Email' },
     { key: 'actions', label: '', align: 'right' },
 ];
-
-const managerFilter = computed<SelectFilter>(() => ({
-    key: 'account_manager',
-    label: 'Account manager',
-    value:
-        props.filters.accountManager === null
-            ? null
-            : String(props.filters.accountManager),
-    options: props.managers.map((manager) => ({
-        value: String(manager.id),
-        label: manager.name,
-    })),
-}));
-
-const canChooseOffice = computed(
-    () =>
-        props.canAssignManager &&
-        (page.props.auth.user?.officeId ?? null) === null,
-);
 
 const dialogOpen = ref(false);
 const editing = ref<App.Data.ClientRowData | null>(null);
@@ -79,8 +48,6 @@ const form = useForm({
     email: '',
     address: '',
     notes: '',
-    account_manager_id: null as number | null,
-    office_id: null as number | null,
 });
 
 useClearErrorsOnEdit(form);
@@ -93,10 +60,6 @@ function openCreate() {
     editing.value = null;
     form.reset();
     form.clearErrors();
-    form.account_manager_id = props.canAssignManager
-        ? null
-        : (page.props.auth.user?.id ?? null);
-    form.office_id = page.props.auth.user?.officeId ?? null;
     dialogOpen.value = true;
 }
 
@@ -109,21 +72,7 @@ function openEdit(client: App.Data.ClientRowData) {
     form.email = client.email ?? '';
     form.address = client.address ?? '';
     form.notes = client.notes ?? '';
-    form.account_manager_id = client.accountManagerId;
-    form.office_id = client.officeId;
     dialogOpen.value = true;
-}
-
-function chooseManager(value: unknown) {
-    form.account_manager_id = Number(value);
-
-    const manager = props.managers.find(
-        (option) => option.id === Number(value),
-    );
-
-    if (manager?.officeId) {
-        form.office_id = manager.officeId;
-    }
 }
 
 function submit() {
@@ -180,7 +129,6 @@ function confirmDelete() {
         <FilterBar
             :search="props.filters.q"
             search-placeholder="Search by name or phone"
-            :select="props.canAssignManager ? managerFilter : undefined"
         />
 
         <DataTable
@@ -203,8 +151,8 @@ function confirmDelete() {
                         {{ row.name }}
                     </Link>
                 </template>
-                <template v-else-if="column.key === 'officeName'">
-                    {{ row.officeName ?? 'All offices' }}
+                <template v-else-if="column.key === 'email'">
+                    {{ row.email ?? '—' }}
                 </template>
                 <template v-else-if="column.key === 'actions'">
                     <div class="flex justify-end gap-1">
@@ -242,13 +190,7 @@ function confirmDelete() {
         :title="editing ? 'Edit client' : 'New client'"
         :processing="form.processing"
         :errors="form.errors"
-        :inline-fields="[
-            'name',
-            'phone',
-            'email',
-            'account_manager_id',
-            'office_id',
-        ]"
+        :inline-fields="['name', 'phone', 'email']"
         @submit="submit"
     >
         <div class="grid gap-4 sm:grid-cols-2">
@@ -277,71 +219,6 @@ function confirmDelete() {
                 <Label for="client-email">Email</Label>
                 <Input id="client-email" v-model="form.email" type="email" />
                 <InputError :message="form.errors.email" />
-            </div>
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div class="space-y-2">
-                <Label>Account manager</Label>
-                <Select
-                    v-if="props.canAssignManager"
-                    :model-value="
-                        form.account_manager_id === null
-                            ? undefined
-                            : String(form.account_manager_id)
-                    "
-                    @update:model-value="
-                        (value) => (form.account_manager_id = Number(value))
-                    "
-                >
-                    <SelectTrigger>
-                        <SelectValue placeholder="Choose a manager" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem
-                            v-for="manager in props.managers"
-                            :key="manager.id"
-                            :value="String(manager.id)"
-                        >
-                            {{ manager.name }}
-                            <span v-if="!manager.active"> · inactive </span>
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-                <p
-                    v-else
-                    class="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm"
-                >
-                    {{ page.props.auth.user?.name }}
-                </p>
-                <InputError :message="form.errors.account_manager_id" />
-            </div>
-            <div v-if="canChooseOffice" class="space-y-2">
-                <Label>Office</Label>
-                <Select
-                    :model-value="
-                        form.office_id === null
-                            ? 'none'
-                            : String(form.office_id)
-                    "
-                    @update:model-value="
-                        (value) =>
-                            (form.office_id =
-                                value === 'none' ? null : Number(value))
-                    "
-                >
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="none"> Manager's office </SelectItem>
-                        <SelectItem
-                            v-for="office in props.offices"
-                            :key="office.id"
-                            :value="String(office.id)"
-                        >
-                            {{ office.name }} · {{ office.city }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-                <InputError :message="form.errors.office_id" />
             </div>
         </div>
         <div class="space-y-2">

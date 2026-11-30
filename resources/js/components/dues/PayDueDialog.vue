@@ -65,17 +65,19 @@ function defaultAccount(): number | null {
         return remembered;
     }
 
-    const sameOffice = accounts.value.filter(
-        (account) => account.officeId === props.due.officeId,
-    );
-
-    // A client's last account wins; otherwise the office's own account if it has just one,
-    // and for a salary or supplier due (no client) the office's first account.
-    if (sameOffice.length === 1) {
-        return sameOffice[0].id;
+    // A client's last account wins; otherwise the only account there is. A salary or
+    // supplier due (no client) gets the first account only when every account is in one
+    // office: defaulting to another office's cash would take the money from the wrong place.
+    if (accounts.value.length === 1) {
+        return accounts.value[0].id;
     }
 
-    return props.due.clientId === null ? (sameOffice[0]?.id ?? null) : null;
+    const oneOffice =
+        new Set(accounts.value.map((account) => account.officeId)).size === 1;
+
+    return props.due.clientId === null && oneOffice
+        ? (accounts.value[0]?.id ?? null)
+        : null;
 }
 
 watch(open, (value) => {

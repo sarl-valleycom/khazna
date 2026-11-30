@@ -18,8 +18,6 @@ class TriageFiltersData extends Data
         public string $direction = '',
         public string $kind = '',
         public ?int $client = null,
-        public ?int $office = null,
-        public ?int $assignee = null,
     ) {}
 
     public static function fromRequest(Request $request): self
@@ -33,8 +31,6 @@ class TriageFiltersData extends Data
             direction: in_array($direction, Direction::values(), true) ? $direction : '',
             kind: in_array($kind, DueKind::values(), true) ? $kind : '',
             client: $request->integer('client') ?: null,
-            office: $request->integer('office') ?: null,
-            assignee: $request->integer('assignee') ?: null,
         );
     }
 }

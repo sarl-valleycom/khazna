@@ -11,7 +11,6 @@ use App\Models\AttendanceSetting;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\LeaveRequest;
-use App\Models\Office;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -66,7 +65,7 @@ function sundayToThursday(string $month): array
 
 function summaryEmployee(array $attributes = []): Employee
 {
-    return Employee::factory()->forOffice(Office::factory()->create())->create($attributes);
+    return Employee::factory()->create($attributes);
 }
 
 test('November 2026 has 22 expected days; 21 worked leaves 480 minutes to make up', function () {

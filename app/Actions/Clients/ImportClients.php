@@ -12,7 +12,7 @@ class ImportClients
      * since the preview (another import, a manual client) is skipped rather than
      * duplicated.
      *
-     * @param  list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null, account_manager_id: int, office_id: int|null}>  $rows
+     * @param  list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>  $rows
      * @return array{imported: int, skipped: int}
      */
     public function handle(array $rows): array

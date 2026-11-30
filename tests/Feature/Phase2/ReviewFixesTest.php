@@ -47,7 +47,7 @@ test('the cash report leaves payroll out for anyone without the salary permissio
     $office = Office::factory()->create();
     $account = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 50_000_000, 'opening_date' => '2026-01-01']);
     $owner = User::factory()->owner()->create();
-    $employee = Employee::factory()->forOffice($office)->earning(7_654_321)->create(['name' => 'Samir']);
+    $employee = Employee::factory()->earning(7_654_321)->create(['name' => 'Samir']);
     app(CloseMonth::class)->handle(CarbonImmutable::parse('2026-03-01'));
     app(RecordPayment::class)->handle($owner, Due::query()->sole(), new PaymentInput(7_654_321, $account->id, PaymentMethod::Ccp, '2026-04-02', null, null, null, false));
     app(RecordManualEntry::class)->handle($owner, $account->id, Direction::Out, 50_000, '2026-04-01', Category::named(Category::BANK_FEES)->id, 'Fee', null);
@@ -75,7 +75,7 @@ test('a salary covered by advances is withdrawn, not left pending at zero', func
     $office = Office::factory()->create();
     $account = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 50_000_000, 'opening_date' => '2026-01-01']);
     $owner = User::factory()->owner()->create();
-    $employee = Employee::factory()->forOffice($office)->earning(5_000_000)->create();
+    $employee = Employee::factory()->earning(5_000_000)->create();
     app(CloseMonth::class)->handle(CarbonImmutable::parse('2026-03-01'));
     $due = Due::query()->sole();
 
@@ -100,7 +100,7 @@ test('a due reduced to nothing after being paid is settled with a credit, not pe
     $office = Office::factory()->create();
     $account = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 50_000_000, 'opening_date' => '2026-01-01']);
     $owner = User::factory()->owner()->create();
-    $employee = Employee::factory()->forOffice($office)->earning(5_000_000)->create();
+    $employee = Employee::factory()->earning(5_000_000)->create();
     app(CloseMonth::class)->handle(CarbonImmutable::parse('2026-03-01'));
     $due = Due::query()->sole();
     app(RecordPayment::class)->handle($owner, $due, new PaymentInput(2_000_000, $account->id, PaymentMethod::Cash, '2026-04-02', null, null, null, false));
@@ -115,8 +115,8 @@ test('a due reduced to nothing after being paid is settled with a credit, not pe
 
 test('canceling a project cancels milestones that are still waiting for delivery', function () {
     fixNow();
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
-    $contract = Contract::factory()->create(['client_id' => $client->id, 'office_id' => $client->office_id, 'type' => 'custom_project', 'cycle' => 'once']);
+    $client = Client::factory()->create();
+    $contract = Contract::factory()->create(['client_id' => $client->id, 'type' => 'custom_project', 'cycle' => 'once']);
     $dated = Due::factory()->forClient($client)->create(['contract_id' => $contract->id, 'due_on' => '2026-05-01', 'period' => null]);
     $waiting = Due::factory()->forClient($client)->waitingForDelivery()->create(['contract_id' => $contract->id]);
 
@@ -151,7 +151,7 @@ test('the backfill statement marks old payment reversals and nothing else', func
     $office = Office::factory()->create();
     $account = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 0, 'opening_date' => '2026-01-01']);
     $owner = User::factory()->owner()->create();
-    $due = Due::factory()->forClient(Client::factory()->forOffice($office)->create())->create(['amount_due_cents' => 1_000_000]);
+    $due = Due::factory()->forClient(Client::factory()->create())->create(['amount_due_cents' => 1_000_000]);
     $payment = app(RecordPayment::class)->handle($owner, $due, new PaymentInput(1_000_000, $account->id, PaymentMethod::Cash, '2026-04-02', null, null, null, false));
     app(ReversePayment::class)->handle($owner, $payment, 'Wrong');
     AccountEntry::query()->toBase()->update(['is_reversal' => false]);
@@ -170,11 +170,12 @@ test('the backfill statement marks old payment reversals and nothing else', func
 
 test('rebalancing refuses a plan that a payment has overtaken', function () {
     fixNow();
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
-    $account = Account::factory()->forOffice(Office::query()->findOrFail($client->office_id))->create(['opening_date' => '2026-01-01']);
+    $office = Office::factory()->create();
+    $client = Client::factory()->create();
+    $account = Account::factory()->forOffice($office)->create(['opening_date' => '2026-01-01']);
     $owner = User::factory()->owner()->create();
     $this->actingAs($owner)->post(route('contracts.store'), [
-        'type' => 'custom_project', 'client_id' => $client->id, 'office_id' => $client->office_id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
+        'type' => 'custom_project', 'client_id' => $client->id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
         'milestones' => [
             ['label' => 'A', 'mode' => 'percent', 'value' => 50, 'trigger' => 'delivery'],
             ['label' => 'B', 'mode' => 'percent', 'value' => 50, 'trigger' => 'delivery'],
@@ -200,13 +201,12 @@ test('rebalancing refuses a plan that a payment has overtaken', function () {
 
 test('someone deactivated during a month is still paid for it, and not for the months after', function () {
     fixNow();
-    $office = Office::factory()->create();
     $owner = $this->actingAsRole(Role::Owner);
-    $employee = Employee::factory()->forOffice($office)->earning(6_000_000, '2025-01-01')->create(['name' => 'Leaver']);
-    $stayer = Employee::factory()->forOffice($office)->earning(5_000_000, '2025-01-01')->create();
+    $employee = Employee::factory()->earning(6_000_000, '2025-01-01')->create(['name' => 'Leaver']);
+    $stayer = Employee::factory()->earning(5_000_000, '2025-01-01')->create();
 
     // Deactivated on 2 April: the date is kept.
-    $this->patch(route('employees.update', $employee), ['name' => 'Leaver', 'office_id' => $office->id, 'status' => 'inactive'])->assertSessionHasNoErrors();
+    $this->patch(route('employees.update', $employee), ['name' => 'Leaver', 'status' => 'inactive'])->assertSessionHasNoErrors();
     expect($employee->refresh()->left_on->toDateString())->toBe('2026-04-02');
 
     $march = collect(app(CloseMonth::class)->preview(CarbonImmutable::parse('2026-03-01')))->pluck('employeeId')->all();
@@ -218,14 +218,14 @@ test('someone deactivated during a month is still paid for it, and not for the m
         ->and($may)->not->toContain($employee->id)->toContain($stayer->id);
 
     // Reactivating clears the date.
-    $this->patch(route('employees.update', $employee), ['name' => 'Leaver', 'office_id' => $office->id, 'status' => 'active']);
+    $this->patch(route('employees.update', $employee), ['name' => 'Leaver', 'status' => 'active']);
     expect($employee->refresh()->left_on)->toBeNull();
 });
 
 test('a milestone the client paid in advance can still be marked delivered', function () {
     fixNow();
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
-    $contract = Contract::factory()->create(['client_id' => $client->id, 'office_id' => $client->office_id, 'type' => 'custom_project', 'cycle' => 'once']);
+    $client = Client::factory()->create();
+    $contract = Contract::factory()->create(['client_id' => $client->id, 'type' => 'custom_project', 'cycle' => 'once']);
     $milestone = Milestone::query()->create(['contract_id' => $contract->id, 'position' => 1, 'label' => 'Prepaid', 'amount_cents' => 1_000_000, 'trigger' => 'delivery']);
     $due = Due::factory()->forClient($client)->waitingForDelivery()->create([
         'contract_id' => $contract->id, 'milestone_id' => $milestone->id, 'status' => DueStatus::Paid, 'amount_due_cents' => 1_000_000, 'amount_paid_cents' => 1_000_000,

@@ -49,10 +49,7 @@ const manualDueOpen = ref(false);
     <Head :title="props.client.name" />
 
     <div class="flex flex-1 flex-col gap-4 p-4">
-        <PageHeader
-            :title="props.client.name"
-            :description="`Account manager: ${props.client.accountManagerName}`"
-        >
+        <PageHeader :title="props.client.name">
             <template #actions>
                 <PeriodPdfDialog
                     :href="`/clients/${props.client.id}/statement`"
@@ -116,20 +113,6 @@ const manualDueOpen = ref(false);
             </Card>
 
             <div class="space-y-4">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Office</CardTitle>
-                    </CardHeader>
-                    <CardContent class="space-y-1 text-sm">
-                        <p>
-                            {{ props.client.officeName ?? 'All offices' }}
-                        </p>
-                        <p class="text-muted-foreground">
-                            {{ props.client.accountManagerName }} ·
-                            {{ props.client.accountManagerEmail }}
-                        </p>
-                    </CardContent>
-                </Card>
                 <Card>
                     <CardHeader>
                         <CardTitle>Total collected</CardTitle>
@@ -219,6 +202,12 @@ const manualDueOpen = ref(false);
             <Card>
                 <CardHeader>
                     <CardTitle>Payment history</CardTitle>
+                    <p
+                        v-if="page.props.auth.user?.officeId"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Only payments into your office's accounts are listed.
+                    </p>
                 </CardHeader>
                 <CardContent v-if="props.payments.length > 0" class="p-0">
                     <div class="divide-y">

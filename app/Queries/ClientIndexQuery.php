@@ -4,7 +4,6 @@ namespace App\Queries;
 
 use App\Data\ClientFiltersData;
 use App\Models\Client;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -15,33 +14,24 @@ class ClientIndexQuery
      *
      * @return LengthAwarePaginator<int, Client>
      */
-    public function handle(User $user, ClientFiltersData $filters): LengthAwarePaginator
+    public function handle(ClientFiltersData $filters): LengthAwarePaginator
     {
-        return $this->query($user, $filters)->paginate($filters->perPage)->withQueryString();
+        return $this->query($filters)->paginate($filters->perPage)->withQueryString();
     }
 
     /**
      * Every client the filters match, in the screen's order. The Excel export
      * walks this same builder, so what is exported is exactly what is shown.
+     * Clients are shared, so every user gets the same list.
      *
      * @return Builder<Client>
      */
-    public function query(User $user, ClientFiltersData $filters): Builder
+    public function query(ClientFiltersData $filters): Builder
     {
-        $query = Client::query()
-            ->visibleTo($user)
-            ->with(['accountManager:id,name,email,office_id', 'office:id,name']);
+        $query = Client::query();
 
         if ($filters->q !== '') {
             $this->search($query, $filters->q);
-        }
-
-        if ($filters->accountManager !== null && ! $user->isAccountManager()) {
-            $query->where('account_manager_id', $filters->accountManager);
-        }
-
-        if ($filters->office !== null) {
-            $query->where('office_id', $filters->office);
         }
 
         $direction = $filters->direction === 'desc' ? 'desc' : 'asc';

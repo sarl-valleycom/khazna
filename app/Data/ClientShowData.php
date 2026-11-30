@@ -23,11 +23,6 @@ class ClientShowData extends Data
         public ?string $email,
         public ?string $address,
         public ?string $notes,
-        public int $accountManagerId,
-        public string $accountManagerName,
-        public string $accountManagerEmail,
-        public ?int $officeId,
-        public ?string $officeName,
         public string $createdAt,
         public array $abilities,
     ) {}
@@ -43,11 +38,6 @@ class ClientShowData extends Data
             email: $client->email,
             address: $client->address,
             notes: $client->notes,
-            accountManagerId: $client->account_manager_id,
-            accountManagerName: $client->accountManager->name ?? '',
-            accountManagerEmail: $client->accountManager->email ?? '',
-            officeId: $client->office_id,
-            officeName: $client->office?->name,
             createdAt: $client->created_at?->toIso8601String() ?? '',
             abilities: [
                 'view' => $viewer->can('view', $client),

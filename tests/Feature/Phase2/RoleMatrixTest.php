@@ -58,7 +58,7 @@ test('each phase 2 page opens for exactly the roles it is meant for', function (
 test('account managers cannot send anything to the money-out and payroll routes', function () {
     $office = Office::factory()->create();
     $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $employee = Employee::factory()->forOffice($office)->create();
+    $employee = Employee::factory()->create();
     $supplier = Supplier::factory()->create();
     $account = Account::factory()->forOffice($office)->create();
     $category = Category::named('Rent');
@@ -69,8 +69,8 @@ test('account managers cannot send anything to the money-out and payroll routes'
         ['patch', route('suppliers.update', $supplier), ['name' => 'X']],
         ['delete', route('suppliers.destroy', $supplier), []],
         ['post', route('categories.store'), ['name' => 'X', 'kind' => 'cost']],
-        ['post', route('employees.store'), ['name' => 'X', 'office_id' => $office->id]],
-        ['patch', route('employees.update', $employee), ['name' => 'X', 'office_id' => $office->id]],
+        ['post', route('employees.store'), ['name' => 'X']],
+        ['patch', route('employees.update', $employee), ['name' => 'X']],
         ['post', route('employees.salaries.store', $employee), ['amount_cents' => 1, 'effective_from' => '2026-01-01']],
         ['post', route('payroll.close.store'), ['month' => '2026-03']],
         ['post', route('payroll.adjustments.store'), ['employee_id' => $employee->id, 'type' => 'bonus', 'month' => '2026-03', 'amount_cents' => 1, 'reason' => 'x']],
@@ -95,7 +95,7 @@ test('role x resource x action policy matrix for the phase 2 resources', functio
         'manager' => User::factory()->accountManager()->forOffice($mine->id)->create(),
     ];
 
-    $employee = Employee::factory()->forOffice($mine)->create();
+    $employee = Employee::factory()->create();
     $supplier = Supplier::factory()->create();
     $category = Category::named('Rent');
     $a = Account::factory()->forOffice($mine)->create();
@@ -111,8 +111,9 @@ test('role x resource x action policy matrix for the phase 2 resources', functio
     $matrix = [
         ['viewAny', Employee::class, 1, 1, 1, 1, 0],
         ['create', Employee::class, 1, 1, 1, 1, 0],
-        ['view', $employee, 1, 1, 1, 0, 0],
-        ['update', $employee, 1, 1, 1, 0, 0],
+        // Employees are company-wide: an office restriction does not hide one.
+        ['view', $employee, 1, 1, 1, 1, 0],
+        ['update', $employee, 1, 1, 1, 1, 0],
         ['setSalary', $employee, 1, 0, 0, 0, 0],
 
         ['viewAny', Supplier::class, 1, 1, 1, 1, 0],
@@ -164,11 +165,11 @@ test('role x resource x action policy matrix for the phase 2 resources', functio
 test('an account manager sees none of the phase 2 money-out data on any page they can open', function () {
     $office = Office::factory()->create();
     $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
-    Contract::factory()->create(['client_id' => $client->id, 'office_id' => $office->id]);
+    $client = Client::factory()->create();
+    Contract::factory()->create(['client_id' => $client->id]);
     Due::factory()->forClient($client)->create(['due_on' => '2026-03-01', 'period' => '2026-03-01']);
-    Due::factory()->forSupplier(Supplier::factory()->create(['name' => 'SUPPLIERMARKER']), $office)->create(['due_on' => '2026-03-01', 'period' => '2026-03-01']);
-    $employee = Employee::factory()->forOffice($office)->earning(9_999_999)->create(['name' => 'EMPLOYEEMARKER']);
+    Due::factory()->forSupplier(Supplier::factory()->create(['name' => 'SUPPLIERMARKER']))->create(['due_on' => '2026-03-01', 'period' => '2026-03-01']);
+    $employee = Employee::factory()->earning(9_999_999)->create(['name' => 'EMPLOYEEMARKER']);
     Due::factory()->forEmployee($employee, '2026-02-01')->create();
     $this->actingAs($manager);
 
@@ -180,7 +181,7 @@ test('an account manager sees none of the phase 2 money-out data on any page the
             ->and($content)->not->toContain('9999999', $url);
     }
 
-    // Their dashboard is their own clients only, with no balances and no salary card.
+    // Their dashboard has client money only, with no balances and no salary card.
     $this->get(route('dashboard'))->assertInertia(fn ($page) => $page
         ->missing('salary')
         ->loadDeferredProps(fn ($reloaded) => $reloaded->where('balances', [])->missing('salary')));

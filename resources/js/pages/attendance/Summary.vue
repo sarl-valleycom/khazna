@@ -97,9 +97,6 @@ function goTo(month: string) {
                     <tr v-for="row in props.rows" :key="row.employeeId">
                         <td class="p-3">
                             <p class="font-medium">{{ row.name }}</p>
-                            <p class="text-xs text-muted-foreground">
-                                {{ row.officeName }}
-                            </p>
                             <p
                                 v-if="row.notChecked > 0"
                                 class="text-xs text-warning"

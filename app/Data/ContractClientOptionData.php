@@ -12,8 +12,6 @@ class ContractClientOptionData extends Data
     public function __construct(
         public int $id,
         public string $name,
-        public ?int $officeId,
-        public ?string $officeName,
     ) {}
 
     public static function fromClient(Client $client): self
@@ -21,8 +19,6 @@ class ContractClientOptionData extends Data
         return new self(
             id: $client->id,
             name: $client->name,
-            officeId: $client->office_id,
-            officeName: $client->office?->name,
         );
     }
 }

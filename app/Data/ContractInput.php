@@ -21,7 +21,6 @@ final readonly class ContractInput
         public ?string $endsOn,
         public bool $autoRenew,
         public ?string $notes,
-        public ?int $officeId,
         public ?UploadedFile $attachment,
         /** @var list<array{label: string, mode: string, value: int|float|string|null, trigger: string, due_on?: string|null}> */
         public array $milestones = [],
@@ -55,7 +54,6 @@ final readonly class ContractInput
             endsOn: isset($validated['ends_on']) ? (string) $validated['ends_on'] : null,
             autoRenew: (bool) ($validated['auto_renew'] ?? false),
             notes: isset($validated['notes']) ? (string) $validated['notes'] : null,
-            officeId: isset($validated['office_id']) ? (int) $validated['office_id'] : null,
             attachment: $attachment instanceof UploadedFile ? $attachment : null,
             milestones: array_values($validated['milestones'] ?? []),
         );

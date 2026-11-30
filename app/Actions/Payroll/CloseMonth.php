@@ -26,16 +26,15 @@ class CloseMonth
     public function __construct(private readonly PayrollCalculator $calculator) {}
 
     /**
-     * What closing the month would do. Writes nothing (FR-SAL-05). With an actor, only the
-     * employees that user may see are included; without one (a console run) everyone is.
+     * What closing the month would do, for every payable employee. Writes nothing (FR-SAL-05).
      *
      * @return array<int, PayrollLineData>
      */
-    public function preview(CarbonImmutable $month, ?User $actor = null): array
+    public function preview(CarbonImmutable $month): array
     {
         $first = $month->startOfMonth();
 
-        return $this->lines($first, $this->calculator->payableEmployees($first, $actor));
+        return $this->lines($first, $this->calculator->payableEmployees($first));
     }
 
     /**
@@ -47,7 +46,8 @@ class CloseMonth
      *
      * With `$pay`, each due that is created is also paid in full, from that employee's own
      * account on the given date, in the same transaction: if any payment is refused (or an
-     * employee has no account), nothing is closed.
+     * employee has no account), nothing is closed. Closing covers every employee of the
+     * company, so only a user who may use every office's accounts can pay at close.
      *
      * @param  array<int|string, int>  $amounts  Amount in cents to use instead of the net, keyed by employee id.
      * @param  array{accounts: array<int|string, int|string>, method: string, paid_on: string}|null  $pay
@@ -55,6 +55,12 @@ class CloseMonth
      */
     public function handle(CarbonImmutable $month, ?User $actor = null, array $amounts = [], ?array $pay = null): array
     {
+        if ($pay !== null && $actor?->office_id !== null) {
+            throw ValidationException::withMessages([
+                'pay' => __('Paying at close covers every employee, so only a user who sees every office can do it. Close the month, then pay each salary from Triage.'),
+            ]);
+        }
+
         $first = $month->startOfMonth();
         $dueDay = max(1, min(28, (int) Setting::current(Setting::SALARY_DUE_DAY, (string) config('khazna.salary_due_day'))));
         $dueOn = $first->addMonthNoOverflow()->day($dueDay)->toDateString();
@@ -66,7 +72,7 @@ class CloseMonth
             // Lock the people first, then read their salaries. A raise being saved at this moment
             // (SetSalary locks the same row) is either fully in these figures or waits until the
             // month is closed and is then refused as falling inside it.
-            $employees = $this->calculator->payableEmployees($first, $actor, lock: true)->keyBy('id');
+            $employees = $this->calculator->payableEmployees($first, lock: true)->keyBy('id');
 
             foreach ($this->lines($first, $employees->values()) as $line) {
                 if ($line->state !== 'ready') {
@@ -88,7 +94,6 @@ class CloseMonth
                         'kind' => DueKind::Salary,
                         'direction' => Direction::Out,
                         'employee_id' => $employee->id,
-                        'office_id' => $employee->office_id,
                         'category_id' => $category->id,
                         'period' => $first->toDateString(),
                         'due_on' => $dueOn,
@@ -177,7 +182,6 @@ class CloseMonth
         return new PayrollLineData(
             employeeId: $employee->id,
             employeeName: $employee->name,
-            officeName: $employee->office->name ?? '',
             salaryCents: $figures['salary'],
             bonusCents: $figures['bonuses'],
             deductionCents: $figures['deductions'],

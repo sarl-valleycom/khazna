@@ -13,7 +13,6 @@ class AttendanceFiltersData extends Data
     public function __construct(
         public string $q = '',
         public ?int $employee = null,
-        public ?int $office = null,
         public string $status = '',
         public ?string $from = null,
         public ?string $to = null,
@@ -32,7 +31,6 @@ class AttendanceFiltersData extends Data
         return new self(
             q: trim($request->string('q')->toString()),
             employee: $request->integer('employee') ?: null,
-            office: $request->integer('office') ?: null,
             status: in_array($status, AttendanceStatus::values(), true) ? $status : '',
             from: self::date($request->query('from')),
             to: self::date($request->query('to')),

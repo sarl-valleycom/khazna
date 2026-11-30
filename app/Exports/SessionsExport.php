@@ -43,7 +43,7 @@ class SessionsExport extends SpreadsheetExport implements FromQuery, WithColumnF
     /** @return list<string> */
     public function headings(): array
     {
-        return ['ID', 'Employee', 'Office', 'Date', 'Start', 'End', 'Status', 'Review', 'Source', 'Worked (min)', 'Worked', 'Report', 'Blockers'];
+        return ['ID', 'Employee', 'Date', 'Start', 'End', 'Status', 'Review', 'Source', 'Worked (min)', 'Worked', 'Report', 'Blockers'];
     }
 
     /**
@@ -64,7 +64,6 @@ class SessionsExport extends SpreadsheetExport implements FromQuery, WithColumnF
         return [
             $data->id,
             $data->employeeName,
-            $data->officeName,
             self::date(AlgerianDate::toAlgiers($row->started_at)->toDateString()),
             self::time($row->started_at),
             self::time($row->ended_at),
@@ -81,6 +80,6 @@ class SessionsExport extends SpreadsheetExport implements FromQuery, WithColumnF
     /** @return array<string, string> */
     public function columnFormats(): array
     {
-        return ['D' => self::DATE_FORMAT];
+        return ['C' => self::DATE_FORMAT];
     }
 }

@@ -35,7 +35,6 @@ class DueController extends Controller
 
     public function postpone(PostponeDueRequest $request, Due $due, PostponeDue $postpone): RedirectResponse
     {
-        $due->loadMissing('client:id,name,account_manager_id');
         $this->authorize('postpone', $due);
 
         $actor = $request->user();
@@ -52,7 +51,6 @@ class DueController extends Controller
 
     public function cancel(CancelDueRequest $request, Due $due, CancelDue $cancel): RedirectResponse
     {
-        $due->loadMissing('client:id,name,account_manager_id');
         $this->authorize('cancel', $due);
 
         $cancel->handle($due, (string) $request->validated('reason'));

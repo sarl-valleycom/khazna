@@ -61,7 +61,6 @@ class MilestoneController extends Controller
 
     private function authorizeProject(Contract $contract): void
     {
-        $contract->loadMissing('client:id,name,account_manager_id');
         $this->authorize('manageMilestones', $contract);
 
         abort_unless($contract->type === ContractType::CustomProject, 404);

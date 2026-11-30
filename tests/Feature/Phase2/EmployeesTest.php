@@ -25,14 +25,13 @@ afterEach(function () {
 /**
  * @return array<string, mixed>
  */
-function employeePayload(Office $office, array $overrides = []): array
+function employeePayload(array $overrides = []): array
 {
     return [
         'name' => 'Karim Benali',
         'phone' => '0550 12 34 56',
         'title' => 'Developer',
         'hire_date' => '2025-01-10',
-        'office_id' => $office->id,
         ...$overrides,
     ];
 }
@@ -47,22 +46,20 @@ test('guests are redirected and account managers are refused', function () {
     $this->actingAs($manager);
     $this->get(route('employees.index'))->assertForbidden();
     $this->get(route('employees.show', $employee))->assertForbidden();
-    $this->post(route('employees.store'), employeePayload($employee->office))->assertForbidden();
+    $this->post(route('employees.store'), employeePayload())->assertForbidden();
     $this->post(route('employees.salaries.store', $employee), ['amount_cents' => 100, 'effective_from' => '2026-01-01'])->assertForbidden();
 });
 
 test('the owner creates an employee with a starting salary that lands in the history table', function () {
-    $office = Office::factory()->create();
     $owner = $this->actingAsRole(Role::Owner);
 
-    $this->post(route('employees.store'), employeePayload($office, ['salary_cents' => 6_000_000, 'salary_from' => '2025-01-10']))
+    $this->post(route('employees.store'), employeePayload(['salary_cents' => 6_000_000, 'salary_from' => '2025-01-10']))
         ->assertSessionHasNoErrors();
 
     $employee = Employee::query()->sole();
     $row = EmployeeSalary::query()->sole();
 
     expect($employee->name)->toBe('Karim Benali')
-        ->and($employee->office_id)->toBe($office->id)
         ->and($row->employee_id)->toBe($employee->id)
         ->and($row->amount_cents)->toBe(6_000_000)
         ->and($row->effective_from->toDateString())->toBe('2025-01-10')
@@ -70,17 +67,16 @@ test('the owner creates an employee with a starting salary that lands in the his
 });
 
 test('finance manages people but cannot send or set a salary', function () {
-    $office = Office::factory()->create();
     $this->actingAsRole(Role::Finance);
 
-    $this->post(route('employees.store'), employeePayload($office, ['salary_cents' => 6_000_000, 'salary_from' => '2025-01-10']))
+    $this->post(route('employees.store'), employeePayload(['salary_cents' => 6_000_000, 'salary_from' => '2025-01-10']))
         ->assertSessionHasErrors(['salary_cents', 'salary_from']);
     expect(Employee::query()->count())->toBe(0);
 
-    $this->post(route('employees.store'), employeePayload($office))->assertSessionHasNoErrors();
+    $this->post(route('employees.store'), employeePayload())->assertSessionHasNoErrors();
     $employee = Employee::query()->sole();
 
-    $this->patch(route('employees.update', $employee), employeePayload($office, ['title' => 'Lead', 'status' => 'inactive']))
+    $this->patch(route('employees.update', $employee), employeePayload(['title' => 'Lead', 'status' => 'inactive']))
         ->assertSessionHasNoErrors();
     expect($employee->refresh()->title)->toBe('Lead')->and($employee->status)->toBe(EmployeeStatus::Inactive);
 
@@ -89,11 +85,10 @@ test('finance manages people but cannot send or set a salary', function () {
 });
 
 test('editing a person never touches their salary and a raise only adds a row', function () {
-    $office = Office::factory()->create();
     $owner = $this->actingAsRole(Role::Owner);
-    $employee = Employee::factory()->forOffice($office)->earning(6_000_000, '2025-01-01')->create();
+    $employee = Employee::factory()->earning(6_000_000, '2025-01-01')->create();
 
-    $this->patch(route('employees.update', $employee), employeePayload($office, ['name' => 'Renamed', 'salary_cents' => 9_900_000, 'salary_from' => '2025-06-01']))
+    $this->patch(route('employees.update', $employee), employeePayload(['name' => 'Renamed', 'salary_cents' => 9_900_000, 'salary_from' => '2025-06-01']))
         ->assertSessionHasNoErrors();
     expect(EmployeeSalary::query()->count())->toBe(1);
 
@@ -110,8 +105,7 @@ test('editing a person never touches their salary and a raise only adds a row', 
 
 test('the list carries salaries only for people who may see them', function () {
     CarbonImmutable::setTestNow('2026-03-11 10:00:00');
-    $office = Office::factory()->create();
-    Employee::factory()->forOffice($office)->earning(6_000_000)->create(['name' => 'Karim']);
+    Employee::factory()->earning(6_000_000)->create(['name' => 'Karim']);
 
     $this->actingAsRole(Role::Owner);
     $this->get(route('employees.index'))->assertInertia(fn (Assert $page) => $page
@@ -129,8 +123,7 @@ test('the list carries salaries only for people who may see them', function () {
 });
 
 test('the owner can grant finance the salary permission', function () {
-    $office = Office::factory()->create();
-    $employee = Employee::factory()->forOffice($office)->earning(6_000_000)->create();
+    $employee = Employee::factory()->earning(6_000_000)->create();
     $finance = $this->actingAsRole(Role::Finance);
 
     $this->get(route('employees.show', $employee))->assertInertia(fn (Assert $page) => $page->where('canSeeSalaries', false));
@@ -144,18 +137,17 @@ test('the owner can grant finance the salary permission', function () {
         ->assertSessionHasNoErrors();
 });
 
-test('an office-restricted user only manages employees of their own office', function () {
-    $mine = Office::factory()->create();
-    $theirs = Office::factory()->create();
-    $own = Employee::factory()->forOffice($mine)->create(['name' => 'Mine']);
-    $other = Employee::factory()->forOffice($theirs)->create(['name' => 'Theirs']);
-    $this->actingAs(User::factory()->finance()->forOffice($mine->id)->create());
+test('employees are company-wide: an office-restricted user manages every one of them', function () {
+    $other = Employee::factory()->create(['name' => 'Theirs']);
+    Employee::factory()->create(['name' => 'Mine']);
+    $this->actingAs(User::factory()->finance()->forOffice(Office::factory()->create()->id)->create());
 
-    $this->get(route('employees.index'))->assertInertia(fn (Assert $page) => $page->has('employees', 1)->where('employees.0.name', 'Mine'));
-    $this->get(route('employees.show', $other))->assertForbidden();
-    $this->patch(route('employees.update', $other), employeePayload($theirs))->assertForbidden();
-    $this->post(route('employees.store'), employeePayload($theirs))->assertForbidden();
-    $this->patch(route('employees.update', $own), employeePayload($theirs))->assertForbidden();
+    $this->get(route('employees.index'))->assertInertia(fn (Assert $page) => $page->has('employees', 2));
+    $this->get(route('employees.show', $other))->assertOk();
+    $this->patch(route('employees.update', $other), employeePayload(['name' => 'Renamed']))->assertSessionHasNoErrors();
+    $this->post(route('employees.store'), employeePayload())->assertSessionHasNoErrors();
+
+    expect($other->refresh()->name)->toBe('Renamed')->and(Employee::query()->count())->toBe(3);
 });
 
 /**
@@ -166,9 +158,9 @@ function salaryWorld(): array
 {
     CarbonImmutable::setTestNow('2026-03-11 10:00:00');
     $office = Office::factory()->create();
-    $employee = Employee::factory()->forOffice($office)->earning(7_654_321, '2025-01-01')->create(['name' => 'Samir Haddad']);
-    $client = Client::factory()->forOffice($office)->create(['name' => 'Clientele']);
-    Contract::factory()->create(['client_id' => $client->id, 'office_id' => $office->id]);
+    $employee = Employee::factory()->earning(7_654_321, '2025-01-01')->create(['name' => 'Samir Haddad']);
+    $client = Client::factory()->create(['name' => 'Clientele']);
+    Contract::factory()->create(['client_id' => $client->id]);
     Due::factory()->forClient($client)->create(['due_on' => '2026-03-01', 'period' => '2026-03-01']);
     $salaryDue = Due::factory()->forEmployee($employee, '2026-02-01')->create(['due_on' => '2026-03-05', 'amount_due_cents' => 7_654_321]);
     $account = Account::factory()->forOffice($office)->create();
@@ -229,9 +221,9 @@ test('LEAK TEST: finance and account managers never receive a salary, a salary k
             ->and(preg_match('/&quot;[A-Za-z_]*[Ss]alar[A-Za-z_]*&quot;:/', $content))->toBe(0, $url);
     }
 
-    // Salary dues are not listed, counted or offered as a filter.
+    // Salary dues are not listed, counted or offered as a filter: only the client due is.
     $tabs = collect($this->get(route('home'))->viewData('page')['props']['tabs'])->keyBy('value');
-    expect($tabs->pluck('count')->sum())->toBe($role === Role::AccountManager ? 0 : 1);
+    expect($tabs->pluck('count')->sum())->toBe(1);
 
     $kinds = collect($this->get(route('home'))->viewData('page')['props']['kinds'])->pluck('value')->all();
     expect($kinds)->not->toContain('salary');

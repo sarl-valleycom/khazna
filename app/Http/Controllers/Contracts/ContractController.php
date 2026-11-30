@@ -11,7 +11,6 @@ use App\Data\ContractFiltersData;
 use App\Data\ContractInput;
 use App\Data\DueRowData;
 use App\Data\MilestoneData;
-use App\Data\OfficeOptionData;
 use App\Enums\CategoryKind;
 use App\Enums\ContractStatus;
 use App\Enums\ContractType;
@@ -24,7 +23,6 @@ use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Due;
 use App\Models\Milestone;
-use App\Models\Office;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Queries\ContractIndexQuery;
@@ -63,13 +61,11 @@ class ContractController extends Controller
             'direction' => $filters->direction,
             'filters' => $filters,
             'clients' => $this->clients($actor),
-            'offices' => $this->offices($actor),
             'statuses' => $this->statuses(),
             'cycles' => $this->cycles(),
             'types' => $this->types($actor),
             'suppliers' => $this->suppliers($actor),
             'categories' => $this->categories($actor),
-            'canChooseOffice' => $this->canChooseOffice($actor),
         ]);
     }
 
@@ -83,7 +79,7 @@ class ContractController extends Controller
             abort(403);
         }
 
-        $contract->load(['client:id,name,account_manager_id', 'supplier:id,name', 'category:id,name', 'office:id,name']);
+        $contract->load(['client:id,name', 'supplier:id,name', 'category:id,name']);
 
         $dues = $contract->dues()
             ->visibleTo($actor)
@@ -111,12 +107,10 @@ class ContractController extends Controller
                     ->all()
                 : [],
             'clients' => $this->clients($actor),
-            'offices' => $this->offices($actor),
             'cycles' => $this->cycles(),
             'types' => $this->types($actor),
             'suppliers' => $this->suppliers($actor),
             'categories' => $this->categories($actor),
-            'canChooseOffice' => $this->canChooseOffice($actor),
         ]);
     }
 
@@ -193,10 +187,8 @@ class ContractController extends Controller
     private function clients(User $actor): array
     {
         $clients = Client::query()
-            ->visibleTo($actor)
-            ->with('office:id,name')
             ->orderBy('name')
-            ->get()
+            ->get(['id', 'name'])
             ->map(fn (Client $client): ContractClientOptionData => ContractClientOptionData::fromClient($client))
             ->all();
 
@@ -255,25 +247,6 @@ class ContractController extends Controller
     }
 
     /**
-     * @return list<OfficeOptionData>
-     */
-    private function offices(User $actor): array
-    {
-        $offices = Office::query()
-            ->visibleTo($actor)
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Office $office): OfficeOptionData => new OfficeOptionData(
-                id: $office->id,
-                name: $office->name,
-                city: $office->city,
-            ))
-            ->all();
-
-        return array_values($offices);
-    }
-
-    /**
      * @return list<array{value: string, label: string}>
      */
     private function statuses(): array
@@ -293,10 +266,5 @@ class ContractController extends Controller
             'value' => $cycle->value,
             'label' => $cycle->label(),
         ], [Cycle::Monthly, Cycle::Quarterly, Cycle::Yearly]);
-    }
-
-    private function canChooseOffice(User $actor): bool
-    {
-        return ! $actor->isAccountManager() && $actor->office_id === null;
     }
 }

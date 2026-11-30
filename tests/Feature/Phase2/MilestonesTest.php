@@ -36,7 +36,6 @@ function projectPayload(Client $client, array $overrides = []): array
     return [
         'type' => 'custom_project',
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'amount_cents' => 10_000_000,
         'starts_on' => '2026-03-01',
         'ends_on' => null,
@@ -53,7 +52,7 @@ function projectPayload(Client $client, array $overrides = []): array
 /** @return array{contract: Contract, client: Client} */
 function makeProject(?User $creator = null): array
 {
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     test()->actingAs($creator ?? User::factory()->owner()->create());
     test()->post(route('contracts.store'), projectPayload($client))->assertSessionHasNoErrors();
 
@@ -78,7 +77,7 @@ test('creating a project makes its milestones and one due for each', function ()
 });
 
 test('SRS scenario 7: a plan that does not add up is refused and nothing is created', function () {
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $this->actingAsRole(Role::Owner);
 
     $bad = projectPayload($client);
@@ -101,7 +100,7 @@ test('SRS scenario 7: a plan that does not add up is refused and nothing is crea
 });
 
 test('fixed-amount milestones must add up to the contract amount', function () {
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $this->actingAsRole(Role::Owner);
 
     $payload = projectPayload($client, ['milestones' => [
@@ -128,7 +127,6 @@ test('the nightly run never schedules a project, and its amount is only changed 
     $this->patch(route('contracts.update', $contract), [
         'type' => 'custom_project',
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'amount_cents' => 20_000_000,
         'starts_on' => '2026-03-01',
     ])->assertSessionHasErrors('amount_cents');
@@ -188,27 +186,20 @@ test('marking a milestone as requested is recorded once', function () {
     $this->post(route('contracts.milestones.request', [$contract, $beta]))->assertSessionHasErrors('milestone');
 });
 
-test('milestone actions are scoped and only exist on projects', function () {
+test('milestone actions exist only on projects, and an account manager in any office can use them', function () {
     ['contract' => $contract, 'client' => $client] = makeProject();
     $milestone = $contract->milestones()->first();
-    $stranger = User::factory()->accountManager()->forOffice($client->office_id)->create();
     $owner = User::factory()->owner()->create();
 
-    $this->actingAs($stranger)->post(route('contracts.milestones.deliver', [$contract, $milestone]))->assertForbidden();
-    $this->actingAs($stranger)->post(route('contracts.milestones.request', [$contract, $milestone]))->assertForbidden();
-    $this->actingAs($stranger)->post(route('contracts.milestones.preview', $contract), ['milestones' => [
-        ['id' => $milestone->id, 'label' => 'X', 'mode' => 'percent', 'value' => 100],
-    ]])->assertForbidden();
-
-    $saas = Contract::factory()->create(['client_id' => $client->id, 'office_id' => $client->office_id]);
+    $saas = Contract::factory()->create(['client_id' => $client->id]);
     $this->actingAs($owner)->post(route('contracts.milestones.deliver', [$saas, $milestone]))->assertNotFound();
 
     $other = Milestone::query()->where('contract_id', '!=', $contract->id)->first();
     expect($other)->toBeNull();
 
-    // The account manager of the client can act on their own project.
-    $client->update(['account_manager_id' => $stranger->id]);
-    $this->actingAs($stranger)->post(route('contracts.milestones.deliver', [$contract, $milestone]))->assertSessionHasNoErrors();
+    // Projects are company-wide, so an account manager of any office can act on one.
+    $manager = User::factory()->accountManager()->forOffice(Office::factory()->create()->id)->create();
+    $this->actingAs($manager)->post(route('contracts.milestones.deliver', [$contract, $milestone]))->assertSessionHasNoErrors();
 });
 
 test('Needs attention lists delivered milestones nobody has asked the client to pay', function () {
@@ -253,7 +244,7 @@ test('a milestone due is paid like any other due', function () {
     CarbonImmutable::setTestNow('2026-03-20 09:00:00');
     ['contract' => $contract, 'client' => $client] = makeProject();
     $owner = User::factory()->owner()->create();
-    $account = Account::factory()->forOffice(Office::query()->findOrFail($client->office_id))->create(['opening_date' => '2026-01-01']);
+    $account = Account::factory()->create(['opening_date' => '2026-01-01']);
     $beta = $contract->milestones()->where('label', 'Beta')->sole();
 
     app(RecordPayment::class)->handle($owner, $beta->due, new PaymentInput(1_000_000, $account->id, PaymentMethod::Cash, '2026-03-20', null, null, null, false));
@@ -265,7 +256,7 @@ test('FR-MIL-04: rebalancing after a payment previews the change and leaves paid
     CarbonImmutable::setTestNow('2026-03-20 09:00:00');
     ['contract' => $contract, 'client' => $client] = makeProject();
     $owner = User::factory()->owner()->create();
-    $account = Account::factory()->forOffice(Office::query()->findOrFail($client->office_id))->create(['opening_date' => '2026-01-01']);
+    $account = Account::factory()->create(['opening_date' => '2026-01-01']);
     [$deposit, $beta, $launch] = $contract->milestones()->with('due')->get()->all();
 
     // The deposit is paid in full, so it is locked at 40,000 DA and 60,000 DA remain to share.
@@ -300,7 +291,7 @@ test('a rebalance must account for exactly the unpaid milestones and the amount 
     CarbonImmutable::setTestNow('2026-03-20 09:00:00');
     ['contract' => $contract, 'client' => $client] = makeProject();
     $owner = User::factory()->owner()->create();
-    $account = Account::factory()->forOffice(Office::query()->findOrFail($client->office_id))->create(['opening_date' => '2026-01-01']);
+    $account = Account::factory()->create(['opening_date' => '2026-01-01']);
     [$deposit, $beta, $launch] = $contract->milestones()->with('due')->get()->all();
     app(RecordPayment::class)->handle($owner, $deposit->due, new PaymentInput(1_000_000, $account->id, PaymentMethod::Cash, '2026-03-20', null, null, null, false));
     $this->actingAs($owner);

@@ -154,11 +154,6 @@ function period(leave: App.Data.LeaveEntryData): string {
                     <div class="min-w-0">
                         <p class="font-medium">
                             {{ leave.employeeName }}
-                            <span
-                                class="text-xs font-normal text-muted-foreground"
-                            >
-                                · {{ leave.officeName }}
-                            </span>
                         </p>
                         <p class="text-sm text-muted-foreground">
                             {{ leave.typeLabel }} · {{ period(leave) }} ·
@@ -215,7 +210,7 @@ function period(leave: App.Data.LeaveEntryData): string {
                             :key="employee.id"
                             :value="String(employee.id)"
                         >
-                            {{ employee.name }} · {{ employee.officeName }}
+                            {{ employee.name }}
                         </SelectItem>
                     </SelectContent>
                 </Select>

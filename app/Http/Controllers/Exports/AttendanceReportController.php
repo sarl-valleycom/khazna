@@ -43,7 +43,6 @@ class AttendanceReportController extends Controller
         $this->authorize('viewAny', AttendanceSession::class);
 
         $month = Dates::month($request->query('month'));
-        $employee->loadMissing('office:id,name');
 
         return Excel::download(
             new AttendanceEmployeeExport($employee, $month, $summary, $sessions),
@@ -56,7 +55,6 @@ class AttendanceReportController extends Controller
         $this->authorize('viewAny', AttendanceSession::class);
 
         $month = Dates::month($request->query('month'));
-        $employee->loadMissing('office:id,name');
 
         $list = $sessions->query(new AttendanceFiltersData(
             employee: $employee->id,

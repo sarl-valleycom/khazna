@@ -52,9 +52,9 @@ class EmployeePolicy
         return $user->can('view-salaries') && $this->canSee($user, $employee);
     }
 
+    /** Employees are company-wide: the role alone decides. */
     private function canSee(User $user, Employee $employee): bool
     {
-        return $this->viewAny($user)
-            && ($user->office_id === null || $employee->office_id === $user->office_id);
+        return $this->viewAny($user);
     }
 }

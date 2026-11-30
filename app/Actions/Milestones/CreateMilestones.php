@@ -51,7 +51,6 @@ class CreateMilestones
                 'direction' => Direction::In,
                 'contract_id' => $contract->id,
                 'client_id' => $contract->client_id,
-                'office_id' => $contract->office_id,
                 'milestone_id' => $milestone->id,
                 'period' => null,
                 'due_on' => $dueOn,

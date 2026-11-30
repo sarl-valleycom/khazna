@@ -2,7 +2,8 @@
 
 use App\Enums\Role;
 use App\Models\Activity;
-use App\Models\Client;
+use App\Models\Due;
+use App\Models\DuePostponement;
 use App\Models\Office;
 use App\Models\Setting;
 use App\Models\User;
@@ -197,10 +198,16 @@ test('the owner can delete a user but not themselves', function () {
     $this->assertDatabaseHas('users', ['id' => $owner->id]);
 });
 
-test('a user that clients still depend on is not deleted', function () {
+test('a user that other records still depend on is not deleted', function () {
     $this->actingAsRole(Role::Owner);
     $manager = User::factory()->create(['role' => Role::AccountManager]);
-    Client::factory()->create(['account_manager_id' => $manager->id]);
+    DuePostponement::query()->create([
+        'due_id' => Due::factory()->create()->id,
+        'old_due_on' => '2026-03-01',
+        'new_due_on' => '2026-04-01',
+        'reason' => 'Asked for more time.',
+        'user_id' => $manager->id,
+    ]);
 
     $this->delete(route('users.destroy', $manager))
         ->assertRedirect(route('users.index'))

@@ -103,7 +103,6 @@ class MonthlySummary
                 $query->whereNull('hire_date')
                     ->orWhereDate('hire_date', '<=', $first->endOfMonth()->toDateString());
             })
-            ->with('office:id,name')
             ->orderBy('name')
             ->get();
     }

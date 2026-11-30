@@ -41,10 +41,10 @@ function roundNow(): void
 /** @return array{contract: Contract, client: Client, owner: User} */
 function projectWithMilestones(): array
 {
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $owner = User::factory()->owner()->create();
     test()->actingAs($owner)->post(route('contracts.store'), [
-        'type' => 'custom_project', 'client_id' => $client->id, 'office_id' => $client->office_id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
+        'type' => 'custom_project', 'client_id' => $client->id, 'amount_cents' => 10_000_000, 'starts_on' => '2026-03-01',
         'milestones' => [
             ['label' => 'Deposit', 'mode' => 'percent', 'value' => 40, 'trigger' => 'date', 'due_on' => '2026-05-01'],
             ['label' => 'Beta', 'mode' => 'percent', 'value' => 30, 'trigger' => 'delivery'],
@@ -82,7 +82,7 @@ test('a salary withdrawn because advances covered it comes back when a bonus lif
     $office = Office::factory()->create();
     $account = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 50_000_000, 'opening_date' => '2026-01-01']);
     $owner = User::factory()->owner()->create();
-    $employee = Employee::factory()->forOffice($office)->earning(5_000_000)->create();
+    $employee = Employee::factory()->earning(5_000_000)->create();
     app(CloseMonth::class)->handle(CarbonImmutable::parse('2026-03-01'));
     $add = fn (array $data) => app(AddAdjustment::class)->handle($owner, $employee, ['month' => '2026-03-01', 'reason' => 'x', ...$data]);
 
@@ -97,9 +97,8 @@ test('a salary withdrawn because advances covered it comes back when a bonus lif
 
 test('a salary canceled by hand is not revived by an adjustment', function () {
     roundNow();
-    $office = Office::factory()->create();
     $owner = User::factory()->owner()->create();
-    $employee = Employee::factory()->forOffice($office)->earning(5_000_000)->create();
+    $employee = Employee::factory()->earning(5_000_000)->create();
     app(CloseMonth::class)->handle(CarbonImmutable::parse('2026-03-01'));
     Due::query()->sole()->update(['status' => DueStatus::Canceled, 'canceled_reason' => 'Paid in cash outside the system']);
 
@@ -110,9 +109,8 @@ test('a salary canceled by hand is not revived by an adjustment', function () {
 
 test('a raise cannot start inside a month that is already closed', function () {
     roundNow();
-    $office = Office::factory()->create();
     $owner = User::factory()->owner()->create();
-    $employee = Employee::factory()->forOffice($office)->earning(10_000_000, '2025-01-01')->create();
+    $employee = Employee::factory()->earning(10_000_000, '2025-01-01')->create();
     app(CloseMonth::class)->handle(CarbonImmutable::parse('2026-03-01'));
     $this->actingAs($owner);
 
@@ -126,25 +124,20 @@ test('a raise cannot start inside a month that is already closed', function () {
     expect($employee->salaryOn('2026-03-31'))->toBe(10_000_000)->and(Due::query()->sole()->amount_due_cents)->toBe(10_000_000);
 });
 
-test('month-close only covers the employees the user may see', function () {
+test('month-close covers every employee, whatever office the user is restricted to', function () {
     roundNow();
     $mine = Office::factory()->create();
-    $theirs = Office::factory()->create();
-    Employee::factory()->forOffice($mine)->earning(5_000_000)->create(['name' => 'Mine']);
-    Employee::factory()->forOffice($theirs)->earning(9_000_000)->create(['name' => 'Theirs']);
+    Employee::factory()->earning(5_000_000)->create(['name' => 'Alpha']);
+    Employee::factory()->earning(9_000_000)->create(['name' => 'Beta']);
     config()->set('khazna.finance_can_view_salaries', true);
     $finance = User::factory()->finance()->forOffice($mine->id)->create();
     $this->actingAs($finance);
 
+    // Employees and salaries are company-wide: the office only limits the accounts.
     $page = $this->get(route('payroll.close', ['month' => '2026-03']))->assertOk();
-    expect(collect($page->viewData('page')['props']['lines'])->pluck('employeeName')->all())->toBe(['Mine'])
-        ->and($page->getContent())->not->toContain('Theirs')->and($page->getContent())->not->toContain('9000000');
+    expect(collect($page->viewData('page')['props']['lines'])->pluck('employeeName')->all())->toBe(['Alpha', 'Beta']);
 
     $this->post(route('payroll.close.store'), ['month' => '2026-03'])->assertSessionHasNoErrors();
-    expect(Due::query()->pluck('office_id')->unique()->all())->toBe([$mine->id]);
-
-    // An unrestricted owner closes everyone.
-    $this->actingAs(User::factory()->owner()->create())->post(route('payroll.close.store'), ['month' => '2026-03']);
     expect(Due::query()->count())->toBe(2);
 });
 
@@ -180,15 +173,14 @@ test('recategorizing a cost contract moves its open dues, and not the ones alrea
     $account = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 9_000_000, 'opening_date' => '2026-01-01']);
     $owner = $this->actingAsRole(Role::Owner);
     $contract = Contract::factory()->create([
-        'type' => 'recurring_cost', 'direction' => 'out', 'client_id' => null, 'supplier_id' => $supplier->id, 'category_id' => $hosting->id,
-        'office_id' => $office->id, 'cycle' => 'monthly', 'starts_on' => '2026-01-10', 'amount_cents' => 500_000,
+        'type' => 'recurring_cost', 'direction' => 'out', 'client_id' => null, 'supplier_id' => $supplier->id, 'category_id' => $hosting->id, 'cycle' => 'monthly', 'starts_on' => '2026-01-10', 'amount_cents' => 500_000,
     ]);
-    $paid = Due::factory()->forSupplier($supplier, $office)->create(['contract_id' => $contract->id, 'category_id' => $hosting->id, 'due_on' => '2026-03-10', 'period' => '2026-03-10', 'amount_due_cents' => 500_000]);
+    $paid = Due::factory()->forSupplier($supplier)->create(['contract_id' => $contract->id, 'category_id' => $hosting->id, 'due_on' => '2026-03-10', 'period' => '2026-03-10', 'amount_due_cents' => 500_000]);
     app(RecordPayment::class)->handle($owner, $paid, new PaymentInput(500_000, $account->id, PaymentMethod::Cash, '2026-03-10', null, null, null, false));
-    $open = Due::factory()->forSupplier($supplier, $office)->create(['contract_id' => $contract->id, 'category_id' => $hosting->id, 'due_on' => '2026-04-10', 'period' => '2026-04-10', 'amount_due_cents' => 500_000]);
+    $open = Due::factory()->forSupplier($supplier)->create(['contract_id' => $contract->id, 'category_id' => $hosting->id, 'due_on' => '2026-04-10', 'period' => '2026-04-10', 'amount_due_cents' => 500_000]);
 
     $this->patch(route('contracts.update', $contract), [
-        'type' => 'recurring_cost', 'supplier_id' => $supplier->id, 'category_id' => $tools->id, 'office_id' => $office->id,
+        'type' => 'recurring_cost', 'supplier_id' => $supplier->id, 'category_id' => $tools->id,
         'amount_cents' => 500_000, 'cycle' => 'monthly', 'starts_on' => '2026-01-10', 'auto_renew' => true,
     ])->assertSessionHasNoErrors();
 
@@ -203,7 +195,7 @@ test('recategorizing a cost contract moves its open dues, and not the ones alrea
 test('a project is never listed as unscheduled, even when every milestone is paid', function () {
     roundNow();
     ['contract' => $contract, 'client' => $client, 'owner' => $owner] = projectWithMilestones();
-    $account = Account::factory()->forOffice(Office::query()->findOrFail($client->office_id))->create(['opening_date' => '2026-01-01']);
+    $account = Account::factory()->create(['opening_date' => '2026-01-01']);
     foreach (Due::query()->whereNotNull('milestone_id')->get() as $due) {
         app(RecordPayment::class)->handle($owner, $due, new PaymentInput($due->amount_due_cents, $account->id, PaymentMethod::Cash, '2026-04-02', null, null, null, false));
     }

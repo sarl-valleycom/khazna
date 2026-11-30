@@ -34,16 +34,12 @@ class SessionIndexQuery
     public function query(AttendanceFiltersData $filters): Builder
     {
         $query = AttendanceSession::query()
-            ->with(['employee:id,name,office_id', 'employee.office:id,name', 'breaks'])
+            ->with(['employee:id,name', 'breaks'])
             ->when($filters->q !== '', fn (Builder $query): Builder => $query->whereHas(
                 'employee',
                 fn (Builder $employee): Builder => $employee->where('name', 'like', '%'.$filters->q.'%'),
             ))
             ->when($filters->employee !== null, fn (Builder $query): Builder => $query->where('employee_id', $filters->employee))
-            ->when($filters->office !== null, fn (Builder $query): Builder => $query->whereHas(
-                'employee',
-                fn (Builder $employee): Builder => $employee->where('office_id', $filters->office),
-            ))
             ->when($filters->status !== '', fn (Builder $query): Builder => $query->where('status', $filters->status));
 
         if ($filters->from !== null) {

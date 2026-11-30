@@ -28,7 +28,7 @@ class AttendanceSummaryExport extends SpreadsheetExport implements FromArray
     /** @return list<string> */
     public function headings(): array
     {
-        return ['Employee', 'Office', 'Worked (min)', 'Worked', 'Expected (min)', 'Expected', 'To make up (min)', 'To make up', 'Extra (min)', 'Extra', 'Days worked', 'Days off', 'Sessions not yet checked'];
+        return ['Employee', 'Worked (min)', 'Worked', 'Expected (min)', 'Expected', 'To make up (min)', 'To make up', 'Extra (min)', 'Extra', 'Days worked', 'Days off', 'Sessions not yet checked'];
     }
 
     /** @return list<list<mixed>> */
@@ -39,7 +39,6 @@ class AttendanceSummaryExport extends SpreadsheetExport implements FromArray
 
             return [
                 $employee->name,
-                $employee->office->name ?? '',
                 $row['worked'],
                 WorkedTime::format($row['worked']),
                 $row['expected'],

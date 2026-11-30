@@ -4,22 +4,21 @@ namespace App\Exports;
 
 use App\Data\ClientFiltersData;
 use App\Models\Client;
-use App\Models\User;
 use App\Queries\ClientIndexQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithMapping;
 
-/** The clients list as shown, with its filters and the viewer's visibility. */
+/** The clients list as shown, with its filters. */
 class ClientsExport extends SpreadsheetExport implements FromQuery, WithColumnFormatting, WithMapping
 {
-    public function __construct(private readonly User $user, private readonly ClientFiltersData $filters, private readonly ClientIndexQuery $clients) {}
+    public function __construct(private readonly ClientFiltersData $filters, private readonly ClientIndexQuery $clients) {}
 
     /** @return Builder<Client> */
     public function query(): Builder
     {
-        return $this->clients->query($this->user, $this->filters);
+        return $this->clients->query($this->filters);
     }
 
     public function title(): string
@@ -30,7 +29,7 @@ class ClientsExport extends SpreadsheetExport implements FromQuery, WithColumnFo
     /** @return list<string> */
     public function headings(): array
     {
-        return ['ID', 'Name', 'Contact', 'Phone', 'Email', 'Address', 'Notes', 'Account manager', 'Office'];
+        return ['ID', 'Name', 'Contact', 'Phone', 'Email', 'Address', 'Notes'];
     }
 
     /**
@@ -47,8 +46,6 @@ class ClientsExport extends SpreadsheetExport implements FromQuery, WithColumnFo
             $row->email,
             $row->address,
             $row->notes,
-            $row->accountManager->name ?? '',
-            $row->office->name ?? '',
         ];
     }
 

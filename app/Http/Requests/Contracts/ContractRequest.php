@@ -96,11 +96,6 @@ class ContractRequest extends FormRequest
             'milestones.*.trigger' => ['required', Rule::in(MilestoneTrigger::values())],
             'milestones.*.due_on' => ['nullable', 'date_format:Y-m-d'],
             'notes' => ['nullable', 'string', 'max:5000'],
-            'office_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('offices', 'id')->whereNull('deleted_at'),
-            ],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'],
         ];
     }

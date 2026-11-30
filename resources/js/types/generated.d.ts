@@ -1,13 +1,5 @@
 declare namespace App {
     namespace Data {
-        export type AccountManagerOptionData = {
-            id: number;
-            name: string;
-            email: string;
-            officeId: number | null;
-            officeName: string | null;
-            active: boolean;
-        };
         export type AccountOptionData = {
             id: number;
             officeId: number;
@@ -49,13 +41,10 @@ declare namespace App {
         export type AttendanceEmployeeOptionData = {
             id: number;
             name: string;
-            officeId: number;
-            officeName: string;
         };
         export type AttendanceFiltersData = {
             q: string;
             employee: number | null;
-            office: number | null;
             status: string;
             from: string | null;
             to: string | null;
@@ -66,7 +55,6 @@ declare namespace App {
         export type AttendancePresenceData = {
             employeeId: number;
             name: string;
-            officeName: string;
             state: string;
             stateLabel: string;
             since: string | null;
@@ -78,8 +66,6 @@ declare namespace App {
             id: number;
             employeeId: number;
             employeeName: string;
-            officeId: number;
-            officeName: string;
             startedAt: string;
             endedAt: string | null;
             startedAtLocal: string;
@@ -106,7 +92,6 @@ declare namespace App {
             id: number;
             clientId: number | null;
             clientName: string;
-            officeName: string;
             amountCents: number;
             cycleLabel: string;
             startsOn: string;
@@ -131,8 +116,6 @@ declare namespace App {
         };
         export type ClientFiltersData = {
             q: string;
-            accountManager: number | null;
-            office: number | null;
             sort: string;
             direction: string;
             perPage: number;
@@ -151,7 +134,6 @@ declare namespace App {
             status: string;
             name: string | null;
             phoneDisplay: string | null;
-            managerEmail: string | null;
             reason: string | null;
         };
         export type ClientRowData = {
@@ -163,10 +145,6 @@ declare namespace App {
             email: string | null;
             address: string | null;
             notes: string | null;
-            accountManagerId: number;
-            accountManagerName: string;
-            officeId: number | null;
-            officeName: string | null;
             abilities: {
                 view: boolean;
                 update: boolean;
@@ -182,11 +160,6 @@ declare namespace App {
             email: string | null;
             address: string | null;
             notes: string | null;
-            accountManagerId: number;
-            accountManagerName: string;
-            accountManagerEmail: string;
-            officeId: number | null;
-            officeName: string | null;
             createdAt: string;
             abilities: {
                 view: boolean;
@@ -197,8 +170,6 @@ declare namespace App {
         export type ContractClientOptionData = {
             id: number;
             name: string;
-            officeId: number | null;
-            officeName: string | null;
         };
         export type ContractData = {
             id: number;
@@ -208,8 +179,6 @@ declare namespace App {
             supplierId: number | null;
             categoryId: number | null;
             categoryName: string | null;
-            officeId: number;
-            officeName: string;
             type: App.Enums.ContractType;
             typeLabel: string;
             direction: App.Enums.Direction;
@@ -236,7 +205,6 @@ declare namespace App {
             q: string;
             status: string;
             client: number | null;
-            office: number | null;
             sort: string;
             direction: string;
             perPage: number;
@@ -246,7 +214,6 @@ declare namespace App {
             sessionId: number;
             employeeId: number;
             employeeName: string;
-            officeName: string;
             startedAt: string;
             endedAt: string | null;
             proposedEndedAt: string;
@@ -304,8 +271,6 @@ declare namespace App {
             employeeId: number | null;
             partyName: string;
             partyType: string;
-            officeId: number;
-            officeName: string;
             description: string | null;
             kind: App.Enums.DueKind;
             kindLabel: string;
@@ -338,8 +303,6 @@ declare namespace App {
             hireDate: string | null;
             status: App.Enums.EmployeeStatus;
             statusLabel: string;
-            officeId: number;
-            officeName: string;
             contractType: App.Enums.EmploymentType;
             contractTypeLabel: string;
             expectedMinutesPerDay: number;
@@ -383,7 +346,6 @@ declare namespace App {
             id: number;
             employeeId: number;
             employeeName: string;
-            officeName: string;
             type: string;
             typeLabel: string;
             from: string;
@@ -410,7 +372,6 @@ declare namespace App {
         export type MonthlySummaryRowData = {
             employeeId: number;
             name: string;
-            officeName: string;
             expectedMinutes: number;
             workedMinutes: number;
             toMakeUpMinutes: number;
@@ -462,7 +423,6 @@ declare namespace App {
         export type PayrollLineData = {
             employeeId: number;
             employeeName: string;
-            officeName: string;
             salaryCents: number;
             bonusCents: number;
             deductionCents: number;
@@ -499,8 +459,6 @@ declare namespace App {
             direction: string;
             kind: string;
             client: number | null;
-            office: number | null;
-            assignee: number | null;
         };
         export type TriageTabData = {
             value: string;

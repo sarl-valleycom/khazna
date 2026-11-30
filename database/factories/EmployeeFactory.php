@@ -5,7 +5,6 @@ namespace Database\Factories;
 use App\Enums\EmployeeStatus;
 use App\Models\Employee;
 use App\Models\EmployeeSalary;
-use App\Models\Office;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -18,18 +17,12 @@ class EmployeeFactory extends Factory
     public function definition(): array
     {
         return [
-            'office_id' => Office::factory(),
             'name' => fake()->name(),
             'phone' => null,
             'title' => fake()->jobTitle(),
             'hire_date' => '2024-01-01',
             'status' => EmployeeStatus::Active,
         ];
-    }
-
-    public function forOffice(Office $office): static
-    {
-        return $this->state(fn (): array => ['office_id' => $office->id]);
     }
 
     public function inactive(): static

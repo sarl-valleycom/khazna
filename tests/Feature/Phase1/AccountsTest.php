@@ -42,7 +42,7 @@ function accountPayload(Office $office, array $overrides = []): array
  */
 function accountPay(Account $account, int $cents, string $date, string $direction = 'in'): void
 {
-    $client = Client::factory()->forOffice($account->office)->create();
+    $client = Client::factory()->create();
     $due = Due::factory()->forClient($client)->create([
         'amount_due_cents' => $cents,
         'direction' => $direction,

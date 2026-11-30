@@ -202,9 +202,9 @@ function ledgerWorld(): array
     $a = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 50_000_000, 'opening_date' => '2026-01-01']);
     $b = Account::factory()->forOffice($office)->create(['opening_balance_cents' => 0, 'opening_date' => '2026-01-01']);
     $owner = User::factory()->owner()->create();
-    $due = Due::factory()->forClient(Client::factory()->forOffice($office)->create())->create(['amount_due_cents' => 1_000_000]);
+    $due = Due::factory()->forClient(Client::factory()->create())->create(['amount_due_cents' => 1_000_000]);
     $payment = app(RecordPayment::class)->handle($owner, $due, new PaymentInput(1_000_000, $a->id, PaymentMethod::Cash, '2026-03-05', null, null, null, false));
-    app(AddAdjustment::class)->handle($owner, Employee::factory()->forOffice($office)->earning(5_000_000)->create(), [
+    app(AddAdjustment::class)->handle($owner, Employee::factory()->earning(5_000_000)->create(), [
         'type' => 'advance', 'month' => '2026-03-01', 'amount_cents' => 200_000, 'reason' => 'Rent', 'paid_on' => '2026-03-06', 'method' => 'cash', 'account_id' => $a->id,
     ]);
     $transfer = app(RecordTransfer::class)->handle($owner, $a->id, $b->id, 3_000_000, 10_000, '2026-03-07', null);

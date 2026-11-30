@@ -13,7 +13,7 @@ class DueReminderController extends Controller
 {
     public function store(Request $request, Due $due, BuildDueReminder $build): JsonResponse
     {
-        $due->loadMissing('client:id,name,phone,account_manager_id');
+        $due->loadMissing('client:id,name,phone');
         $this->authorize('remind', $due);
 
         $actor = $request->user();

@@ -40,14 +40,14 @@ function reportFor(User $user, string $from = '2026-01-01', string $to = '2026-0
 
 function clientPayment(User $by, Account $account, int $cents, string $on): Payment
 {
-    $due = Due::factory()->forClient(Client::factory()->forOffice($account->office)->create())->create(['amount_due_cents' => $cents]);
+    $due = Due::factory()->forClient(Client::factory()->create())->create(['amount_due_cents' => $cents]);
 
     return app(RecordPayment::class)->handle($by, $due, new PaymentInput($cents, $account->id, PaymentMethod::Cash, $on, null, null, null, false));
 }
 
 function costPayment(User $by, Account $account, int $cents, string $on, string $category): void
 {
-    $due = Due::factory()->forSupplier(Supplier::factory()->create(), $account->office)->create(['amount_due_cents' => $cents, 'category_id' => Category::named($category)->id]);
+    $due = Due::factory()->forSupplier(Supplier::factory()->create())->create(['amount_due_cents' => $cents, 'category_id' => Category::named($category)->id]);
     app(RecordPayment::class)->handle($by, $due, new PaymentInput($cents, $account->id, PaymentMethod::Cash, $on, null, null, null, false));
 }
 

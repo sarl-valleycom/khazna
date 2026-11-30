@@ -48,6 +48,12 @@ function officeFromUrl(): string | null {
 
 const office = ref<string | null>(officeFromUrl());
 
+// Only money accounts belong to an office, so the switcher is shown on the pages
+// that narrow by account: the dashboard (balances, money collected) and the reports.
+const showOfficeSwitcher = computed(() =>
+    /^\/(dashboard|reports)(\/|\?|$)/.test(page.url),
+);
+
 watch(
     () => page.url,
     () => {
@@ -209,7 +215,7 @@ const visibleMainNavItems = computed(() =>
         </SidebarHeader>
 
         <SidebarContent>
-            <div class="px-2 py-2">
+            <div v-if="showOfficeSwitcher" class="px-2 py-2">
                 <OfficeSwitcher
                     v-model="office"
                     :offices="page.props.offices"

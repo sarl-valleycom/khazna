@@ -54,11 +54,7 @@ class DuePolicy
             return false;
         }
 
-        if ($user->office_id !== null && $due->office_id !== $user->office_id) {
-            return false;
-        }
-
         return ! $user->isAccountManager()
-            || $due->client?->account_manager_id === $user->id;
+            || $due->hasLiveClient();
     }
 }

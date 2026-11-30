@@ -75,10 +75,10 @@
             <td class="right"><bdi dir="ltr">{{ $money($overdueCents) }}</bdi></td>
         </tr>
     </table>
-    <p class="note">This is the position on the day the document is made, not at the end of the month.</p>
+    <p class="note">This is the position on the day the document is made, not at the end of the month, for the whole company.</p>
 
     @if ($salary !== null)
-        <h2>Salaries</h2>
+        <h2>Salaries (whole company)</h2>
         <table class="grid">
             <tr>
                 <td>Base salaries (<bdi dir="ltr">{{ $salary['people'] }}</bdi> people)</td>

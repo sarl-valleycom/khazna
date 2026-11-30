@@ -9,14 +9,12 @@ use App\Actions\Attendance\UpdateSession;
 use App\Data\AttendanceEmployeeOptionData;
 use App\Data\AttendanceFiltersData;
 use App\Data\AttendanceSessionData;
-use App\Data\OfficeOptionData;
 use App\Enums\AttendanceStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Attendance\AttendanceReasonRequest;
 use App\Http\Requests\Attendance\AttendanceSessionRequest;
 use App\Models\AttendanceSession;
 use App\Models\Employee;
-use App\Models\Office;
 use App\Queries\SessionIndexQuery;
 use App\Support\AlgerianDate;
 use Carbon\CarbonImmutable;
@@ -50,7 +48,6 @@ class AttendanceSessionController extends Controller
             'direction' => $filters->direction,
             'filters' => $filters,
             'employees' => $this->employees(),
-            'offices' => $this->offices(),
             'statuses' => collect(AttendanceStatus::cases())
                 ->map(fn (AttendanceStatus $status): array => ['value' => $status->value, 'label' => $status->label()])
                 ->all(),
@@ -154,26 +151,11 @@ class AttendanceSessionController extends Controller
     private function employees(): array
     {
         $employees = Employee::query()
-            ->with('office:id,name')
             ->orderBy('name')
             ->get()
             ->map(fn (Employee $employee): AttendanceEmployeeOptionData => AttendanceEmployeeOptionData::fromEmployee($employee))
             ->all();
 
         return array_values($employees);
-    }
-
-    /**
-     * @return list<OfficeOptionData>
-     */
-    private function offices(): array
-    {
-        $offices = Office::query()
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Office $office): OfficeOptionData => new OfficeOptionData($office->id, $office->name, $office->city))
-            ->all();
-
-        return array_values($offices);
     }
 }

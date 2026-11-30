@@ -149,12 +149,12 @@ class UserController extends Controller
 
         try {
             $user->delete();
-            // The database refuses to delete a user that clients or postponements still point to.
+            // The database refuses to delete a user that postponements or other records still point to.
             // @phpstan-ignore catch.neverThrown
         } catch (QueryException) {
             return to_route('users.index', [], 303)->with(
                 'error',
-                __('This user is linked to clients or other records and cannot be deleted. Deactivate the account instead.'),
+                __('This user is linked to other records and cannot be deleted. Deactivate the account instead.'),
             );
         }
 

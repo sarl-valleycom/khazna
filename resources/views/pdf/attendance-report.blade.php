@@ -11,8 +11,7 @@
     <p class="muted"><bdi dir="ltr">{{ $month->format('F Y') }}</bdi></p>
 
     <div class="box">
-        <strong><bdi>{{ $employee->name }}</bdi></strong><br>
-        {{ $employee->office->name ?? '' }}
+        <strong><bdi>{{ $employee->name }}</bdi></strong>
     </div>
 
     <h2>Summary</h2>

@@ -15,10 +15,7 @@ test('the owner can preview a client CSV import', async ({ page }) => {
     ).toBeVisible();
 
     const phone = `07${String(Date.now()).slice(-8)}`;
-    const csv = [
-        'name,phone,account_manager_email',
-        `E2E Import ${Date.now()},${phone},algiers@khazna.test`,
-    ].join('\n');
+    const csv = ['name,phone', `E2E Import ${Date.now()},${phone}`].join('\n');
 
     await page.locator('input[type="file"]').setInputFiles({
         name: 'clients.csv',
@@ -33,9 +30,6 @@ test('the owner can preview a client CSV import', async ({ page }) => {
     await expect(
         page.getByRole('cell', { name: 'Ready to import' }),
     ).toBeVisible();
-    await expect(
-        page.getByRole('cell', { name: 'algiers@khazna.test' }),
-    ).toBeVisible();
 });
 
 test('the owner can create a client from the list', async ({ page }) => {
@@ -48,8 +42,6 @@ test('the owner can create a client from the list', async ({ page }) => {
 
     await dialog.getByLabel('Name').fill(name);
     await dialog.getByLabel('Phone').fill(phone);
-    await dialog.getByRole('combobox').first().click();
-    await page.getByRole('option', { name: /Amine Boudjelal/ }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect(dialog).toBeHidden();

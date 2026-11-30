@@ -22,9 +22,7 @@ type Props = {
     contract: App.Data.ContractData;
     dues: App.Data.DueRowData[];
     clients: App.Data.ContractClientOptionData[];
-    offices: App.Data.OfficeOptionData[];
     cycles: Array<{ value: string; label: string }>;
-    canChooseOffice: boolean;
     types: Array<{ value: string; label: string }>;
     suppliers: Array<{ id: number; name: string }>;
     categories: Array<{ id: number; name: string }>;
@@ -145,10 +143,6 @@ watchEffect(() =>
                         </p>
                     </div>
                     <div>
-                        <p class="text-xs text-muted-foreground">Office</p>
-                        <p>{{ props.contract.officeName }}</p>
-                    </div>
-                    <div>
                         <p class="text-xs text-muted-foreground">
                             Type and direction
                         </p>
@@ -243,9 +237,7 @@ watchEffect(() =>
     <ContractFormDialog
         v-model:open="dialogOpen"
         :clients="props.clients"
-        :offices="props.offices"
         :cycles="props.cycles"
-        :can-choose-office="props.canChooseOffice"
         :types="props.types"
         :suppliers="props.suppliers"
         :categories="props.categories"

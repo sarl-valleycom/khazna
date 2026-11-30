@@ -22,7 +22,6 @@ class PayslipController extends Controller
 
         $month = Dates::month($request->query('month'));
 
-        $employee->loadMissing('office:id,name');
         $data = $payslip->build($employee, $month);
 
         abort_if($data === null, 404, __('This employee has no salary for that month.'));

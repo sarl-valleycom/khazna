@@ -11,6 +11,7 @@ use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Due;
 use App\Models\Office;
+use App\Models\Supplier;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -51,7 +52,6 @@ function duesContractPayload(Client $client, array $overrides = []): array
         'ends_on' => null,
         'auto_renew' => true,
         'notes' => null,
-        'office_id' => $client->office_id,
         ...$overrides,
     ];
 }
@@ -61,7 +61,6 @@ function dueFor(Contract $contract, string $dueOn, array $overrides = []): Due
     return Due::factory()->create([
         'contract_id' => $contract->id,
         'client_id' => $contract->client_id,
-        'office_id' => $contract->office_id,
         'period' => $dueOn,
         'due_on' => $dueOn,
         'kind' => DueKind::Saas,
@@ -87,11 +86,9 @@ test('guests are redirected from due actions', function () {
 test('dues are generated from the anchored cycle for the next thirty days only', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
 
-    $office = Office::factory()->create();
-    $client = Client::factory()->forOffice($office)->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
         'amount_cents' => 4_500_000,
         'cycle' => 'monthly',
         'starts_on' => '2026-01-31',
@@ -112,7 +109,6 @@ test('dues are generated from the anchored cycle for the next thirty days only',
         ->and($due->amount_paid_cents)->toBe(0)
         ->and($due->status)->toBe(DueStatus::Pending)
         ->and($due->client_id)->toBe($client->id)
-        ->and($due->office_id)->toBe($office->id)
         ->and($due->kind)->toBe(DueKind::Saas);
 
     $second = app(GenerateDues::class)->forContract($contract);
@@ -125,26 +121,22 @@ test('dues are generated from the anchored cycle for the next thirty days only',
 test('generation skips paused ended and fully past contracts but respects ends on', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
 
-    $office = Office::factory()->create();
-    $client = Client::factory()->forOffice($office)->create();
+    $client = Client::factory()->create();
     $generate = app(GenerateDues::class);
 
     $paused = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
         'status' => 'paused',
         'starts_on' => '2026-01-15',
     ]);
     $ended = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
         'ends_on' => '2026-01-31',
         'starts_on' => '2025-12-15',
         'auto_renew' => false,
     ]);
     $endingSoon = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
         'ends_on' => '2026-02-20',
         'starts_on' => '2026-01-15',
         'cycle' => 'monthly',
@@ -162,9 +154,7 @@ test('creating a contract generates its first dues immediately', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
 
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
 
     $this->post(route('contracts.store'), duesContractPayload($client))
         ->assertStatus(303);
@@ -179,12 +169,9 @@ test('pausing a contract cancels only unpaid future dues and records the reason'
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
 
     $owner = $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
     ]);
 
     $past = dueFor($contract, '2026-01-10');
@@ -220,11 +207,9 @@ test('pausing a contract cancels only unpaid future dues and records the reason'
     expect($activity->getProperty('reason'))->toBe('Client is restructuring.');
 });
 
-test('a manual due is scoped to the client office and can be created without a contract', function () {
+test('a manual due can be created without a contract', function () {
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
 
     $this->post(route('dues.store', $client), manualDuePayload())
         ->assertStatus(303);
@@ -233,7 +218,6 @@ test('a manual due is scoped to the client office and can be created without a c
 
     expect($due->contract_id)->toBeNull()
         ->and($due->client_id)->toBe($client->id)
-        ->and($due->office_id)->toBe($office->id)
         ->and($due->direction->value)->toBe('out')
         ->and($due->kind)->toBe(DueKind::Expense)
         ->and($due->period->toDateString())->toBe('2026-03-01')
@@ -243,34 +227,30 @@ test('a manual due is scoped to the client office and can be created without a c
         ->and($due->status)->toBe(DueStatus::Pending);
 });
 
-test('manual dues reject invalid amounts and foreign clients', function () {
-    $office = Office::factory()->create();
-    $otherOffice = Office::factory()->create();
-    $manager = $this->actingAsRole(Role::AccountManager, ['office_id' => $office->id]);
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
-    $foreign = Client::factory()->forOffice($otherOffice)->create();
+test('manual dues reject invalid amounts, and any account manager may add one', function () {
+    $this->actingAsRole(Role::AccountManager, ['office_id' => Office::factory()->create()->id]);
+    $client = Client::factory()->create();
 
     $this->post(route('dues.store', $client), manualDuePayload([
         'amount_cents' => 0,
         'kind' => 'nope',
     ]))->assertSessionHasErrors(['amount_cents', 'kind']);
 
-    $this->post(route('dues.store', $foreign), manualDuePayload())
-        ->assertForbidden();
-
     expect(Due::query()->count())->toBe(0);
+
+    $this->post(route('dues.store', $client), manualDuePayload())
+        ->assertStatus(303);
+
+    expect(Due::query()->count())->toBe(1);
 });
 
 test('postponing a due records history and requires a future date', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
 
     $owner = $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
     ]);
     $due = dueFor($contract, '2026-02-10');
 
@@ -305,12 +285,9 @@ test('postponing a due records history and requires a future date', function () 
 
 test('canceling a due stores the reason and is audited', function () {
     $this->actingAsRole(Role::Owner);
-    $office = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
     ]);
     $due = dueFor($contract, '2026-02-15');
 
@@ -332,43 +309,27 @@ test('canceling a due stores the reason and is audited', function () {
     expect($activity->getProperty('reason'))->toBe('Invoice issued in error.');
 });
 
-test('due actions are limited by office and account manager scope', function () {
-    $office = Office::factory()->create();
-    $otherOffice = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $otherManager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
-    $otherClient = Client::factory()->forManager($otherManager)->forOffice($office)->create();
-    $contract = Contract::factory()->create([
-        'client_id' => $client->id,
-        'office_id' => $office->id,
-    ]);
-    $otherContract = Contract::factory()->create([
-        'client_id' => $otherClient->id,
-        'office_id' => $office->id,
-    ]);
-    $due = dueFor($contract, '2026-02-15');
-    $otherDue = dueFor($otherContract, '2026-02-15');
+test('due actions follow the role, not the office', function () {
+    $due = dueFor(Contract::factory()->create(['client_id' => Client::factory()->create()->id]), '2026-02-15');
+    $cost = Due::factory()->forSupplier(Supplier::factory()->create())->create();
 
-    $this->actingAsRole(Role::Finance, ['office_id' => $otherOffice->id]);
-    $this->patch(route('dues.cancel', $due), ['reason' => 'No.'])
-        ->assertForbidden();
-
-    $this->actingAs($manager);
-    $this->patch(route('dues.cancel', $otherDue), ['reason' => 'No.'])
-        ->assertForbidden();
-
+    // Dues are company-wide: an office restriction does not hide one.
+    $this->actingAsRole(Role::Finance, ['office_id' => Office::factory()->create()->id]);
     $this->patch(route('dues.cancel', $due), ['reason' => 'Valid.'])
         ->assertStatus(303);
+
+    // Account managers deal with clients only, never with costs.
+    $this->actingAsRole(Role::AccountManager);
+    $this->patch(route('dues.cancel', $cost), ['reason' => 'No.'])
+        ->assertForbidden();
 });
 
 test('client and contract pages list dues in their scopes', function () {
     $office = Office::factory()->create();
-    $manager = $this->actingAsRole(Role::AccountManager, ['office_id' => $office->id]);
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $this->actingAsRole(Role::AccountManager, ['office_id' => $office->id]);
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
     ]);
     $pending = dueFor($contract, '2026-02-15');
     $partial = dueFor($contract, '2026-03-15', [
@@ -398,11 +359,9 @@ test('client and contract pages list dues in their scopes', function () {
 test('the dues generate command logs a report', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
 
-    $office = Office::factory()->create();
-    $client = Client::factory()->forOffice($office)->create();
+    $client = Client::factory()->create();
     Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $office->id,
         'starts_on' => '2026-01-15',
         'cycle' => 'monthly',
     ]);
@@ -423,7 +382,7 @@ test('SRS scenario 5: a postponed due shows its history with old date, new date,
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
     $office = Office::factory()->create();
     $manager = User::factory()->accountManager()->forOffice($office->id)->create(['name' => 'Amine']);
-    $client = Client::factory()->forManager($manager)->forOffice($office)->create();
+    $client = Client::factory()->create();
     $due = Due::factory()->forClient($client)->create(['due_on' => '2026-02-10', 'period' => '2026-02-10']);
 
     $this->actingAs($manager);
@@ -450,10 +409,9 @@ test('SRS scenario 5: a postponed due shows its history with old date, new date,
 test('resuming a paused contract brings back the dues the pause canceled', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
     $owner = $this->actingAsRole(Role::Owner);
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'cycle' => 'monthly',
         'starts_on' => '2026-01-15',
         'amount_cents' => 1_000_000,
@@ -482,10 +440,9 @@ test('resuming a paused contract brings back the dues the pause canceled', funct
 test('editing the schedule of a contract replaces its unpaid future dues', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
     $owner = $this->actingAsRole(Role::Owner);
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'cycle' => 'monthly',
         'starts_on' => '2026-01-15',
         'amount_cents' => 1_000_000,
@@ -523,8 +480,8 @@ test('editing the schedule of a contract replaces its unpaid future dues', funct
 
 test('a due part-paid cannot be canceled by changing its contract', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
-    $contract = Contract::factory()->create(['client_id' => $client->id, 'office_id' => $client->office_id]);
+    $client = Client::factory()->create();
+    $contract = Contract::factory()->create(['client_id' => $client->id]);
     $partial = dueFor($contract, '2026-03-15', ['status' => DueStatus::Partial, 'amount_paid_cents' => 100_000]);
 
     app(CancelOpenFutureDues::class)->handle($contract, 'Contract ended');
@@ -534,10 +491,9 @@ test('a due part-paid cannot be canceled by changing its contract', function () 
 
 test('generation includes a due that falls exactly thirty days ahead', function () {
     CarbonImmutable::setTestNow('2026-11-14 09:00:00');
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'cycle' => 'monthly',
         'starts_on' => '2026-06-14',
     ]);
@@ -552,10 +508,9 @@ test('generation includes a due that falls exactly thirty days ahead', function 
 test('trashed clients stop generating dues and cannot be deleted while they owe or contract', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
     $owner = $this->actingAsRole(Role::Owner);
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'cycle' => 'monthly',
         'starts_on' => '2026-01-15',
     ]);
@@ -577,10 +532,9 @@ test('trashed clients stop generating dues and cannot be deleted while they owe 
 
 test('a one-time contract dated in the past gets its overdue due exactly once', function () {
     CarbonImmutable::setTestNow('2026-03-11 10:00:00');
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'cycle' => 'once',
         'starts_on' => '2026-03-01',
         'amount_cents' => 750_000,
@@ -599,10 +553,9 @@ test('a one-time contract dated in the past gets its overdue due exactly once', 
 
 test('a contract that does not auto-renew bills until its end date, or for one cycle without one', function () {
     CarbonImmutable::setTestNow('2026-01-15 12:00:00');
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $make = fn (array $attributes) => Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'cycle' => 'monthly',
         'starts_on' => '2026-01-15',
         ...$attributes,
@@ -633,10 +586,9 @@ test('a contract that does not auto-renew bills until its end date, or for one c
 
 test('a non-renewing contract that has run its term shows up under Needs attention', function () {
     CarbonImmutable::setTestNow('2026-03-01 12:00:00');
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $contract = Contract::factory()->create([
         'client_id' => $client->id,
-        'office_id' => $client->office_id,
         'cycle' => 'monthly',
         'starts_on' => '2026-01-15',
         'auto_renew' => false,
@@ -649,7 +601,7 @@ test('a non-renewing contract that has run its term shows up under Needs attenti
 test('a due with payments on it cannot be canceled', function () {
     CarbonImmutable::setTestNow('2026-02-01 12:00:00');
     $owner = $this->actingAsRole(Role::Owner);
-    $client = Client::factory()->forOffice(Office::factory()->create())->create();
+    $client = Client::factory()->create();
     $due = Due::factory()->forClient($client)->create([
         'status' => DueStatus::Partial,
         'amount_paid_cents' => 400_000,
@@ -661,49 +613,4 @@ test('a due with payments on it cannot be canceled', function () {
     expect($due->refresh()->status)->toBe(DueStatus::Partial);
     expect(fn () => app(CancelDue::class)->handle($due, 'Writing it off'))
         ->toThrow(ValidationException::class);
-});
-
-test('moving a client to another office moves its contracts and unsettled dues with it', function () {
-    CarbonImmutable::setTestNow('2026-02-01 12:00:00');
-    $owner = $this->actingAsRole(Role::Owner);
-    $algiers = Office::factory()->create();
-    $oran = Office::factory()->create();
-    $manager = User::factory()->accountManager()->forOffice($oran->id)->create();
-    $client = Client::factory()->forManager(User::factory()->accountManager()->forOffice($algiers->id)->create())->forOffice($algiers)->create();
-    $contract = Contract::factory()->create(['client_id' => $client->id, 'office_id' => $algiers->id]);
-    $open = dueFor($contract, '2026-02-15');
-    $paid = dueFor($contract, '2026-01-15', ['status' => DueStatus::Paid, 'amount_paid_cents' => $contract->amount_cents]);
-
-    $this->patch(route('clients.update', $client), [
-        'name' => $client->name,
-        'phone' => '0550123456',
-        'account_manager_id' => $manager->id,
-        'office_id' => $oran->id,
-    ])->assertSessionHasNoErrors();
-
-    expect($contract->refresh()->office_id)->toBe($oran->id)
-        ->and($open->refresh()->office_id)->toBe($oran->id)
-        ->and($paid->refresh()->office_id)->toBe($algiers->id);
-});
-
-test('only an unrestricted owner or finance user chooses a contract office, and edits keep the existing one', function () {
-    CarbonImmutable::setTestNow('2026-02-01 12:00:00');
-    $algiers = Office::factory()->create();
-    $oran = Office::factory()->create();
-    $unrestrictedManager = User::factory()->accountManager()->create(['office_id' => null]);
-    $client = Client::factory()->forManager($unrestrictedManager)->forOffice($algiers)->create();
-
-    $this->actingAs($unrestrictedManager)
-        ->post(route('contracts.store'), duesContractPayload($client, ['office_id' => $oran->id]))
-        ->assertSessionHasNoErrors();
-    expect(Contract::query()->latest('id')->first()->office_id)->toBe($algiers->id);
-
-    $owner = User::factory()->owner()->create();
-    $contract = Contract::factory()->create(['client_id' => $client->id, 'office_id' => $oran->id]);
-
-    $payload = duesContractPayload($client);
-    unset($payload['office_id']);
-    $this->actingAs($owner)->patch(route('contracts.update', $contract), $payload)->assertSessionHasNoErrors();
-
-    expect($contract->refresh()->office_id)->toBe($oran->id);
 });

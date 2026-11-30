@@ -7,7 +7,6 @@ use App\Enums\EmployeeStatus;
 use App\Models\Employee;
 use App\Models\EmployeeSalary;
 use App\Models\SalaryAdjustment;
-use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -126,15 +125,13 @@ class PayrollCalculator
      *
      * @return Collection<int, Employee>
      */
-    public function payableEmployees(CarbonImmutable $month, ?User $actor = null, bool $lock = false): Collection
+    public function payableEmployees(CarbonImmutable $month, bool $lock = false): Collection
     {
         $first = $month->startOfMonth()->toDateString();
         $last = $month->startOfMonth()->endOfMonth()->toDateString();
 
         return Employee::query()
-            ->when($actor, fn ($query, User $user) => $query->visibleTo($user))
             ->when($lock, fn ($query) => $query->orderBy('id')->lockForUpdate())
-            ->with('office:id,name')
             ->where(fn ($query) => $query
                 ->where('status', EmployeeStatus::Active)
                 ->orWhereDate('left_on', '>=', $first))

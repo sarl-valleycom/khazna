@@ -17,10 +17,10 @@ use Illuminate\Support\Collection;
 /**
  * Cash forecast, bucketed by week (FR-DSH-03..05, 2.7).
  *
- * It starts from the real balances of the accounts in scope, never a typed figure.
- * An office is forecast with its own accounts against its own dues, because cash in
- * one office cannot pay the other office's salaries until it is transferred: the
- * company total can look healthy while one office is short (SRS scenario 24).
+ * It starts from the real balances of the accounts the user may see, never a typed
+ * figure, and runs every open due against them. Dues are company-wide (they carry
+ * no office), so there is one forecast; only the starting cash depends on which
+ * office's accounts the user may see.
  *
  * Rules:
  *  - an open money-in due counts at its remaining amount on its due date;
@@ -41,7 +41,7 @@ class ForecastQuery
      *     days: int,
      *     includesPayroll: bool,
      *     company: array<string, mixed>,
-     *     offices: array<int, array<string, mixed>>
+     *     cashOffice: string|null
      * }
      */
     public function handle(User $user, int $days, bool $includeOverdueIn, ?CarbonImmutable $today = null): array
@@ -49,8 +49,6 @@ class ForecastQuery
         $today = ($today ?? AlgerianDate::today())->startOfDay();
         $days = in_array($days, [30, 60, 90], true) ? $days : 30;
         $end = $today->addDays($days - 1);
-
-        $offices = Office::query()->visibleTo($user)->where('active', true)->orderBy('name')->get(['id', 'name']);
 
         $accounts = Account::query()
             ->visibleTo($user)
@@ -74,25 +72,23 @@ class ForecastQuery
             ->orderBy('id')
             ->get();
 
-        $onlyOffice = $offices->count() === 1 ? $offices->first() : null;
-
-        $scopes = $offices->map(fn (Office $office): array => $this->scope(
-            $office->name,
-            $office->id,
-            $accounts->where('office_id', $office->id),
-            $dues->where('office_id', $office->id),
-            $reconciled,
-            $today,
-            $days,
-            $includeOverdueIn,
-        ))->values()->all();
+        // A user restricted to one office starts from that office's cash only: the other
+        // offices' balances are not theirs to see. The dues are still the company's, so
+        // the page says so rather than presenting it as that office's own forecast.
+        // withTrashed: a user may still be held to an office that was since deactivated.
+        $cashOffice = $user->office_id === null
+            ? null
+            : Office::withTrashed()->find($user->office_id)?->name;
 
         return [
             'days' => $days,
             'includesPayroll' => $user->can('view-salaries'),
             'company' => $this->scope(
-                $onlyOffice !== null ? $onlyOffice->name : __('Company'),
-                null,
+                match (true) {
+                    $cashOffice !== null => __(':office cash, company dues', ['office' => $cashOffice]),
+                    $user->office_id !== null => __('Your office cash, company dues'),
+                    default => __('Company'),
+                },
                 $accounts,
                 $dues,
                 $reconciled,
@@ -100,7 +96,7 @@ class ForecastQuery
                 $days,
                 $includeOverdueIn,
             ),
-            'offices' => $scopes,
+            'cashOffice' => $cashOffice,
         ];
     }
 
@@ -110,7 +106,7 @@ class ForecastQuery
      * @param  Collection<int, mixed>  $reconciled
      * @return array<string, mixed>
      */
-    private function scope(string $label, ?int $officeId, Collection $accounts, Collection $dues, Collection $reconciled, CarbonImmutable $today, int $days, bool $includeOverdueIn): array
+    private function scope(string $label, Collection $accounts, Collection $dues, Collection $reconciled, CarbonImmutable $today, int $days, bool $includeOverdueIn): array
     {
         $bucketCount = (int) ceil($days / 7);
         $buckets = [];
@@ -198,7 +194,6 @@ class ForecastQuery
 
         return [
             'label' => $label,
-            'officeId' => $officeId,
             'startBalanceCents' => $start,
             'endBalanceCents' => $running,
             'lowestBalanceCents' => $lowest,

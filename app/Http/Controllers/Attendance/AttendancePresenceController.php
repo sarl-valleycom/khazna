@@ -29,7 +29,6 @@ class AttendancePresenceController extends Controller
 
         $employees = Employee::query()
             ->where('status', EmployeeStatus::Active)
-            ->with('office:id,name')
             ->orderBy('name')
             ->get();
 
@@ -69,7 +68,6 @@ class AttendancePresenceController extends Controller
                 return new AttendancePresenceData(
                     employeeId: $employee->id,
                     name: $employee->name,
-                    officeName: $employee->office->name ?? '',
                     state: $state,
                     stateLabel: match ($state) {
                         'working' => 'Working',

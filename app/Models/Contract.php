@@ -8,7 +8,6 @@ use App\Enums\Cycle;
 use App\Enums\Direction;
 use App\Enums\Role;
 use App\Models\Concerns\Auditable;
-use App\Models\Concerns\HasVisibility;
 use Carbon\CarbonImmutable;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -27,7 +26,6 @@ use LogicException;
  * @property int|null $client_id
  * @property int|null $supplier_id
  * @property int|null $category_id
- * @property int $office_id
  * @property int $amount_cents
  * @property Cycle $cycle
  * @property CarbonImmutable $starts_on
@@ -45,7 +43,6 @@ use LogicException;
     'client_id',
     'supplier_id',
     'category_id',
-    'office_id',
     'amount_cents',
     'cycle',
     'starts_on',
@@ -60,7 +57,7 @@ use LogicException;
 class Contract extends Model
 {
     /** @use HasFactory<ContractFactory> */
-    use Auditable, HasFactory, HasVisibility, SoftDeletes;
+    use Auditable, HasFactory, SoftDeletes;
 
     protected function casts(): array
     {
@@ -70,7 +67,6 @@ class Contract extends Model
             'client_id' => 'integer',
             'supplier_id' => 'integer',
             'category_id' => 'integer',
-            'office_id' => 'integer',
             'amount_cents' => 'integer',
             'cycle' => Cycle::class,
             'starts_on' => 'immutable_date',
@@ -112,10 +108,9 @@ class Contract extends Model
     public function scopeWithParties(Builder $query): void
     {
         $query->with([
-            'client:id,name,account_manager_id',
+            'client:id,name',
             'supplier:id,name',
             'category:id,name',
-            'office:id,name',
         ]);
     }
 
@@ -125,12 +120,6 @@ class Contract extends Model
         return $this->client->name ?? $this->supplier->name ?? '';
     }
 
-    /** @return BelongsTo<Office, $this> */
-    public function office(): BelongsTo
-    {
-        return $this->belongsTo(Office::class);
-    }
-
     /** @return HasMany<Due, $this> */
     public function dues(): HasMany
     {
@@ -138,20 +127,32 @@ class Contract extends Model
     }
 
     /**
-     * Account managers see the contracts of their own clients; office-restricted
-     * users see only contracts attributed to their office.
+     * Contracts are company-wide. Account managers see client contracts only, never costs.
      *
      * @param  Builder<Contract>  $query
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
-        if ($user->office_id !== null) {
-            $query->where($this->qualifyColumn('office_id'), $user->office_id);
+        // whereHas also leaves out contracts of deleted clients, as before.
+        if ($user->role === Role::AccountManager) {
+            $query->whereHas('client');
+        }
+    }
+
+    /**
+     * Whether this belongs to a client that still exists: a soft-deleted client's records
+     * are hidden from account managers. Uses the loaded relation when there is one, so a
+     * list never lazy-loads it.
+     */
+    public function hasLiveClient(): bool
+    {
+        if ($this->client_id === null) {
+            return false;
         }
 
-        if ($user->role === Role::AccountManager) {
-            $query->whereHas('client', fn (Builder $query): Builder => $query->where('account_manager_id', $user->id));
-        }
+        return $this->relationLoaded('client')
+            ? $this->client !== null
+            : $this->client()->exists();
     }
 
     public function forceDelete(): ?bool

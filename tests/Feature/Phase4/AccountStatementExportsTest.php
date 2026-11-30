@@ -66,7 +66,7 @@ function stmtWorld(): array
     $owner = User::factory()->owner()->create();
 
     $income = function (int $cents, string $on, string $label) use ($account, $owner): void {
-        $due = Due::factory()->forClient(Client::factory()->forOffice($account->office)->create(['name' => $label]))->create(['amount_due_cents' => $cents]);
+        $due = Due::factory()->forClient(Client::factory()->create(['name' => $label]))->create(['amount_due_cents' => $cents]);
         app(RecordPayment::class)->handle($owner, $due, new PaymentInput($cents, $account->id, PaymentMethod::Cash, $on, null, null, null, false));
     };
 
@@ -159,8 +159,8 @@ test('finance sees payroll as one anonymous line a day in the Excel and the PDF,
     $office = Office::factory()->create();
     $account = Account::factory()->forOffice($office)->create(['name' => 'Main', 'opening_balance_cents' => 50_000_000, 'opening_date' => '2026-01-01']);
     $owner = User::factory()->owner()->create();
-    Employee::factory()->forOffice($office)->earning(6_000_000, '2025-01-01')->create(['name' => 'Samir Haddad']);
-    Employee::factory()->forOffice($office)->earning(4_000_000, '2025-01-01')->create(['name' => 'Nadia Cherif']);
+    Employee::factory()->earning(6_000_000, '2025-01-01')->create(['name' => 'Samir Haddad']);
+    Employee::factory()->earning(4_000_000, '2025-01-01')->create(['name' => 'Nadia Cherif']);
     app(CloseMonth::class)->handle(CarbonImmutable::parse('2026-03-01'));
 
     foreach (Due::query()->whereNotNull('employee_id')->get() as $due) {

@@ -18,7 +18,6 @@ import { toCalendarDate } from '@/lib/format';
 import { usePage } from '@inertiajs/vue3';
 
 type Props = {
-    offices: App.Data.OfficeOptionData[];
     statuses: Array<{ value: string; label: string }>;
     canSeeSalaries: boolean;
     employee?: App.Data.EmployeeData | null;
@@ -34,7 +33,6 @@ const form = useForm({
     phone: '',
     title: '',
     hire_date: null as string | null,
-    office_id: null as number | null,
     status: 'active',
     contract_type: 'fixed_monthly',
     hourly_rate: null as number | null,
@@ -84,7 +82,6 @@ watch(open, (value) => {
         form.phone = props.employee.phone ?? '';
         form.title = props.employee.title ?? '';
         form.hire_date = props.employee.hireDate;
-        form.office_id = props.employee.officeId;
         form.status = props.employee.status;
         form.contract_type = props.employee.contractType;
         form.expected_minutes_per_day = props.employee.expectedMinutesPerDay;
@@ -97,8 +94,6 @@ watch(open, (value) => {
         return;
     }
 
-    form.office_id =
-        page.props.auth.user?.officeId ?? props.offices[0]?.id ?? null;
     form.salary_from = toCalendarDate(new Date());
 });
 
@@ -156,32 +151,8 @@ function submit() {
             </div>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div v-if="editing" class="grid gap-4 sm:grid-cols-2">
             <div class="space-y-2">
-                <Label>Office</Label>
-                <Select
-                    :model-value="
-                        form.office_id === null
-                            ? undefined
-                            : String(form.office_id)
-                    "
-                    @update:model-value="(v) => (form.office_id = Number(v))"
-                >
-                    <SelectTrigger aria-label="Office">
-                        <SelectValue placeholder="Choose an office" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem
-                            v-for="office in props.offices"
-                            :key="office.id"
-                            :value="String(office.id)"
-                        >
-                            {{ office.name }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-            </div>
-            <div v-if="editing" class="space-y-2">
                 <Label>Status</Label>
                 <Select v-model="form.status">
                     <SelectTrigger aria-label="Status">

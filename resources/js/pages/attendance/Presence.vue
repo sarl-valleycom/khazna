@@ -84,11 +84,11 @@ function tone(state: string): string {
                 >
                     <div class="min-w-0">
                         <p class="font-medium">{{ row.name }}</p>
-                        <p class="text-xs text-muted-foreground">
-                            {{ row.officeName }}
-                            <template v-if="row.sinceLabel">
-                                · {{ row.sinceLabel }}
-                            </template>
+                        <p
+                            v-if="row.sinceLabel"
+                            class="text-xs text-muted-foreground"
+                        >
+                            {{ row.sinceLabel }}
                         </p>
                     </div>
                     <div class="flex items-center gap-4">

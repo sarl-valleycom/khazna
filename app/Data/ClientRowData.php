@@ -23,10 +23,6 @@ class ClientRowData extends Data
         public ?string $email,
         public ?string $address,
         public ?string $notes,
-        public int $accountManagerId,
-        public string $accountManagerName,
-        public ?int $officeId,
-        public ?string $officeName,
         public array $abilities,
     ) {}
 
@@ -41,10 +37,6 @@ class ClientRowData extends Data
             email: $client->email,
             address: $client->address,
             notes: $client->notes,
-            accountManagerId: $client->account_manager_id,
-            accountManagerName: $client->accountManager->name ?? '',
-            officeId: $client->office_id,
-            officeName: $client->office?->name,
             abilities: [
                 'view' => $viewer->can('view', $client),
                 'update' => $viewer->can('update', $client),

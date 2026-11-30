@@ -15,7 +15,7 @@ use Maatwebsite\Excel\Concerns\WithMapping;
 /**
  * The dues of the chosen triage tab, with its filters. It walks the very query
  * the tab uses, so the viewer's visibility applies: salary dues exist only for
- * people who may see salaries, and an office or account-manager scope holds.
+ * people who may see salaries, and the account-manager scope holds.
  */
 class DuesExport extends SpreadsheetExport implements FromQuery, WithColumnFormatting, WithMapping
 {
@@ -40,7 +40,7 @@ class DuesExport extends SpreadsheetExport implements FromQuery, WithColumnForma
     /** @return list<string> */
     public function headings(): array
     {
-        return ['ID', 'Party', 'Party type', 'Office', 'Kind', 'Direction', 'Description', 'Period', 'Due on', 'Amount due (DA)', 'Paid (DA)', 'Remaining (DA)', 'Credit (DA)', 'Status'];
+        return ['ID', 'Party', 'Party type', 'Kind', 'Direction', 'Description', 'Period', 'Due on', 'Amount due (DA)', 'Paid (DA)', 'Remaining (DA)', 'Credit (DA)', 'Status'];
     }
 
     /**
@@ -53,7 +53,6 @@ class DuesExport extends SpreadsheetExport implements FromQuery, WithColumnForma
             $row->id,
             $row->partyName(),
             $row->partyType(),
-            $row->office->name ?? '',
             $row->kind->label(),
             $row->direction->label(),
             $row->description,
@@ -71,12 +70,12 @@ class DuesExport extends SpreadsheetExport implements FromQuery, WithColumnForma
     public function columnFormats(): array
     {
         return [
+            'G' => self::DATE_FORMAT,
             'H' => self::DATE_FORMAT,
-            'I' => self::DATE_FORMAT,
+            'I' => self::MONEY_FORMAT,
             'J' => self::MONEY_FORMAT,
             'K' => self::MONEY_FORMAT,
             'L' => self::MONEY_FORMAT,
-            'M' => self::MONEY_FORMAT,
         ];
     }
 }

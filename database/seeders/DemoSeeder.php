@@ -26,7 +26,8 @@ class DemoSeeder extends Seeder
      * Seed the local/staging demo accounts.
      *
      * Offices are Algiers HQ and Oran Office; accounts are added by later
-     * phases. Clients, contracts and generated dues exist so the CRM is usable locally.
+     * phases. Clients, contracts and generated dues are company-wide and exist so
+     * the CRM is usable locally.
      */
     public function run(): void
     {
@@ -93,13 +94,10 @@ class DemoSeeder extends Seeder
             );
         }
 
-        $algiersManager = User::query()->where('email', 'algiers@khazna.test')->firstOrFail();
-        $oranManager = User::query()->where('email', 'oran@khazna.test')->firstOrFail();
-
         $clients = [
-            ['name' => 'Atlas Distribution', 'contact' => 'Karim Bensalem', 'phone' => '213550100101', 'email' => 'contact@atlas.test', 'office_id' => $algiers->id, 'account_manager_id' => $algiersManager->id],
-            ['name' => 'Mediterranee Services', 'contact' => 'Lina Merabet', 'phone' => '213661200202', 'email' => 'contact@mediterranee.test', 'office_id' => $algiers->id, 'account_manager_id' => $algiersManager->id],
-            ['name' => 'Oran Logistique', 'contact' => 'Sofiane Kaddour', 'phone' => '213770300303', 'email' => 'contact@oran-logistique.test', 'office_id' => $oran->id, 'account_manager_id' => $oranManager->id],
+            ['name' => 'Atlas Distribution', 'contact' => 'Karim Bensalem', 'phone' => '213550100101', 'email' => 'contact@atlas.test'],
+            ['name' => 'Mediterranee Services', 'contact' => 'Lina Merabet', 'phone' => '213661200202', 'email' => 'contact@mediterranee.test'],
+            ['name' => 'Oran Logistique', 'contact' => 'Sofiane Kaddour', 'phone' => '213770300303', 'email' => 'contact@oran-logistique.test'],
         ];
 
         foreach ($clients as $attributes) {
@@ -143,7 +141,6 @@ class DemoSeeder extends Seeder
                 ],
                 [
                     'direction' => Direction::In,
-                    'office_id' => $client->office_id,
                     'amount_cents' => $attributes['amount_cents'],
                     'cycle' => $attributes['cycle'],
                     'starts_on' => AlgerianDate::today()->startOfMonth()->toDateString(),
