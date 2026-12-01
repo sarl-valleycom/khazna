@@ -42,12 +42,12 @@ test('an update logs only dirty attributes with old and new values', function ()
     $activity = Activity::query()->latest('id')->firstOrFail();
 
     expect($activity->event)->toBe('updated')
-        ->and($activity->getProperty('reason'))->toBeNull()
-        ->and($activity->attribute_changes['attributes'])->toMatchArray([
+        ->and($activity->getExtraProperty('reason'))->toBeNull()
+        ->and($activity->changes()['attributes'])->toMatchArray([
             'name' => 'After',
             'salary_cents' => 250000,
         ])
-        ->and($activity->attribute_changes['old'])->toMatchArray([
+        ->and($activity->changes()['old'])->toMatchArray([
             'name' => 'Before',
             'salary_cents' => 100000,
         ]);
@@ -68,7 +68,7 @@ test('an audited user change masks sensitive fields but keeps role changes', fun
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->attribute_changes['attributes'])
+    expect($activity->changes()['attributes'])
         ->toHaveKey('role')
         ->not->toHaveKey('password')
         ->not->toHaveKey('remember_token')
@@ -85,7 +85,7 @@ test('a password change leaves an audit row without the value', function () {
     $activity = Activity::query()->where('event', 'security_changed')->firstOrFail();
 
     expect($activity->subject_id)->toBe($user->id)
-        ->and($activity->getProperty('fields'))->toBe(['password'])
+        ->and($activity->getExtraProperty('fields'))->toBe(['password'])
         ->and(json_encode($activity->properties))->not->toContain('a-brand-new-password');
 });
 
@@ -105,7 +105,7 @@ test('the request-scoped reason is attached to the activity', function () {
 
     $activity = Activity::query()->latest('id')->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('Correction requested by the owner');
+    expect($activity->getExtraProperty('reason'))->toBe('Correction requested by the owner');
 });
 
 test('the reason helper restores the previous value', function () {

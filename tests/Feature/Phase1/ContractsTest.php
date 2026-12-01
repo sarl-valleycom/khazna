@@ -176,7 +176,7 @@ test('contract status transitions require a reason and are audited', function ()
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('Client asked us to pause.');
+    expect($activity->getExtraProperty('reason'))->toBe('Client asked us to pause.');
 
     $this->patch(route('contracts.status', $contract), ['status' => 'active'])
         ->assertStatus(303);

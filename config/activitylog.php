@@ -1,35 +1,27 @@
 <?php
 
 use App\Models\Activity;
-use Spatie\Activitylog\Actions\CleanActivityLogAction;
-use Spatie\Activitylog\Actions\LogActivityAction;
 
+/*
+ * spatie/laravel-activitylog 4 (the version that runs on PHP 8.3). Each model that
+ * uses App\Models\Concerns\Auditable decides what it logs and what it never logs.
+ */
 return [
     'enabled' => env('ACTIVITYLOG_ENABLED', true),
 
-    'clean_after_days' => 3650,
+    // `php artisan activitylog:clean` keeps ten years of history.
+    'delete_records_older_than_days' => 3650,
 
     'default_log_name' => 'audit',
 
     'default_auth_driver' => null,
 
-    'include_soft_deleted_subjects' => false,
+    'subject_returns_soft_deleted_models' => false,
 
+    // Append-only: the app's model refuses updates and deletes.
     'activity_model' => Activity::class,
 
-    'default_except_attributes' => [
-        'password',
-        'remember_token',
-        'two_factor_secret',
-        'two_factor_recovery_codes',
-    ],
+    'table_name' => env('ACTIVITY_LOGGER_TABLE_NAME', 'activity_log'),
 
-    'buffer' => [
-        'enabled' => env('ACTIVITYLOG_BUFFER_ENABLED', false),
-    ],
-
-    'actions' => [
-        'log_activity' => LogActivityAction::class,
-        'clean_log' => CleanActivityLogAction::class,
-    ],
+    'database_connection' => env('ACTIVITY_LOGGER_DB_CONNECTION'),
 ];

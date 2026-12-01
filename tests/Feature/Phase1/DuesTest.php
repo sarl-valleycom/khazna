@@ -204,7 +204,7 @@ test('pausing a contract cancels only unpaid future dues and records the reason'
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('Client is restructuring.');
+    expect($activity->getExtraProperty('reason'))->toBe('Client is restructuring.');
 });
 
 test('a manual due can be created without a contract', function () {
@@ -280,7 +280,7 @@ test('postponing a due records history and requires a future date', function () 
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('Client asked for more time.');
+    expect($activity->getExtraProperty('reason'))->toBe('Client asked for more time.');
 });
 
 test('canceling a due stores the reason and is audited', function () {
@@ -306,7 +306,7 @@ test('canceling a due stores the reason and is audited', function () {
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('Invoice issued in error.');
+    expect($activity->getExtraProperty('reason'))->toBe('Invoice issued in error.');
 });
 
 test('due actions follow the role, not the office', function () {

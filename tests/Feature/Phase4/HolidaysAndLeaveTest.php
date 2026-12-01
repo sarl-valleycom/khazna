@@ -101,7 +101,7 @@ test('removing a holiday needs a reason and is audited with it', function () {
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('Date was wrong');
+    expect($activity->getExtraProperty('reason'))->toBe('Date was wrong');
 });
 
 test('the owner records leave and it is approved at once', function () {
@@ -186,7 +186,7 @@ test('cancelling leave needs a reason and is audited with it', function () {
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('He came in after all');
+    expect($activity->getExtraProperty('reason'))->toBe('He came in after all');
 });
 
 test('a holiday and a leave day change the expected hours exactly as counted by hand', function () {

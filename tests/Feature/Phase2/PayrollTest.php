@@ -240,7 +240,7 @@ test('once a salary is paid, changing it takes an explicit correction with a rea
         ->and($due->remainingCents())->toBe(500_000);
 
     $activity = Activity::query()->where('subject_type', Due::class)->where('subject_id', $due->id)->where('event', 'updated')->latest('id')->firstOrFail();
-    expect($activity->getProperty('reason'))->toBe('Bonus agreed after payday');
+    expect($activity->getExtraProperty('reason'))->toBe('Bonus agreed after payday');
 });
 
 test('an advance writes exactly one out entry on the chosen account and reduces that month\'s net', function () {
