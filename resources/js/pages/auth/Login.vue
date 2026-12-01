@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head, usePage } from '@inertiajs/vue3';
+import { nextTick, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
@@ -8,14 +9,14 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
-import PasskeyVerify from '@/components/PasskeyVerify.vue';
 
 defineOptions({
     layout: {
         title: 'Log in to your account',
-        description: 'Enter your email and password below to log in',
+        description: 'Type your 4-digit code, or use your email and password',
     },
 });
 
@@ -24,7 +25,37 @@ defineProps<{
     canResetPassword: boolean;
 }>();
 
+type Tab = 'code' | 'password';
+
+const CODE_LENGTH = 4;
+
+const tabs: { value: Tab; label: string }[] = [
+    { value: 'code', label: 'Code' },
+    { value: 'password', label: 'Email & password' },
+];
+
 const page = usePage();
+const tab = ref<Tab>('code');
+const code = ref('');
+
+const codeIsComplete = (): boolean =>
+    new RegExp(`^\\d{${CODE_LENGTH}}$`).test(code.value);
+
+async function choose(value: Tab, clearErrors: () => void): Promise<void> {
+    tab.value = value;
+    code.value = '';
+    clearErrors();
+
+    await nextTick();
+    document.getElementById(value === 'code' ? 'code' : 'email')?.focus();
+}
+
+/** Logs in as soon as the fourth digit is typed. */
+function onCodeInput(processing: boolean, submit: () => void): void {
+    if (!processing && codeIsComplete()) {
+        submit();
+    }
+}
 </script>
 
 <template>
@@ -45,15 +76,79 @@ const page = usePage();
         {{ page.props.flash.error }}
     </div>
 
-    <PasskeyVerify />
-
     <Form
         v-bind="store.form()"
         :reset-on-success="['password']"
-        v-slot="{ errors, processing }"
+        @error="code = ''"
+        v-slot="{ errors, processing, clearErrors, submit }"
         class="flex flex-col gap-6"
     >
-        <div class="grid gap-6">
+        <div
+            role="tablist"
+            aria-label="Log in with"
+            class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+        >
+            <button
+                v-for="option in tabs"
+                :id="`login-tab-${option.value}`"
+                :key="option.value"
+                type="button"
+                role="tab"
+                :aria-selected="tab === option.value"
+                :aria-controls="`login-panel-${option.value}`"
+                :data-test="`login-tab-${option.value}`"
+                :class="
+                    cn(
+                        'rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        tab === option.value &&
+                            'bg-background text-foreground shadow-sm',
+                    )
+                "
+                @click="choose(option.value, clearErrors)"
+            >
+                {{ option.label }}
+            </button>
+        </div>
+
+        <div
+            v-if="tab === 'code'"
+            id="login-panel-code"
+            role="tabpanel"
+            aria-labelledby="login-tab-code"
+            class="grid gap-2"
+        >
+            <Label for="code">4-digit code</Label>
+            <Input
+                id="code"
+                v-model="code"
+                v-focus
+                name="code"
+                type="password"
+                inputmode="numeric"
+                :pattern="`[0-9]{${CODE_LENGTH}}`"
+                title="4 digits"
+                :maxlength="CODE_LENGTH"
+                required
+                autocomplete="off"
+                placeholder="••••"
+                class="h-14 text-center text-3xl tracking-[0.75em]"
+                data-test="login-code"
+                @input="onCodeInput(processing, submit)"
+            />
+            <InputError :message="errors.code ?? errors.email" />
+            <p class="text-xs text-muted-foreground">
+                Make your code in Settings › Security. No code yet, or forgot
+                it? Use your email and password.
+            </p>
+        </div>
+
+        <div
+            v-else
+            id="login-panel-password"
+            role="tabpanel"
+            aria-labelledby="login-tab-password"
+            class="grid gap-6"
+        >
             <div class="grid gap-2">
                 <Label for="email">Email address</Label>
                 <Input
@@ -61,7 +156,6 @@ const page = usePage();
                     type="email"
                     name="email"
                     required
-                    v-focus
                     :tabindex="1"
                     autocomplete="email"
                     placeholder="email@example.com"
@@ -91,24 +185,24 @@ const page = usePage();
                 />
                 <InputError :message="errors.password" />
             </div>
-
-            <div class="flex items-center justify-between">
-                <Label for="remember" class="flex items-center space-x-3">
-                    <Checkbox id="remember" name="remember" :tabindex="3" />
-                    <span>Remember me</span>
-                </Label>
-            </div>
-
-            <Button
-                type="submit"
-                class="mt-4 w-full"
-                :tabindex="4"
-                :disabled="processing"
-                data-test="login-button"
-            >
-                <Spinner v-if="processing" />
-                Log in
-            </Button>
         </div>
+
+        <div class="flex items-center justify-between">
+            <Label for="remember" class="flex items-center space-x-3">
+                <Checkbox id="remember" name="remember" :tabindex="3" />
+                <span>Remember me</span>
+            </Label>
+        </div>
+
+        <Button
+            type="submit"
+            class="w-full"
+            :tabindex="4"
+            :disabled="processing || (tab === 'code' && !codeIsComplete())"
+            data-test="login-button"
+        >
+            <Spinner v-if="processing" />
+            Log in
+        </Button>
     </Form>
 </template>

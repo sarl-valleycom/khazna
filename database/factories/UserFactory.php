@@ -30,6 +30,8 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
+            'login_code_hash' => null,
+            'login_code_set_at' => null,
             'role' => Role::AccountManager,
             'active' => true,
             'office_id' => null,

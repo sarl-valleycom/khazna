@@ -11,6 +11,7 @@ setup.skip(
 
 setup('authenticate as the owner', async ({ page }) => {
     await page.goto('/login');
+    await page.getByRole('tab', { name: 'Email & password' }).click();
     await page.getByLabel('Email address').fill(email!);
     await page.getByLabel('Password', { exact: true }).fill(password!);
     await page.getByRole('button', { name: 'Log in' }).click();

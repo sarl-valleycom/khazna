@@ -14,8 +14,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
-use Laravel\Fortify\Contracts\PasskeyUser;
-use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
 /**
@@ -24,6 +22,8 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property string $password
+ * @property string|null $login_code_hash
+ * @property Carbon|null $login_code_set_at
  * @property Role $role
  * @property bool $active
  * @property int|null $office_id
@@ -35,11 +35,14 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password', 'role', 'active', 'office_id'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
-class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
+#[Hidden(['password', 'login_code_hash', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use Auditable, HasFactory, HasVisibility, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use Auditable, HasFactory, HasVisibility, Notifiable, TwoFactorAuthenticatable {
+        Auditable::auditSecurityAttributes as private baseAuditSecurityAttributes;
+        Auditable::auditExcludedAttributes as private baseAuditExcludedAttributes;
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -51,11 +54,34 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'login_code_set_at' => 'datetime',
             'role' => Role::class,
             'active' => 'boolean',
             'office_id' => 'integer',
             'two_factor_confirmed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Setting, changing or switching off the login code leaves an audit row
+     * (who and when) without ever logging the hash.
+     *
+     * @return list<string>
+     */
+    protected function auditSecurityAttributes(): array
+    {
+        return [...$this->baseAuditSecurityAttributes(), 'login_code_hash'];
+    }
+
+    /** @return list<string> */
+    protected function auditExcludedAttributes(): array
+    {
+        return [...$this->baseAuditExcludedAttributes(), 'login_code_hash'];
+    }
+
+    public function hasLoginCode(): bool
+    {
+        return $this->login_code_hash !== null;
     }
 
     /** @return BelongsTo<Office, $this> */

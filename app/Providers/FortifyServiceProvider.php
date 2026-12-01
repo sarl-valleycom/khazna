@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Auth\LoginCode;
+use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -18,6 +20,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Requests\LoginRequest as FortifyLoginRequest;
 use Laravel\Fortify\LoginRateLimiter;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -27,7 +30,8 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // The login form takes the 4-digit login code as well as the password.
+        $this->app->bind(FortifyLoginRequest::class, LoginRequest::class);
     }
 
     /**
@@ -51,30 +55,48 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Refuse deactivated accounts and check the password ourselves so the
-     * reason can be a plain English message rather than a generic failure.
+     * Log in with the 4-digit code on its own, or with email and password.
+     * Deactivated accounts are refused with a plain English message rather
+     * than a generic failure.
      */
     private function configureAuthentication(): void
     {
         Fortify::authenticateUsing(function (Request $request): ?User {
-            $user = User::query()
-                ->where('email', $request->input(Fortify::username()))
-                ->first();
+            $usesCode = $request->filled('code');
 
-            if ($user === null) {
-                // Spend the same time as a real check so response time does not
-                // reveal which emails have accounts.
-                Hash::check((string) $request->input('password'), $this->dummyHash());
+            if ($usesCode) {
+                $user = app(LoginCode::class)->attempt((string) $request->input('code'), (string) $request->ip());
 
-                return null;
+                if ($user === null) {
+                    // Say it under the code field, where the person is looking,
+                    // doing what Fortify's own failure handling would do.
+                    app(LoginRateLimiter::class)->increment($request);
+                    event(new Failed('web', null, [Fortify::username() => '']));
+
+                    throw ValidationException::withMessages([
+                        'code' => __('That code is not right.'),
+                    ]);
+                }
+            } else {
+                $user = User::query()
+                    ->where('email', $request->input(Fortify::username()))
+                    ->first();
+
+                if ($user === null) {
+                    // Spend the same time as a real check so response time does
+                    // not reveal which emails have accounts.
+                    Hash::check((string) $request->input('password'), $this->dummyHash());
+
+                    return null;
+                }
+
+                if (! Hash::check((string) $request->input('password'), $user->password)) {
+                    return null;
+                }
             }
 
-            if (! Hash::check((string) $request->input('password'), $user->password)) {
-                return null;
-            }
-
-            // Only reveal the reason after the password is proven, so the
-            // message cannot be used to discover which emails have accounts.
+            // Only reveal the reason after the password or code is proven, so
+            // the message cannot be used to discover which accounts exist.
             if (! $user->isActive()) {
                 // Throwing skips Fortify's own failed-login handling, so do the
                 // two things it would have done: count the attempt against the
@@ -85,11 +107,11 @@ class FortifyServiceProvider extends ServiceProvider
                 ]));
 
                 throw ValidationException::withMessages([
-                    Fortify::username() => __('khazna.errors.inactive_user'),
+                    $usesCode ? 'code' : Fortify::username() => __('khazna.errors.inactive_user'),
                 ]);
             }
 
-            if (Hash::needsRehash($user->password)) {
+            if (! $usesCode && Hash::needsRehash($user->password)) {
                 $user->forceFill(['password' => Hash::make((string) $request->input('password'))])->save();
             }
 
@@ -148,15 +170,15 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            // A code login has no email: its tries are limited per address
+            // here, and more tightly by App\Auth\LoginCode.
+            if ($request->filled('code') && ! $request->filled(Fortify::username())) {
+                return Limit::perMinute(10)->by('code|'.$request->ip());
+            }
+
+            $throttleKey = Str::transliterate(Str::lower((string) $request->input(Fortify::username())).'|'.$request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
-        });
-
-        RateLimiter::for('passkeys', function (Request $request) {
-            return Limit::perMinute(10)->by(
-                ($request->input('credential.id') ?: $request->session()->getId()).'|'.$request->ip(),
-            );
         });
     }
 }

@@ -11,6 +11,7 @@ test.skip(
 test('login then reach the authenticated app', async ({ page }) => {
     await page.goto('/login');
 
+    await page.getByRole('tab', { name: 'Email & password' }).click();
     await page.getByLabel('Email address').fill(email!);
     await page.getByLabel('Password', { exact: true }).fill(password!);
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -20,6 +21,7 @@ test('login then reach the authenticated app', async ({ page }) => {
 
 test('the landing page is triage with its tabs', async ({ page }) => {
     await page.goto('/login');
+    await page.getByRole('tab', { name: 'Email & password' }).click();
     await page.getByLabel('Email address').fill(email!);
     await page.getByLabel('Password', { exact: true }).fill(password!);
     await page.getByRole('button', { name: 'Log in' }).click();

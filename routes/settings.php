@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\LoginCodeController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -21,12 +22,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:6,1')
         ->name('user-password.update');
 
+    Route::post('settings/login-code', [LoginCodeController::class, 'store'])
+        ->middleware(RequirePassword::class)
+        ->name('login-code.store');
+
+    Route::delete('settings/login-code', [LoginCodeController::class, 'destroy'])
+        ->middleware(RequirePassword::class)
+        ->name('login-code.destroy');
+
     Route::inertia('settings/appearance', 'settings/Appearance')->name('appearance.edit');
 });
-
-Route::get('.well-known/passkey-endpoints', function () {
-    return response()->json([
-        'enroll' => route('security.edit'),
-        'manage' => route('security.edit'),
-    ]);
-})->name('well-known.passkeys');
