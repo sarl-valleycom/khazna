@@ -9,6 +9,7 @@ import StatusBadge from '@/components/kit/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAbilities } from '@/composables/useAbilities';
 
 defineOptions({
     layout: {
@@ -24,6 +25,8 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+
+const canManage = useAbilities().can('manage-attendance');
 
 usePoll(30000, { only: ['presence'] });
 
@@ -129,7 +132,7 @@ function tone(state: string): string {
                     </div>
                     <div class="flex items-center gap-4">
                         <Button
-                            v-if="row.sessionId"
+                            v-if="canManage && row.sessionId"
                             :variant="row.overdue ? 'default' : 'outline'"
                             size="sm"
                             @click="openCheckOut(row)"

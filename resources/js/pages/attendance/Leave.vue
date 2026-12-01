@@ -19,6 +19,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { formatDate } from '@/lib/format';
+import { useAbilities } from '@/composables/useAbilities';
 
 defineOptions({
     layout: {
@@ -37,6 +38,8 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+
+const canManage = useAbilities().can('manage-attendance');
 
 const addOpen = ref(false);
 const cancelling = ref<App.Data.LeaveEntryData | null>(null);
@@ -111,7 +114,7 @@ function period(leave: App.Data.LeaveEntryData): string {
             description="Leave you record is approved at once. Those days are not expected, so no hours are missing. The type is only a label: it never changes pay, you decide any deduction in the month's adjustments."
         >
             <template #actions>
-                <Button @click="openAdd">Add leave</Button>
+                <Button v-if="canManage" @click="openAdd">Add leave</Button>
             </template>
         </PageHeader>
 
@@ -143,7 +146,11 @@ function period(leave: App.Data.LeaveEntryData): string {
             <EmptyState
                 v-if="props.leaves.length === 0"
                 title="No leave this year"
-                description="Add leave when someone is away, so their days are not counted as missing hours."
+                :description="
+                    canManage
+                        ? 'Add leave when someone is away, so their days are not counted as missing hours.'
+                        : undefined
+                "
             />
             <ul v-else class="divide-y">
                 <li
@@ -167,6 +174,7 @@ function period(leave: App.Data.LeaveEntryData): string {
                         </p>
                     </div>
                     <Button
+                        v-if="canManage"
                         variant="ghost"
                         size="icon-sm"
                         class="text-destructive"

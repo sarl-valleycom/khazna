@@ -212,13 +212,14 @@ test('a future month is empty', function () {
     expect(app(MonthlySummary::class)->for($employee, summaryAt('2027-02-10 00:00:00'))['expected'])->toBe(0);
 });
 
-test('only the owner opens the monthly summary', function () {
+test('the owner and finance open the monthly summary, account managers do not', function () {
     $this->get(route('attendance.summary.index'))->assertRedirect(route('login'));
 
-    foreach ([Role::Finance, Role::AccountManager] as $role) {
-        $this->actingAsRole($role);
-        $this->get(route('attendance.summary.index'))->assertForbidden();
-    }
+    $this->actingAsRole(Role::AccountManager);
+    $this->get(route('attendance.summary.index'))->assertForbidden();
+
+    $this->actingAsRole(Role::Finance);
+    $this->get(route('attendance.summary.index'))->assertOk();
 });
 
 test('the page lists each active employee for the chosen month, with a link to their sessions', function () {

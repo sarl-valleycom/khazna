@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AttendanceNav from '@/components/attendance/AttendanceNav.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
+import { useAbilities } from '@/composables/useAbilities';
 
 defineOptions({
     layout: {
@@ -21,6 +22,9 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+
+// Finance reads the settings; only the owner saves them.
+const canManage = useAbilities().can('manage-attendance');
 
 const form = useForm({
     auto_close_time: props.settings.autoCloseTime,
@@ -40,7 +44,11 @@ function submit() {
     <div class="flex flex-1 flex-col gap-4 p-4">
         <PageHeader
             title="Attendance settings"
-            description="Times are Algiers wall-clock times. Every save is written to the audit log."
+            :description="
+                canManage
+                    ? 'Times are Algiers wall-clock times. Every save is written to the audit log.'
+                    : 'Times are Algiers wall-clock times. Only the owner can change these settings.'
+            "
         />
 
         <AttendanceNav />
@@ -55,6 +63,7 @@ function submit() {
                     <Input
                         id="auto-close-time"
                         v-model="form.auto_close_time"
+                        :disabled="!canManage"
                         type="time"
                     />
                     <p class="text-xs text-muted-foreground">
@@ -69,6 +78,7 @@ function submit() {
                 <Input
                     id="paid-break"
                     v-model.number="form.paid_break_minutes"
+                    :disabled="!canManage"
                     type="number"
                     min="0"
                     max="1440"
@@ -83,6 +93,7 @@ function submit() {
                     <Checkbox
                         id="self-correction"
                         v-model="form.self_correction_enabled"
+                        :disabled="!canManage"
                     />
                     <div>
                         <Label for="self-correction"
@@ -100,6 +111,7 @@ function submit() {
                     <Input
                         id="self-correction-hours"
                         v-model.number="form.self_correction_hours"
+                        :disabled="!canManage"
                         type="number"
                         min="1"
                         max="168"
@@ -115,7 +127,7 @@ function submit() {
                 {{ message }}
             </p>
 
-            <Button type="submit" :disabled="form.processing">
+            <Button v-if="canManage" type="submit" :disabled="form.processing">
                 {{ form.processing ? 'Saving…' : 'Save settings' }}
             </Button>
         </form>

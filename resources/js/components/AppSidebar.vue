@@ -104,13 +104,13 @@ const mainNavItems: NavItem[] = [
         title: 'Employees',
         href: '/employees',
         icon: UserRoundCog,
-        roles: ['owner', 'finance'] as App.Enums.Role[],
+        roles: ['owner'] as App.Enums.Role[],
     },
     {
         title: 'Attendance',
         href: '/attendance/sessions',
         icon: Clock,
-        roles: ['owner'] as App.Enums.Role[],
+        ability: 'view-attendance',
     },
     {
         title: 'Payroll',

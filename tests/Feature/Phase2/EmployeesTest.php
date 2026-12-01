@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\EmployeeStatus;
 use App\Enums\Role;
 use App\Models\Account;
 use App\Models\Activity;
@@ -66,22 +65,19 @@ test('the owner creates an employee with a starting salary that lands in the his
         ->and($row->created_by)->toBe($owner->id);
 });
 
-test('finance manages people but cannot send or set a salary', function () {
+test('finance cannot open, add or change employees, nor set a salary', function () {
+    $employee = Employee::factory()->create(['title' => 'Dev']);
     $this->actingAsRole(Role::Finance);
 
-    $this->post(route('employees.store'), employeePayload(['salary_cents' => 6_000_000, 'salary_from' => '2025-01-10']))
-        ->assertSessionHasErrors(['salary_cents', 'salary_from']);
-    expect(Employee::query()->count())->toBe(0);
-
-    $this->post(route('employees.store'), employeePayload())->assertSessionHasNoErrors();
-    $employee = Employee::query()->sole();
-
-    $this->patch(route('employees.update', $employee), employeePayload(['title' => 'Lead', 'status' => 'inactive']))
-        ->assertSessionHasNoErrors();
-    expect($employee->refresh()->title)->toBe('Lead')->and($employee->status)->toBe(EmployeeStatus::Inactive);
-
+    $this->get(route('employees.index'))->assertForbidden();
+    $this->get(route('employees.show', $employee))->assertForbidden();
+    $this->post(route('employees.store'), employeePayload())->assertForbidden();
+    $this->patch(route('employees.update', $employee), employeePayload(['title' => 'Lead']))->assertForbidden();
     $this->post(route('employees.salaries.store', $employee), ['amount_cents' => 100, 'effective_from' => '2026-01-01'])->assertForbidden();
-    expect(EmployeeSalary::query()->count())->toBe(0);
+
+    expect(Employee::query()->count())->toBe(1)
+        ->and($employee->refresh()->title)->toBe('Dev')
+        ->and(EmployeeSalary::query()->count())->toBe(0);
 });
 
 test('editing a person never touches their salary and a raise only adds a row', function () {
@@ -113,26 +109,18 @@ test('the list carries salaries only for people who may see them', function () {
         ->where('canSeeSalaries', true)
         ->where('employees.0.currentSalaryCents', 6_000_000)
         ->where('employees.0.employee.name', 'Karim'));
-
-    $this->actingAsRole(Role::Finance);
-    $this->get(route('employees.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('canSeeSalaries', false)
-        ->where('employees.0.name', 'Karim')
-        ->missing('employees.0.currentSalaryCents')
-        ->missing('employees.0.employee'));
 });
 
-test('the owner can grant finance the salary permission', function () {
+test('the owner can grant finance the salary permission, which opens payroll but not the employee pages', function () {
     $employee = Employee::factory()->earning(6_000_000)->create();
-    $finance = $this->actingAsRole(Role::Finance);
+    $this->actingAsRole(Role::Finance);
 
-    $this->get(route('employees.show', $employee))->assertInertia(fn (Assert $page) => $page->where('canSeeSalaries', false));
+    $this->get(route('payroll.close'))->assertForbidden();
 
     config()->set('khazna.finance_can_view_salaries', true);
 
-    $this->get(route('employees.show', $employee))->assertInertia(fn (Assert $page) => $page
-        ->where('canSeeSalaries', true)
-        ->has('employee.salaryHistory', 1));
+    $this->get(route('payroll.close'))->assertOk();
+    $this->get(route('employees.show', $employee))->assertForbidden();
     $this->post(route('employees.salaries.store', $employee), ['amount_cents' => 7_000_000, 'effective_from' => '2026-01-01'])
         ->assertSessionHasNoErrors();
 });
@@ -140,7 +128,7 @@ test('the owner can grant finance the salary permission', function () {
 test('employees are company-wide: an office-restricted user manages every one of them', function () {
     $other = Employee::factory()->create(['name' => 'Theirs']);
     Employee::factory()->create(['name' => 'Mine']);
-    $this->actingAs(User::factory()->finance()->forOffice(Office::factory()->create()->id)->create());
+    $this->actingAs(User::factory()->owner()->forOffice(Office::factory()->create()->id)->create());
 
     $this->get(route('employees.index'))->assertInertia(fn (Assert $page) => $page->has('employees', 2));
     $this->get(route('employees.show', $other))->assertOk();

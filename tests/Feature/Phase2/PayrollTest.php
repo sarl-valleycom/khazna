@@ -474,9 +474,7 @@ test('the employee page carries what the advance quick action needs, for salary 
         ->where('accounts.0.id', $account->id)
         ->has('adjustmentTypes', 3));
 
-    $this->actingAs(User::factory()->finance()->create())->get(route('employees.show', $employee))->assertInertia(fn (Assert $page) => $page
-        ->where('accounts', [])
-        ->where('adjustmentTypes', []));
+    $this->actingAs(User::factory()->finance()->create())->get(route('employees.show', $employee))->assertForbidden();
 });
 
 test('an office-restricted user sees every advance, but not which other office\'s account paid it', function () {

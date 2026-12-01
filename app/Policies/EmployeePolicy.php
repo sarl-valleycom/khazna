@@ -6,14 +6,15 @@ use App\Models\Employee;
 use App\Models\User;
 
 /**
- * Owner and finance manage the people. What they earn is a separate permission
- * (the `view-salaries` gate), checked on top of this.
+ * Only the owner opens and manages the people. What they earn is a separate
+ * permission (the `view-salaries` gate), so a finance user granted it still
+ * runs payroll without seeing the employee pages.
  */
 class EmployeePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isOwner() || $user->isFinance();
+        return $user->isOwner();
     }
 
     public function view(User $user, Employee $employee): bool
@@ -31,15 +32,15 @@ class EmployeePolicy
         return $this->canSee($user, $employee);
     }
 
-    /** Changing what someone earns needs the salary permission as well as access to the employee. */
+    /** Changing what someone earns needs the salary permission. */
     public function setSalary(User $user, Employee $employee): bool
     {
         return $this->salaryAccess($user, $employee);
     }
 
     /**
-     * Reading what someone earns (their payslip). Today it needs the same two
-     * things as changing it. It is its own ability so that either rule can be
+     * Reading what someone earns (their payslip). Today it needs the same thing
+     * as changing it. It is its own ability so that either rule can be
      * tightened later without silently changing the other.
      */
     public function viewSalary(User $user, Employee $employee): bool
@@ -47,9 +48,10 @@ class EmployeePolicy
         return $this->salaryAccess($user, $employee);
     }
 
+    /** Employees are company-wide, so the salary permission alone decides. */
     private function salaryAccess(User $user, Employee $employee): bool
     {
-        return $user->can('view-salaries') && $this->canSee($user, $employee);
+        return $user->can('view-salaries');
     }
 
     /** Employees are company-wide: the role alone decides. */

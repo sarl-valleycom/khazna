@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/format';
+import { useAbilities } from '@/composables/useAbilities';
 
 defineOptions({
     layout: {
@@ -28,6 +29,8 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+
+const canManage = useAbilities().can('manage-attendance');
 
 const addOpen = ref(false);
 const removing = ref<App.Data.HolidayData | null>(null);
@@ -86,7 +89,7 @@ function remove(reason: string | null) {
             description="A holiday is not a working day: nobody is expected to work, and no hours are missing. Islamic holidays follow the moon and are announced late, so enter them when they are announced."
         >
             <template #actions>
-                <Button @click="openAdd">Add a holiday</Button>
+                <Button v-if="canManage" @click="openAdd">Add a holiday</Button>
             </template>
         </PageHeader>
 
@@ -118,7 +121,11 @@ function remove(reason: string | null) {
             <EmptyState
                 v-if="props.holidays.length === 0"
                 title="No holidays this year"
-                description="Add the public holidays so they are not counted as missing hours."
+                :description="
+                    canManage
+                        ? 'Add the public holidays so they are not counted as missing hours.'
+                        : undefined
+                "
             />
             <ul v-else class="divide-y">
                 <li
@@ -134,6 +141,7 @@ function remove(reason: string | null) {
                         </p>
                     </div>
                     <Button
+                        v-if="canManage"
                         variant="ghost"
                         size="icon-sm"
                         class="text-destructive"
