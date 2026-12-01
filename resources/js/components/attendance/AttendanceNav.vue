@@ -1,17 +1,29 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
+import { useAbilities } from '@/composables/useAbilities';
 
 const page = usePage();
+const { can } = useAbilities();
 
-const items = [
+const allItems = [
     { label: 'Sessions', href: '/attendance/sessions' },
     { label: 'Who is working', href: '/attendance/presence' },
-    { label: 'Corrections', href: '/attendance/corrections' },
+    {
+        label: 'Corrections',
+        href: '/attendance/corrections',
+        ability: 'manage-attendance',
+    },
     { label: 'Monthly summary', href: '/attendance/summary' },
     { label: 'Holidays', href: '/attendance/holidays' },
     { label: 'Leave', href: '/attendance/leave' },
     { label: 'Settings', href: '/attendance/settings' },
 ];
+
+// Finance reads attendance but does not decide corrections, so that tab is owner-only.
+const items = computed(() =>
+    allItems.filter((item) => !item.ability || can(item.ability)),
+);
 
 function active(href: string): boolean {
     return page.url.split('?')[0] === href;

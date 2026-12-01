@@ -89,6 +89,15 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->office_id !== null;
     }
 
+    /**
+     * Finance reads attendance like HR does (sessions, presence, monthly
+     * summary, holidays, leave, settings) but cannot change any of it.
+     */
+    public function canViewAttendance(): bool
+    {
+        return $this->isOwner() || $this->isFinance();
+    }
+
     public function canViewSalaries(): bool
     {
         return $this->isOwner()

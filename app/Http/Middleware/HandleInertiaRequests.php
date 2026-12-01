@@ -45,6 +45,8 @@ class HandleInertiaRequests extends Middleware
 
         $abilities = [
             'view-salaries' => $user?->can('view-salaries') ?? false,
+            'view-attendance' => $user?->can('view-attendance') ?? false,
+            'manage-attendance' => $user?->can('manage-attendance') ?? false,
         ];
 
         $userData = UserData::fromUser($user, $abilities);

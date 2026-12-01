@@ -214,7 +214,7 @@ test('the needs-attention tab has no export', function () {
     $this->get(route('dues.export', ['tab' => 'attention']))->assertNotFound();
 });
 
-test('the sessions export is owner only and carries the screen numbers', function () {
+test('the sessions export is closed to account managers and carries the screen numbers', function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-18 12:00:00', 'Africa/Algiers'));
     $employee = Employee::factory()->create(['name' => 'Karim']);
     $other = Employee::factory()->create(['name' => 'Sara']);
@@ -232,8 +232,11 @@ test('the sessions export is owner only and carries the screen numbers', functio
         'ended_at' => CarbonImmutable::parse('2026-11-16 17:00:00', 'Africa/Algiers')->utc(),
     ]);
 
-    $this->actingAsRole(Role::Finance);
+    $this->actingAsRole(Role::AccountManager);
     $this->get(route('attendance.sessions.export'))->assertForbidden();
+
+    $this->actingAsRole(Role::Finance);
+    $this->get(route('attendance.sessions.export'))->assertOk();
 
     $this->actingAsRole(Role::Owner);
     $sheet = exportSheet($this->get(route('attendance.sessions.export', ['employee' => $employee->id])));

@@ -87,19 +87,24 @@ function attPdf(TestResponse $response): string
     return Normalizer::normalize((new Parser)->parseContent((string) $response->getContent())->getText(), Normalizer::FORM_KC);
 }
 
-test('guests are sent to the login and only the owner opens the attendance reports', function () {
+test('guests are sent to the login and account managers cannot open the attendance reports', function () {
     $employee = attEmployee();
 
     foreach (['attendance.summary.export' => [], 'attendance.summary.employee.export' => [$employee], 'attendance.summary.employee.pdf' => [$employee]] as $route => $args) {
         $this->get(route($route, $args))->assertRedirect(route('login'));
     }
 
-    foreach ([Role::Finance, Role::AccountManager] as $role) {
-        $this->actingAsRole($role);
+    $this->actingAsRole(Role::AccountManager);
 
-        foreach (['attendance.summary.export' => [], 'attendance.summary.employee.export' => [$employee], 'attendance.summary.employee.pdf' => [$employee]] as $route => $args) {
-            $this->get(route($route, $args))->assertForbidden();
-        }
+    foreach (['attendance.summary.export' => [], 'attendance.summary.employee.export' => [$employee], 'attendance.summary.employee.pdf' => [$employee]] as $route => $args) {
+        $this->get(route($route, $args))->assertForbidden();
+    }
+
+    // Finance reads attendance like HR, reports included.
+    $this->actingAsRole(Role::Finance);
+
+    foreach (['attendance.summary.export' => [], 'attendance.summary.employee.export' => [$employee], 'attendance.summary.employee.pdf' => [$employee]] as $route => $args) {
+        $this->get(route($route, $args))->assertOk();
     }
 });
 

@@ -69,20 +69,72 @@ function adminEmployee(string $name): Employee
     return Employee::factory()->create(['name' => $name]);
 }
 
-test('guests are redirected and non-owners cannot open the attendance pages', function () {
+test('guests are redirected and account managers cannot open the attendance pages', function () {
     $this->get(route('attendance.sessions.index'))->assertRedirect(route('login'));
     $this->get(route('attendance.presence.index'))->assertRedirect(route('login'));
     $this->get(route('attendance.corrections.index'))->assertRedirect(route('login'));
     $this->get(route('attendance.settings.edit'))->assertRedirect(route('login'));
 
-    foreach ([Role::Finance, Role::AccountManager] as $role) {
-        $this->actingAsRole($role);
+    $this->actingAsRole(Role::AccountManager);
 
-        $this->get(route('attendance.sessions.index'))->assertForbidden();
-        $this->get(route('attendance.presence.index'))->assertForbidden();
-        $this->get(route('attendance.corrections.index'))->assertForbidden();
-        $this->get(route('attendance.settings.edit'))->assertForbidden();
-    }
+    $this->get(route('attendance.sessions.index'))->assertForbidden();
+    $this->get(route('attendance.sessions.export'))->assertForbidden();
+    $this->get(route('attendance.presence.index'))->assertForbidden();
+    $this->get(route('attendance.summary.index'))->assertForbidden();
+    $this->get(route('attendance.corrections.index'))->assertForbidden();
+    $this->get(route('attendance.settings.edit'))->assertForbidden();
+});
+
+test('finance reads attendance like HR but cannot change it or decide corrections', function () {
+    $employee = adminEmployee('Alice');
+    $session = adminSessionFor($employee, '2026-11-16 09:00:00', '2026-11-16 17:00:00', [
+        'status' => AttendanceStatus::AutoClosed,
+        'review_status' => AttendanceReviewStatus::NeedsReview,
+    ]);
+    $open = adminSessionFor(adminEmployee('Bob'), '2026-11-30 09:00:00', null);
+    $before = $session->only(['started_at', 'ended_at', 'review_status']);
+
+    $this->actingAsRole(Role::Finance);
+
+    $this->get(route('attendance.sessions.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('attendance/Sessions')
+            ->where('total', 2)
+            ->where('auth.user.abilities.view-attendance', true)
+            ->where('auth.user.abilities.manage-attendance', false));
+    $this->get(route('attendance.sessions.export'))->assertOk();
+    $this->get(route('attendance.presence.index'))->assertOk();
+    $this->get(route('attendance.summary.index'))->assertOk();
+    $this->get(route('attendance.holidays.index'))->assertOk();
+    $this->get(route('attendance.leave.index'))->assertOk();
+    $this->get(route('attendance.settings.edit'))->assertOk();
+    $this->get(route('attendance.corrections.index'))->assertForbidden();
+
+    $this->post(route('attendance.sessions.store'), adminSessionPayload($employee))->assertForbidden();
+    $this->patch(route('attendance.sessions.update', $session), adminSessionPayload($employee))->assertForbidden();
+    $this->post(route('attendance.sessions.approve', $session), ['reason' => 'x'])->assertForbidden();
+    $this->post(route('attendance.sessions.check-out', $open), ['ended_at' => '2026-11-30T11:00', 'reason' => 'x'])->assertForbidden();
+    $this->delete(route('attendance.sessions.destroy', $session), ['reason' => 'x'])->assertForbidden();
+    $this->patch(route('attendance.settings.update'), [
+        'auto_close_time' => '20:00',
+        'paid_break_minutes' => 30,
+        'self_correction_enabled' => true,
+        'self_correction_hours' => 24,
+    ])->assertForbidden();
+
+    expect(AttendanceSession::query()->count())->toBe(2)
+        ->and($session->refresh()->only(['started_at', 'ended_at', 'review_status']))->toEqual($before)
+        ->and($open->refresh()->isOpen())->toBeTrue();
+});
+
+test('the owner gets both attendance abilities', function () {
+    $this->actingAsRole(Role::Owner);
+
+    $this->get(route('attendance.sessions.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.user.abilities.view-attendance', true)
+            ->where('auth.user.abilities.manage-attendance', true));
 });
 
 test('the session list filters by employee, date and status', function () {

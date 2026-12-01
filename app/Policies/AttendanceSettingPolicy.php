@@ -8,7 +8,7 @@ class AttendanceSettingPolicy extends BasePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isOwner();
+        return $user->canViewAttendance();
     }
 
     public function update(User $user): bool

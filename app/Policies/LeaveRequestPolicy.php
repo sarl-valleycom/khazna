@@ -8,7 +8,7 @@ class LeaveRequestPolicy extends BasePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isOwner();
+        return $user->canViewAttendance();
     }
 
     public function create(User $user): bool

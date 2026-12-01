@@ -23,6 +23,7 @@ import StatusBadge from '@/components/kit/StatusBadge.vue';
 import type { DataTableColumn } from '@/components/kit/types';
 import { formatDateTime } from '@/lib/format';
 import { updateQuery } from '@/lib/query';
+import { useAbilities } from '@/composables/useAbilities';
 
 defineOptions({
     layout: {
@@ -47,6 +48,9 @@ type Props = {
 
 const props = defineProps<Props>();
 
+// Finance sees the sessions but only the owner changes them.
+const canManage = useAbilities().can('manage-attendance');
+
 const columns: DataTableColumn[] = [
     { key: 'employeeName', label: 'Employee', sortable: true },
     { key: 'startedAt', label: 'Started', sortable: true },
@@ -55,7 +59,9 @@ const columns: DataTableColumn[] = [
     { key: 'status', label: 'Status', sortable: true },
     { key: 'reviewStatus', label: 'Review' },
     { key: 'sourceLabel', label: 'Source' },
-    { key: 'actions', label: '', align: 'right' },
+    ...(canManage
+        ? [{ key: 'actions', label: '', align: 'right' as const }]
+        : []),
 ];
 
 const dialogOpen = ref(false);
@@ -161,11 +167,17 @@ function reviewTone(status: string): string {
     <div class="flex flex-1 flex-col gap-4 p-4">
         <PageHeader
             title="Attendance"
-            description="Every recorded session. Manual changes need a reason and are audited."
+            :description="
+                canManage
+                    ? 'Every recorded session. Manual changes need a reason and are audited.'
+                    : 'Every recorded session.'
+            "
         >
             <template #actions>
                 <ExportButton href="/attendance/sessions/export" />
-                <Button @click="openCreate">Add session</Button>
+                <Button v-if="canManage" @click="openCreate"
+                    >Add session</Button
+                >
             </template>
         </PageHeader>
 
@@ -292,7 +304,11 @@ function reviewTone(status: string): string {
             :sort="props.sort"
             :direction="props.direction"
             empty-title="No sessions found"
-            empty-description="Try another date range, or add a session manually."
+            :empty-description="
+                canManage
+                    ? 'Try another date range, or add a session manually.'
+                    : 'Try another date range.'
+            "
         >
             <template #cell="{ row, column }">
                 <template v-if="column.key === 'employeeName'">
@@ -340,6 +356,7 @@ function reviewTone(status: string): string {
     </div>
 
     <SessionDialog
+        v-if="canManage"
         v-model:open="dialogOpen"
         :employees="props.employees"
         :session="editing"

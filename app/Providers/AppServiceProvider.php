@@ -31,6 +31,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
+        Gate::define('view-attendance', fn (User $user): bool => $user->canViewAttendance());
+        Gate::define('manage-attendance', fn (User $user): bool => $user->isOwner());
         Gate::define('manage-attendance-codes', fn (User $user): bool => $user->isOwner());
         Gate::define('view-salaries', fn (User $user): bool => $user->canViewSalaries());
         Gate::define('view-audit-log', fn (User $user): bool => $user->isOwner());

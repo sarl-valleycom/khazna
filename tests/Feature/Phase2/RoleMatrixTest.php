@@ -26,7 +26,7 @@ dataset('phase 2 pages', [
     'dashboard' => ['dashboard', 200, 200, 200, 200],
     'forecast' => ['forecast', 200, 200, 200, 403],
     'cash report' => ['reports.cash', 200, 200, 200, 403],
-    'employees' => ['employees.index', 200, 200, 200, 403],
+    'employees' => ['employees.index', 200, 403, 403, 403],
     'suppliers' => ['suppliers.index', 200, 200, 200, 403],
     'categories' => ['categories.index', 200, 200, 200, 403],
     'transfers' => ['transfers.index', 200, 200, 200, 403],
@@ -109,11 +109,11 @@ test('role x resource x action policy matrix for the phase 2 resources', functio
 
     // [ability, subject, owner, finance, financeMine, financeTheirs, manager]
     $matrix = [
-        ['viewAny', Employee::class, 1, 1, 1, 1, 0],
-        ['create', Employee::class, 1, 1, 1, 1, 0],
-        // Employees are company-wide: an office restriction does not hide one.
-        ['view', $employee, 1, 1, 1, 1, 0],
-        ['update', $employee, 1, 1, 1, 1, 0],
+        // Only the owner opens and manages employees.
+        ['viewAny', Employee::class, 1, 0, 0, 0, 0],
+        ['create', Employee::class, 1, 0, 0, 0, 0],
+        ['view', $employee, 1, 0, 0, 0, 0],
+        ['update', $employee, 1, 0, 0, 0, 0],
         ['setSalary', $employee, 1, 0, 0, 0, 0],
 
         ['viewAny', Supplier::class, 1, 1, 1, 1, 0],

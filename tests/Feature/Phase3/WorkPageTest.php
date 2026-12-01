@@ -367,8 +367,8 @@ test('only the owner can read an attendance code', function () {
 
     $this->actingAsRole(Role::Finance);
 
-    $this->get(route('employees.show', $employee))
-        ->assertInertia(fn ($page) => $page->where('attendanceCode', null));
+    // Finance cannot open the employee page at all, so never sees the code.
+    $this->get(route('employees.show', $employee))->assertForbidden();
 });
 
 test('a new code replaces the old one', function () {

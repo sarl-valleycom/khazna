@@ -24,20 +24,25 @@ function calendarEmployee(array $attributes = []): Employee
     return Employee::factory()->create($attributes);
 }
 
-test('guests are sent to the login and only the owner can open holidays and leave', function () {
+test('guests are sent to the login, finance only reads holidays and leave, and only the owner changes them', function () {
     $this->get(route('attendance.holidays.index'))->assertRedirect(route('login'));
     $this->get(route('attendance.leave.index'))->assertRedirect(route('login'));
+
+    $holiday = Holiday::factory()->create(['date' => '2026-07-05', 'label' => 'Independence Day']);
 
     foreach ([Role::Finance, Role::AccountManager] as $role) {
         $this->actingAsRole($role);
 
-        $this->get(route('attendance.holidays.index'))->assertForbidden();
-        $this->get(route('attendance.leave.index'))->assertForbidden();
+        $canRead = $role === Role::Finance;
+        $this->get(route('attendance.holidays.index'))->assertStatus($canRead ? 200 : 403);
+        $this->get(route('attendance.leave.index'))->assertStatus($canRead ? 200 : 403);
+
         $this->post(route('attendance.holidays.store'), ['date' => '2026-11-01', 'label' => 'Revolution Day'])->assertForbidden();
+        $this->delete(route('attendance.holidays.destroy', $holiday), ['reason' => 'x'])->assertForbidden();
         $this->post(route('attendance.leave.store'), [])->assertForbidden();
     }
 
-    expect(Holiday::query()->count())->toBe(0);
+    expect(Holiday::query()->count())->toBe(1);
 });
 
 test('the owner adds a holiday and sees it in its year', function () {
