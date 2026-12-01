@@ -28,7 +28,8 @@ class AuditLogRowData extends Data
 
     public static function fromActivity(Activity $activity): self
     {
-        $changes = $activity->attribute_changes;
+        // activitylog 4 keeps what changed inside the properties, under attributes and old.
+        $changes = $activity->changes();
 
         return new self(
             id: $activity->id,
@@ -39,8 +40,8 @@ class AuditLogRowData extends Data
             causerName: $activity->causer instanceof User ? $activity->causer->name : null,
             causerId: $activity->causer_id,
             createdAt: $activity->created_at?->toIso8601String() ?? '',
-            changes: $changes?->toArray() ?? [],
-            reason: $activity->getProperty('reason'),
+            changes: $changes->toArray(),
+            reason: $activity->getExtraProperty('reason'),
         );
     }
 }

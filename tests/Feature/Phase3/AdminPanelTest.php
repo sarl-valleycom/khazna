@@ -147,7 +147,7 @@ test('the owner can add a session with a reason and it is audited', function () 
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('Paper timesheet');
+    expect($activity->getExtraProperty('reason'))->toBe('Paper timesheet');
 });
 
 test('a manual session without a reason is refused', function () {
@@ -201,9 +201,9 @@ test('editing a session records the old and new values with a reason', function 
         ->latest('id')
         ->firstOrFail();
 
-    $changes = $activity->attribute_changes?->toArray() ?? [];
+    $changes = $activity->changes()->toArray();
 
-    expect($activity->getProperty('reason'))->toBe('Employee stayed late.')
+    expect($activity->getExtraProperty('reason'))->toBe('Employee stayed late.')
         ->and($changes['old']['ended_at'] ?? null)->toContain('16:00:00')
         ->and($changes['attributes']['ended_at'] ?? null)->toContain('17:00:00');
 });
@@ -256,7 +256,7 @@ test('the owner approves a session with a reason', function () {
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('End time checked.');
+    expect($activity->getExtraProperty('reason'))->toBe('End time checked.');
 });
 
 test('deleting a session deletes its breaks and keeps the reason in the audit log', function () {
@@ -282,7 +282,7 @@ test('deleting a session deletes its breaks and keeps the reason in the audit lo
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('Duplicate entry.');
+    expect($activity->getExtraProperty('reason'))->toBe('Duplicate entry.');
 });
 
 test('presence shows working, away and offline employees', function () {
@@ -379,7 +379,7 @@ test('the correction inbox approves and rejects requests', function () {
         ->where('event', 'updated')
         ->latest('id')
         ->firstOrFail()
-        ->getProperty('reason');
+        ->getExtraProperty('reason');
 
     expect($reason)->toBe('Time confirmed by client.');
 });
@@ -435,7 +435,7 @@ test('the owner edits attendance settings and the change is audited', function (
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('Attendance settings updated by the owner')
+    expect($activity->getExtraProperty('reason'))->toBe('Attendance settings updated by the owner')
         ->and($activity->causer_id)->toBe($owner->id);
 });
 

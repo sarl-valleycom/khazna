@@ -359,7 +359,7 @@ test('a payment cannot be reversed twice and the reversal is audited', function 
         ->latest('id')
         ->firstOrFail();
 
-    expect($activity->getProperty('reason'))->toBe('First');
+    expect($activity->getExtraProperty('reason'))->toBe('First');
 });
 
 test('finance restricted to another office cannot reverse this payment', function () {

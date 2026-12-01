@@ -3,9 +3,9 @@
 namespace App\Models\Concerns;
 
 use App\Support\AuditContext;
+use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Models\Activity;
-use Spatie\Activitylog\Models\Concerns\LogsActivity;
-use Spatie\Activitylog\Support\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 trait Auditable
 {
@@ -48,7 +48,7 @@ trait Auditable
         return LogOptions::defaults()
             ->logFillable()
             ->logOnlyDirty()
-            ->dontLogEmptyChanges()
+            ->dontSubmitEmptyLogs()
             ->logExcept($this->auditExcludedAttributes())
             ->useLogName('audit');
     }
@@ -69,7 +69,8 @@ trait Auditable
         ];
     }
 
-    public function beforeActivityLogged(Activity $activity, string $event): void
+    /** Called by the activity logger just before a row about this model is saved. */
+    public function tapActivity(Activity $activity, string $eventName): void
     {
         $reason = app(AuditContext::class)->reason();
 
