@@ -193,7 +193,7 @@ Notes:
 ## 0.10 Environments, deploy and backups
 
 - [ ] Three environments: local, staging, production, each with its own `.env` and database.
-- [x] Deploy script: pull, `composer install --no-dev`, build assets, migrate with `--force`, clear and warm caches, restart the queue worker. Run on staging first.
+- [x] Deploy script: build assets locally and upload, pull, `composer install --no-dev`, migrate with `--force`, clear and warm caches, restart the queue worker. Run on staging first.
 - [x] Supervisor program for `queue:work`. Cron entry for `schedule:run` every minute.
 - [ ] HTTPS with automatic renewal. To try the employee page on a phone while developing, use a tunnel such as `cloudflared`.
 - [ ] **Backups:** daily database dump plus the private storage disk, copied to a different provider. Retention 30 days. **Do one restore test now**, not at go-live.
@@ -203,8 +203,9 @@ Notes:
 ---
 
 Notes:
-- `deploy/deploy.sh` is portable and parameterised by `APP_DIR`, `PHP_BIN`, `COMPOSER_BIN` and `NPM_BIN`; it uses maintenance mode, `composer install --no-dev`, asset build, migrations, cache warm-up and a queue restart.
-- The frontend (`public/build`) is not in git and is rebuilt on **every** deploy, stamped with its commit (`public/build/.commit`), so it can never fall behind the code (production once served the 16 Nov frontend for two weeks). With Node on the server (22.18 or newer), `deploy.sh` builds it. Without Node, run `DEPLOY_HOST=user@server deploy/release.sh` from a clean `main` on your computer: it builds, uploads to `public/build-next`, and runs this commit's `deploy.sh` on the server. `deploy.sh` refuses to start, before taking the site down, when there is no Node and no upload for the commit it is deploying.
+- Deploy from your computer with `deploy/release.sh` (settings in `deploy/release.env`, copied from `deploy/release.env.example`; not in git). From a clean `main` that matches GitHub it builds the frontend locally, uploads it to the server's `public/build-next`, and runs this commit's `deploy/deploy.sh` there over SSH (`DEPLOY_PORT` for hosts like Hostinger on 65002).
+- `deploy/deploy.sh` is the server side, parameterised by `APP_DIR`, `PHP_BIN` and `COMPOSER_BIN`; it uses maintenance mode, `composer install --no-dev`, migrations, cache warm-up and a queue restart. The server never builds the frontend and keeps no `node_modules` (about 24,000 files on a host that limits files per account; the deploy removes any left over).
+- The frontend (`public/build`) is not in git and is rebuilt on **every** deploy, stamped with its commit (`public/build/.commit`), so it can never fall behind the code (production once served the 16 Nov frontend for two weeks). `deploy.sh` refuses to start, before taking the site down, when no build for the commit it is deploying was uploaded.
 - `deploy/supervisor/khazna-worker.conf` and `deploy/cron/khazna` contain placeholder paths; change them to the chosen host before installing.
 - `deploy/backup.sh` dumps MySQL and `storage/app/private`, optionally copies through rclone, and applies a 30-day retention. Supply credentials from a secret manager, never from the cron line. `deploy/cron/khazna` is a ready `/etc/cron.d` file (user column included) that runs the scheduler every minute and the backup daily at 02:30, reading `DB_*` from the app `.env`. A failed deploy leaves the app in maintenance mode on purpose.
 - Error tracking, uptime monitoring, HTTPS renewal and the three real environments still need the host decision. The `/up` health endpoint already exists.

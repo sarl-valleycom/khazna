@@ -52,3 +52,6 @@ yarn-error.log
 .playwright-mcp/
 /public/build
 /public/build-next
+
+# Local deploy settings (server address, paths)
+/deploy/release.env

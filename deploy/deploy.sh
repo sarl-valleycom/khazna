@@ -1,27 +1,22 @@
 #!/usr/bin/env bash
 #
-# Portable deploy script. Run it from the app directory on staging first.
-# Adjust APP_DIR, PHP_BIN, COMPOSER_BIN or NPM_BIN through the environment.
+# Server side of a deploy. Do not run it by hand: run deploy/release.sh on your
+# computer, which builds the frontend there, uploads it and then runs this
+# script on the server. (It can be run here by hand only after such an upload.)
+# Adjust APP_DIR, PHP_BIN or COMPOSER_BIN through the environment.
 #
-# The frontend (public/build) is not in git and is rebuilt on every deploy, so
-# it always matches the code being deployed:
-#   - With Node on the server, this script builds it (npm ci, npm run build).
-#   - Without Node, deploy/release.sh builds it on a computer that has Node and
-#     uploads it to public/build-next, stamped with the commit it was built
-#     from. This script refuses to deploy unless that stamp is the commit it is
-#     about to deploy, so an old frontend can never be served with new code.
+# The frontend (public/build) is not in git and the server never builds it: no
+# Node and no node_modules here, which keeps tens of thousands of files off a
+# host that limits how many files an account may have. release.sh uploads the
+# build to public/build-next, stamped with the commit it was built from, and
+# this script refuses to deploy unless that stamp is the commit it is about to
+# deploy, so an old frontend can never be served with new code.
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 PHP_BIN="${PHP_BIN:-php}"
 COMPOSER_BIN="${COMPOSER_BIN:-composer}"
-NPM_BIN="${NPM_BIN:-npm}"
 QUEUE_RESTART="${QUEUE_RESTART:-1}"
-# Shared hosting caps how many threads one account may run, and the build's
-# Rust tools (rolldown, Tailwind, Lightning CSS) start one per CPU core by
-# default, so on a many-core host the build panics with "Resource temporarily
-# unavailable". A couple of threads are plenty for this app.
-BUILD_THREADS="${BUILD_THREADS:-2}"
 
 BUILD_DIR=public/build
 NEXT_BUILD_DIR=public/build-next
@@ -33,10 +28,8 @@ stamp_of() {
     cat "$1/$STAMP" 2>/dev/null || true
 }
 
-HAS_NPM=1
-if ! command -v "$NPM_BIN" >/dev/null 2>&1; then
-    HAS_NPM=0
-fi
+# Left over from when the server built the frontend; nothing here uses it.
+rm -rf node_modules
 
 # Everything that can be checked is checked before the site goes down. The
 # fetched commit is the one deployed: a push arriving meanwhile waits for the
@@ -44,11 +37,10 @@ fi
 git fetch --quiet
 TARGET="$(git rev-parse '@{u}')"
 
-if [ "$HAS_NPM" = "0" ] \
-    && [ "$(stamp_of "$NEXT_BUILD_DIR")" != "$TARGET" ] \
+if [ "$(stamp_of "$NEXT_BUILD_DIR")" != "$TARGET" ] \
     && [ "$(stamp_of "$BUILD_DIR")" != "$TARGET" ]; then
-    printf 'npm is not available here, and no frontend built for %s was uploaded.\n' "${TARGET:0:7}" >&2
-    printf 'Run deploy/release.sh from a computer with Node, or install Node on this server.\n' >&2
+    printf 'No frontend built for %s was uploaded.\n' "${TARGET:0:7}" >&2
+    printf 'Deploy from your computer with deploy/release.sh: it builds, uploads and runs this script.\n' >&2
     exit 1
 fi
 
@@ -81,23 +73,7 @@ released=1
 # Vite server that does not exist here.
 rm -f public/hot
 
-# Drop the previous release's cached routes and config before building: the
-# build generates the frontend's route helpers from the routes Laravel loads,
-# and a stale route cache leaves out every route added since, which fails the
-# build ("Could not load .../actions/...Controller").
-"$PHP_BIN" artisan optimize:clear
-
-if [ "$HAS_NPM" = "1" ]; then
-    "$NPM_BIN" ci
-    RAYON_NUM_THREADS="$BUILD_THREADS" \
-        ROLLDOWN_WORKER_THREADS="$BUILD_THREADS" \
-        ROLLDOWN_MAX_BLOCKING_THREADS="$BUILD_THREADS" \
-        TOKIO_WORKER_THREADS="$BUILD_THREADS" \
-        UV_THREADPOOL_SIZE="$BUILD_THREADS" \
-        "$NPM_BIN" run build
-    printf '%s\n' "$TARGET" > "$BUILD_DIR/$STAMP"
-    rm -rf "$NEXT_BUILD_DIR"
-elif [ "$(stamp_of "$NEXT_BUILD_DIR")" = "$TARGET" ]; then
+if [ "$(stamp_of "$NEXT_BUILD_DIR")" = "$TARGET" ]; then
     rm -rf "$BUILD_DIR"
     mv "$NEXT_BUILD_DIR" "$BUILD_DIR"
     printf 'Using the uploaded frontend built for %s.\n' "${TARGET:0:7}"
@@ -111,6 +87,7 @@ if [ ! -f "$BUILD_DIR/manifest.json" ] || [ "$(stamp_of "$BUILD_DIR")" != "$TARG
 fi
 
 "$PHP_BIN" artisan migrate --force
+"$PHP_BIN" artisan optimize:clear
 "$PHP_BIN" artisan optimize
 
 if [ "$QUEUE_RESTART" = "1" ]; then
