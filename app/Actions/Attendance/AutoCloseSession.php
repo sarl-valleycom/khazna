@@ -3,6 +3,7 @@
 namespace App\Actions\Attendance;
 
 use App\Actions\Attendance\Concerns\LocksEmployee;
+use App\Attendance\PlannedEnd;
 use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceStatus;
 use App\Models\AttendanceSession;
@@ -55,19 +56,7 @@ class AutoCloseSession
 
     private function closingTime(Employee $employee, AttendanceSession $session, CarbonImmutable $now): CarbonImmutable
     {
-        $startedLocal = $session->started_at->setTimezone(AlgerianDate::TZ);
-
-        if ($employee->schedule_end !== null) {
-            $endLocal = $startedLocal->setTimeFromTimeString($employee->schedule_end);
-
-            if ($employee->schedule_start !== null && $employee->schedule_end <= $employee->schedule_start) {
-                $endLocal = $endLocal->addDay();
-            }
-        } else {
-            $endLocal = $startedLocal->addMinutes(max(1, $employee->expected_minutes_per_day));
-        }
-
-        $end = $endLocal->utc();
+        $end = PlannedEnd::for($employee, $session->started_at);
 
         if ($session->started_at->gte($end)) {
             return $now;

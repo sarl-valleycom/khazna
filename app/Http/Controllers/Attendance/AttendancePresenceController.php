@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Attendance;
 
+use App\Attendance\PlannedEnd;
 use App\Attendance\WorkedTime;
 use App\Data\AttendancePresenceData;
 use App\Enums\EmployeeStatus;
@@ -38,8 +39,10 @@ class AttendancePresenceController extends Controller
             $settings->paid_break_minutes,
         );
 
+        $now = AlgerianDate::now()->utc();
+
         $rows = $employees
-            ->map(function (Employee $employee) use ($openSessions, $todayMinutes): AttendancePresenceData {
+            ->map(function (Employee $employee) use ($openSessions, $todayMinutes, $now): AttendancePresenceData {
                 $session = $openSessions->get($employee->id);
                 $break = $session?->breaks->first(fn ($break): bool => $break->ended_at === null);
 
@@ -64,6 +67,8 @@ class AttendancePresenceController extends Controller
                         : 'since '.$sinceLocal->format('d M, H:i'));
 
                 $minutes = $todayMinutes[$employee->id] ?? 0;
+                $plannedEnd = $session === null ? null : PlannedEnd::meaningful($employee, $session->started_at);
+                $suggestedEnd = $plannedEnd !== null && $plannedEnd->lte($now) ? $plannedEnd : $now;
 
                 return new AttendancePresenceData(
                     employeeId: $employee->id,
@@ -78,6 +83,12 @@ class AttendancePresenceController extends Controller
                     sinceLabel: $sinceLabel,
                     todayMinutes: $minutes,
                     todayFormatted: WorkedTime::format($minutes),
+                    sessionId: $session?->id,
+                    checkedInLabel: $session?->started_at->setTimezone(AlgerianDate::TZ)->format('D d M, H:i'),
+                    plannedEndLabel: $plannedEnd?->setTimezone(AlgerianDate::TZ)->format('H:i'),
+                    overdue: $plannedEnd !== null
+                        && $now->gte($plannedEnd->addMinutes(PlannedEnd::OVERDUE_AFTER_MINUTES)),
+                    suggestedEndLocal: $session === null ? null : $suggestedEnd->setTimezone(AlgerianDate::TZ)->format('Y-m-d\TH:i'),
                 );
             })
             ->sortBy(fn (AttendancePresenceData $row): string => sprintf(

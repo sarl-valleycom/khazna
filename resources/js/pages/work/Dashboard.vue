@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
+import type { Page } from '@inertiajs/core';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -92,6 +93,13 @@ const stateLabel = computed(
 
 const processing = ref(false);
 
+/** The server answered with an error toast: keep the form open to fix it. */
+function failed(page: Page): boolean {
+    return Boolean(
+        (page.props as { flash?: { error?: string | null } }).flash?.error,
+    );
+}
+
 function post(url: string, data: Record<string, unknown> = {}) {
     router.post(url, data as never, {
         preserveScroll: true,
@@ -143,6 +151,79 @@ function saveCorrection() {
             onSuccess: () => correctionForm.reset(),
         },
     );
+}
+
+// Checking out well after the planned end first asks when the employee
+// really stopped: an earlier time is saved straight away.
+const askStopTime = computed(
+    () =>
+        props.dashboard.askStopTimeAfter !== null &&
+        Date.parse(props.dashboard.serverNow) + sinceLoadSeconds.value * 1000 >=
+            Date.parse(props.dashboard.askStopTimeAfter),
+);
+
+const stopForm = useForm({ ended_at: '' });
+const showStop = ref(false);
+
+function openStop() {
+    stopForm.clearErrors();
+    stopForm.ended_at = askStopTime.value
+        ? (props.dashboard.plannedEndLabel ?? '')
+        : '';
+    showStop.value = true;
+    showBreak.value = false;
+}
+
+function checkOut() {
+    if (askStopTime.value && !showStop.value) {
+        openStop();
+
+        return;
+    }
+
+    post('/work/check-out');
+}
+
+function checkOutAt() {
+    stopForm.post('/work/check-out', { preserveScroll: true });
+}
+
+watch(
+    () => props.dashboard.state,
+    (state) => {
+        if (state === 'offline') {
+            showStop.value = false;
+            stopForm.reset();
+        }
+    },
+);
+
+// Asking to change the times of a recent session.
+const fixingId = ref<number | null>(null);
+const fixForm = useForm({ started_at: '', ended_at: '', note: '' });
+
+function openFix(session: App.Data.WorkSessionData) {
+    fixForm.reset();
+    fixForm.clearErrors();
+    fixForm.started_at = session.startLabel;
+    fixForm.ended_at = session.endLabel ?? '';
+    fixingId.value = session.id;
+}
+
+function saveFix() {
+    if (fixingId.value === null) {
+        return;
+    }
+
+    fixForm.post(`/work/sessions/${fixingId.value}/fix`, {
+        preserveScroll: true,
+        onSuccess: (page) => {
+            if (!failed(page)) {
+                fixingId.value = null;
+                fixForm.reset();
+            }
+        },
+    });
 }
 
 function leave() {
@@ -262,14 +343,81 @@ const textarea =
                         </Button>
                     </form>
 
-                    <Button
-                        variant="destructive"
-                        class="h-12"
-                        :disabled="processing"
-                        @click="post('/work/check-out')"
+                    <form
+                        v-if="showStop"
+                        class="space-y-3 rounded-lg border border-warning-border bg-warning/5 p-3"
+                        @submit.prevent="checkOutAt"
                     >
-                        Check out
-                    </Button>
+                        <div class="space-y-1">
+                            <p class="text-sm font-medium">
+                                When did you stop working?
+                            </p>
+                            <p class="text-xs text-muted-foreground">
+                                <template v-if="dashboard.plannedEndLabel">
+                                    Your day was planned to end at
+                                    {{ dashboard.plannedEndLabel }}.
+                                </template>
+                                If you forgot to check out, give the time you
+                                really stopped.
+                            </p>
+                        </div>
+                        <div class="space-y-1">
+                            <Label for="stopped-at">Stopped at (HH:MM)</Label>
+                            <Input
+                                id="stopped-at"
+                                v-model="stopForm.ended_at"
+                                type="time"
+                                class="h-11"
+                            />
+                        </div>
+                        <div class="grid gap-2 sm:grid-cols-2">
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                class="h-11"
+                                :disabled="
+                                    stopForm.processing ||
+                                    stopForm.ended_at === ''
+                                "
+                            >
+                                Check out at {{ stopForm.ended_at || '...' }}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                class="h-11"
+                                :disabled="processing || stopForm.processing"
+                                @click="post('/work/check-out')"
+                            >
+                                I worked until now
+                            </Button>
+                        </div>
+                        <button
+                            type="button"
+                            class="text-xs text-muted-foreground underline underline-offset-2"
+                            @click="showStop = false"
+                        >
+                            Cancel, I am still working
+                        </button>
+                    </form>
+
+                    <template v-else>
+                        <Button
+                            variant="destructive"
+                            class="h-12"
+                            :disabled="processing"
+                            @click="checkOut"
+                        >
+                            Check out
+                        </Button>
+                        <button
+                            type="button"
+                            class="text-xs text-muted-foreground underline underline-offset-2"
+                            @click="openStop"
+                        >
+                            Forgot to check out? Give the time you stopped
+                        </button>
+                    </template>
                 </template>
             </div>
         </CardContent>
@@ -431,6 +579,95 @@ const textarea =
                     >
                         {{ session.report }}
                     </p>
+                    <p v-if="session.fixPending" class="text-xs text-warning">
+                        Your change is waiting for the owner.
+                    </p>
+                    <button
+                        v-else-if="session.canFix && fixingId !== session.id"
+                        type="button"
+                        class="text-xs text-muted-foreground underline underline-offset-2"
+                        @click="openFix(session)"
+                    >
+                        Wrong times? Fix them
+                    </button>
+
+                    <form
+                        v-if="fixingId === session.id"
+                        class="mt-2 space-y-3 rounded-lg border p-3"
+                        @submit.prevent="saveFix"
+                    >
+                        <p class="text-xs text-muted-foreground">
+                            <template v-if="dashboard.selfCorrectionEnabled">
+                                A shorter session is saved at once. More time
+                                waits for the owner to approve.
+                            </template>
+                            <template v-else>
+                                The owner approves every change.
+                            </template>
+                        </p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="space-y-1">
+                                <Label :for="`fix-start-${session.id}`"
+                                    >Started</Label
+                                >
+                                <Input
+                                    :id="`fix-start-${session.id}`"
+                                    v-model="fixForm.started_at"
+                                    type="time"
+                                    class="h-11"
+                                />
+                            </div>
+                            <div class="space-y-1">
+                                <Label :for="`fix-end-${session.id}`"
+                                    >Ended</Label
+                                >
+                                <Input
+                                    :id="`fix-end-${session.id}`"
+                                    v-model="fixForm.ended_at"
+                                    type="time"
+                                    class="h-11"
+                                />
+                            </div>
+                        </div>
+                        <div class="space-y-1">
+                            <Label :for="`fix-note-${session.id}`"
+                                >What happened?</Label
+                            >
+                            <Input
+                                :id="`fix-note-${session.id}`"
+                                v-model="fixForm.note"
+                                placeholder="Forgot to check in..."
+                                maxlength="2000"
+                                class="h-11"
+                            />
+                            <p
+                                v-if="fixForm.errors.note"
+                                class="text-sm text-destructive"
+                            >
+                                {{ fixForm.errors.note }}
+                            </p>
+                        </div>
+                        <div class="flex gap-2">
+                            <Button
+                                type="submit"
+                                :disabled="
+                                    fixForm.processing ||
+                                    fixForm.started_at === '' ||
+                                    fixForm.ended_at === '' ||
+                                    fixForm.note.trim() === ''
+                                "
+                            >
+                                Send
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                @click="fixingId = null"
+                            >
+                                Cancel
+                            </Button>
+                        </div>
+                    </form>
                 </li>
             </ul>
         </CardContent>

@@ -95,6 +95,21 @@ final class AttendanceException extends RuntimeException
         return new self('attendance.errors.invalid_time_format');
     }
 
+    public static function overlapsAnotherSession(): self
+    {
+        return new self('attendance.errors.overlaps_another_session');
+    }
+
+    public static function fixTooOld(int $days): self
+    {
+        return new self('attendance.errors.fix_too_old', ['days' => (string) $days]);
+    }
+
+    public static function fixUnchanged(): self
+    {
+        return new self('attendance.errors.fix_unchanged');
+    }
+
     public function messageForEmployee(): string
     {
         return (string) __($this->translationKey, $this->parameters);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
+import { toast } from 'vue-sonner';
 import AttendanceNav from '@/components/attendance/AttendanceNav.vue';
 import ConfirmDialog from '@/components/kit/ConfirmDialog.vue';
 import EmptyState from '@/components/kit/EmptyState.vue';
@@ -50,6 +51,15 @@ function decide(reason: string | null) {
                 selected.value = null;
                 action.value = null;
             },
+            // The dialog has no field to show it on: an approval that is no
+            // longer valid (e.g. it now overlaps another session) is a toast.
+            onError: (errors) => {
+                const message = Object.values(errors)[0];
+
+                if (message) {
+                    toast.error(message);
+                }
+            },
             onFinish: () => (processing.value = false),
         },
     );
@@ -67,7 +77,7 @@ function close() {
     <div class="flex flex-1 flex-col gap-4 p-4">
         <PageHeader
             title="Correction requests"
-            description="Employees asked to fix an automatically closed session. Approving moves the session end time."
+            description="Employees asked to fix the times of a session. Approving moves the session to the proposed times."
         />
 
         <AttendanceNav />
@@ -90,8 +100,21 @@ function close() {
                         </p>
                         <p class="text-sm text-muted-foreground">
                             Requested
-                            {{ formatDateTime(request.createdAt) }} · proposed
-                            end
+                            {{ formatDateTime(request.createdAt) }}
+                        </p>
+                        <p
+                            v-if="request.proposedStartedAt"
+                            class="text-sm text-muted-foreground"
+                        >
+                            Proposed start
+                            <span class="font-medium text-foreground">
+                                {{ formatDateTime(request.proposedStartedAt) }}
+                            </span>
+                            instead of
+                            {{ formatDateTime(request.startedAt) }}
+                        </p>
+                        <p class="text-sm text-muted-foreground">
+                            Proposed end
                             <span class="font-medium text-foreground">
                                 {{ formatDateTime(request.proposedEndedAt) }}
                             </span>
@@ -139,7 +162,7 @@ function close() {
             selected
                 ? `${selected.employeeName}'s session will be ${
                       action === 'approve'
-                          ? 'moved to the proposed end time'
+                          ? 'moved to the proposed times'
                           : 'left unchanged'
                   }.`
                 : undefined

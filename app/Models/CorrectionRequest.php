@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int $id
  * @property int $session_id
  * @property int $employee_id
+ * @property CarbonImmutable|null $proposed_started_at
  * @property CarbonImmutable $proposed_ended_at
  * @property string|null $note
  * @property CorrectionStatus $status
@@ -24,7 +25,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property CarbonImmutable|null $decided_at
  */
 #[Fillable([
-    'session_id', 'employee_id', 'proposed_ended_at', 'note',
+    'session_id', 'employee_id', 'proposed_started_at', 'proposed_ended_at', 'note',
     'status', 'decided_by', 'decided_at',
 ])]
 class CorrectionRequest extends Model
@@ -37,6 +38,7 @@ class CorrectionRequest extends Model
         return [
             'session_id' => 'integer',
             'employee_id' => 'integer',
+            'proposed_started_at' => 'immutable_datetime',
             'proposed_ended_at' => 'immutable_datetime',
             'status' => CorrectionStatus::class,
             'decided_by' => 'integer',

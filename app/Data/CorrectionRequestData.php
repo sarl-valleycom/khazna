@@ -17,6 +17,8 @@ class CorrectionRequestData extends Data
         public string $employeeName,
         public string $startedAt,
         public ?string $endedAt,
+        // Null when the request keeps the session's start.
+        public ?string $proposedStartedAt,
         public string $proposedEndedAt,
         public ?string $note,
         public string $createdAt,
@@ -40,6 +42,7 @@ class CorrectionRequestData extends Data
             employeeName: $employeeName,
             startedAt: $startedAt?->toIso8601String() ?? '',
             endedAt: $session?->ended_at?->toIso8601String(),
+            proposedStartedAt: $request->proposed_started_at?->toIso8601String(),
             proposedEndedAt: $request->proposed_ended_at->toIso8601String(),
             note: $request->note,
             createdAt: $request->created_at?->toIso8601String() ?? '',
