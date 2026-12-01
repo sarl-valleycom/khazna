@@ -81,6 +81,12 @@ released=1
 # Vite server that does not exist here.
 rm -f public/hot
 
+# Drop the previous release's cached routes and config before building: the
+# build generates the frontend's route helpers from the routes Laravel loads,
+# and a stale route cache leaves out every route added since, which fails the
+# build ("Could not load .../actions/...Controller").
+"$PHP_BIN" artisan optimize:clear
+
 if [ "$HAS_NPM" = "1" ]; then
     "$NPM_BIN" ci
     RAYON_NUM_THREADS="$BUILD_THREADS" \
@@ -105,7 +111,6 @@ if [ ! -f "$BUILD_DIR/manifest.json" ] || [ "$(stamp_of "$BUILD_DIR")" != "$TARG
 fi
 
 "$PHP_BIN" artisan migrate --force
-"$PHP_BIN" artisan optimize:clear
 "$PHP_BIN" artisan optimize
 
 if [ "$QUEUE_RESTART" = "1" ]; then
