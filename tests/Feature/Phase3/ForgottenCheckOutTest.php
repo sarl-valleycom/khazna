@@ -1,6 +1,7 @@
 <?php
 
 use App\Attendance\AttendanceCode;
+use App\Attendance\PlannedEnd;
 use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceStatus;
 use App\Enums\CorrectionStatus;
@@ -259,6 +260,8 @@ test('with self-correction off even a shorter session waits for the owner', func
     expect(CorrectionRequest::query()->sole()->status)->toBe(CorrectionStatus::Pending)
         ->and(CorrectionRequest::query()->sole()->proposed_started_at)->toBeNull()
         ->and(forgotLocal($session->refresh()->ended_at))->toBe('2026-11-23 19:00');
+
+    $this->get(route('work.show'))->assertInertia(fn (Assert $page) => $page->where('dashboard.selfCorrectionEnabled', false));
 });
 
 test('approving a fix that would now overlap another session is refused', function () {
@@ -367,4 +370,92 @@ test('only the owner can check someone out', function () {
     }
 
     expect($session->refresh()->isOpen())->toBeTrue();
+});
+
+// Review findings: what a self-applied change may and may not do.
+
+test('shortening an auto-closed session applies but leaves it for the owner to review', function () {
+    CarbonImmutable::setTestNow(forgotAt('2026-11-23 10:00:00'));
+    $employee = forgotSignIn($this);
+    // 15 hours, closed at 23:59 three days ago: outside the 24h window and over 12 hours.
+    $session = AttendanceSession::factory()->autoClosed()->create([
+        'employee_id' => $employee->id,
+        'started_at' => forgotAt('2026-11-20 09:00:00')->utc(),
+        'ended_at' => forgotAt('2026-11-20 23:59:00')->utc(),
+    ]);
+
+    $this->post(route('work.correct', $session), ['ended_at' => '23:58'])->assertSessionHas('success');
+
+    expect(forgotLocal($session->refresh()->ended_at))->toBe('2026-11-20 23:58')
+        ->and($session->review_status)->toBe(AttendanceReviewStatus::NeedsReview);
+
+    // The card does not come back for a session the employee already answered.
+    $this->get(route('work.show'))->assertInertia(fn (Assert $page) => $page->where('dashboard.correction', null));
+
+    // Sending the same time again is not a change: it waits for the owner.
+    $this->post(route('work.correct', $session), ['ended_at' => '23:58'])
+        ->assertSessionHas('success', 'Thanks. Your correction is waiting for the owner to approve.');
+
+    expect($session->refresh()->review_status)->toBe(AttendanceReviewStatus::NeedsReview)
+        ->and(CorrectionRequest::query()->where('status', CorrectionStatus::Pending)->count())->toBe(1);
+});
+
+test('a session older than the fix window only changes through the owner, even shorter', function () {
+    CarbonImmutable::setTestNow(forgotAt('2026-11-30 10:00:00'));
+    $employee = forgotSignIn($this);
+    $session = forgotSession($employee, '2026-10-30 09:00:00', '2026-10-30 17:00:00');
+
+    $this->post(route('work.correct', $session), ['ended_at' => '16:00'])
+        ->assertSessionHas('success', 'Thanks. Your correction is waiting for the owner to approve.');
+
+    expect(forgotLocal($session->refresh()->ended_at))->toBe('2026-10-30 17:00')
+        ->and(CorrectionRequest::query()->sole()->status)->toBe(CorrectionStatus::Pending);
+});
+
+test('a malformed owner check-out time is a validation error, not a crash', function () {
+    CarbonImmutable::setTestNow(forgotAt('2026-11-23 21:00:00'));
+    $session = forgotSession(Employee::factory()->create(), '2026-11-23 09:00:00', null);
+    $this->actingAsRole(Role::Owner);
+
+    foreach (['garbage', '2026-11-23 17:00'] as $value) {
+        $this->post(route('attendance.sessions.check-out', $session), ['ended_at' => $value, 'reason' => 'x'])
+            ->assertStatus(302)
+            ->assertSessionHasErrors('ended_at');
+    }
+
+    expect($session->refresh()->isOpen())->toBeTrue();
+});
+
+test('a night schedule ends the next morning, also for a check-in after midnight', function () {
+    $night = Employee::factory()->scheduled('22:00', '06:00')->create();
+    $day = Employee::factory()->scheduled('09:00', '17:00')->create();
+
+    expect(forgotLocal(PlannedEnd::for($night, forgotAt('2026-11-22 21:55:00'))))->toBe('2026-11-23 06:00')
+        ->and(forgotLocal(PlannedEnd::for($night, forgotAt('2026-11-23 00:30:00'))))->toBe('2026-11-23 06:00')
+        ->and(forgotLocal(PlannedEnd::for($day, forgotAt('2026-11-23 09:05:00'))))->toBe('2026-11-23 17:00')
+        // An evening extra session has no plan to compare with.
+        ->and(PlannedEnd::meaningful($day, forgotAt('2026-11-23 18:00:00')->utc()))->toBeNull();
+});
+
+test('fixing an overnight session can move its start past midnight', function () {
+    CarbonImmutable::setTestNow(forgotAt('2026-11-24 10:00:00'));
+    $employee = forgotSignIn($this);
+    $session = forgotSession($employee, '2026-11-22 22:00:00', '2026-11-23 06:00:00');
+
+    $this->post(route('work.fix', $session), ['started_at' => '00:30', 'ended_at' => '06:00', 'note' => 'Arrived after midnight'])
+        ->assertSessionHas('success', 'Times changed to 00:30 - 06:00. Thank you.');
+
+    expect(forgotLocal($session->refresh()->started_at))->toBe('2026-11-23 00:30')
+        ->and(forgotLocal($session->ended_at))->toBe('2026-11-23 06:00');
+});
+
+test('the same start and end time is refused instead of becoming a 24 hour session', function () {
+    CarbonImmutable::setTestNow(forgotAt('2026-11-24 10:00:00'));
+    $employee = forgotSignIn($this);
+    $session = forgotSession($employee, '2026-11-23 09:00:00', '2026-11-23 17:00:00');
+
+    $this->post(route('work.fix', $session), ['started_at' => '09:00', 'ended_at' => '09:00', 'note' => 'Oops'])
+        ->assertSessionHas('error', 'The end time must be after the start time and not in the future.');
+
+    expect(CorrectionRequest::query()->count())->toBe(0);
 });

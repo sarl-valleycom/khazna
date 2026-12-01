@@ -4,6 +4,7 @@ namespace App\Rules;
 
 use App\Support\AlgerianDate;
 use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
@@ -22,7 +23,13 @@ final class NotInTheFuture implements ValidationRule
             return;
         }
 
-        $moment = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $value, AlgerianDate::TZ);
+        // Carbon throws on a malformed value, and Laravel still runs this rule
+        // after date_format fails, so the parse must not throw.
+        try {
+            $moment = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $value, AlgerianDate::TZ);
+        } catch (InvalidFormatException) {
+            return;
+        }
 
         if ($moment instanceof CarbonImmutable && $moment->gt(AlgerianDate::now())) {
             $fail($this->message);

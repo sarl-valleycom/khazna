@@ -27,7 +27,11 @@ final class PlannedEnd
         if ($employee->schedule_end !== null) {
             $endLocal = $startedLocal->setTimeFromTimeString($employee->schedule_end);
 
-            if ($employee->schedule_start !== null && $employee->schedule_end <= $employee->schedule_start) {
+            // A night schedule (22:00 to 06:00) ends the next morning, unless
+            // the check-in was already after midnight.
+            if ($employee->schedule_start !== null
+                && $employee->schedule_end <= $employee->schedule_start
+                && $endLocal->lte($startedLocal)) {
                 $endLocal = $endLocal->addDay();
             }
         } else {

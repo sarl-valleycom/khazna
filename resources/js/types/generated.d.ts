@@ -521,6 +521,7 @@ declare namespace App {
             plannedEndLabel: string | null;
             askStopTimeAfter: string | null;
             fixWindowDays: number;
+            selfCorrectionEnabled: boolean;
         };
         export type WorkHoursPeriodData = {
             expectedMinutes: number;

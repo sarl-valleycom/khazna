@@ -23,16 +23,20 @@ use Illuminate\Support\Facades\DB;
  * sends an end).
  *
  * The change applies at once, when self-correction is on, in two cases:
- *  - it only takes hours away (a later start, an earlier end), so nobody
- *    gains anything from it;
+ *  - it only takes hours away (a later start, an earlier end) from a session
+ *    of the last FIX_WINDOW_DAYS days, so nobody gains anything from it. It
+ *    does not count as a review: a session waiting for the owner still waits;
  *  - it fixes a forgotten check-out: the session was auto-closed and not yet
  *    reviewed, the start stays, it is inside the window, and the session
- *    stays short enough not to need review anyway.
+ *    stays short enough not to need review anyway. This marks it reviewed.
  * Anything else waits for the owner.
  */
 class SubmitCorrection
 {
     use LocksEmployee;
+
+    /** How far back an employee can change a session's times without the owner. */
+    public const FIX_WINDOW_DAYS = 7;
 
     public function handle(
         Employee $employee,
@@ -79,8 +83,12 @@ class SubmitCorrection
 
             $settings = AttendanceSetting::current();
             $startMoved = ! $start->equalTo($locked->started_at);
+            $endMoved = ! $proposedEnd->equalTo($locked->ended_at);
 
-            $onlyShortens = ! $start->lt($locked->started_at) && ! $proposedEnd->gt($locked->ended_at);
+            $shortensRecentSession = ($startMoved || $endMoved)
+                && ! $start->lt($locked->started_at)
+                && ! $proposedEnd->gt($locked->ended_at)
+                && $locked->started_at->gte($now->subDays(self::FIX_WINDOW_DAYS));
 
             // A self-approval flips review_status, so it cannot be repeated
             // to push the end forward.
@@ -90,7 +98,7 @@ class SubmitCorrection
                 && $now->lte($locked->ended_at->addHours($settings->self_correction_hours))
                 && $proposedEnd->getTimestamp() - $start->getTimestamp() <= AttendanceSession::LONG_SESSION_SECONDS;
 
-            $selfApproved = $settings->self_correction_enabled && ($onlyShortens || $fixesForgottenCheckOut);
+            $selfApproved = $settings->self_correction_enabled && ($shortensRecentSession || $fixesForgottenCheckOut);
 
             $request = CorrectionRequest::query()->firstOrNew([
                 'session_id' => $locked->id,
@@ -110,8 +118,9 @@ class SubmitCorrection
                 app(AuditContext::class)->withReason(__('Corrected by the employee.'), fn () => $locked->update([
                     'started_at' => $start,
                     'ended_at' => $proposedEnd,
-                    // The employee has now confirmed the times of an auto-closed session.
-                    'review_status' => $locked->review_status === AttendanceReviewStatus::NeedsReview
+                    // Only the forgotten check-out rule, with its window and
+                    // length limit, settles a session waiting for review.
+                    'review_status' => $fixesForgottenCheckOut
                         ? AttendanceReviewStatus::Approved
                         : $locked->review_status,
                 ]));

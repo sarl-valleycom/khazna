@@ -16,6 +16,7 @@ class WorkDashboardData extends Data
      * @param  string|null  $plannedEndLabel  HH:MM the open session was planned to end, when there is a plan
      * @param  string|null  $askStopTimeAfter  from this moment, checking out first asks when the employee really stopped
      * @param  int  $fixWindowDays  how far back a session can be fixed from the page
+     * @param  bool  $selfCorrectionEnabled  a shorter session is saved at once only when this is on
      */
     public function __construct(
         public string $name,
@@ -33,5 +34,6 @@ class WorkDashboardData extends Data
         public ?string $plannedEndLabel,
         public ?string $askStopTimeAfter,
         public int $fixWindowDays,
+        public bool $selfCorrectionEnabled,
     ) {}
 }

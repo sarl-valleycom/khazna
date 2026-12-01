@@ -597,8 +597,13 @@ const textarea =
                         @submit.prevent="saveFix"
                     >
                         <p class="text-xs text-muted-foreground">
-                            A shorter session is saved at once. More time waits
-                            for the owner to approve.
+                            <template v-if="dashboard.selfCorrectionEnabled">
+                                A shorter session is saved at once. More time
+                                waits for the owner to approve.
+                            </template>
+                            <template v-else>
+                                The owner approves every change.
+                            </template>
                         </p>
                         <div class="grid grid-cols-2 gap-2">
                             <div class="space-y-1">
