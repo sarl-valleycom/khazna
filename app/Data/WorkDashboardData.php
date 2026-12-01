@@ -13,6 +13,9 @@ class WorkDashboardData extends Data
      * @param  list<WorkSessionData>  $recent
      * @param  array{id: int, label: string, endTime: string}|null  $correction  an auto-closed session the employee can fix
      * @param  array{id: int, label: string}|null  $reportPrompt  a finished session still without a report
+     * @param  string|null  $plannedEndLabel  HH:MM the open session was planned to end, when there is a plan
+     * @param  string|null  $askStopTimeAfter  from this moment, checking out first asks when the employee really stopped
+     * @param  int  $fixWindowDays  how far back a session can be fixed from the page
      */
     public function __construct(
         public string $name,
@@ -27,5 +30,8 @@ class WorkDashboardData extends Data
         public array $recent,
         public ?array $correction,
         public ?array $reportPrompt,
+        public ?string $plannedEndLabel,
+        public ?string $askStopTimeAfter,
+        public int $fixWindowDays,
     ) {}
 }

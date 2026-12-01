@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Head, usePoll } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import { Head, useForm, usePoll } from '@inertiajs/vue3';
 import AttendanceNav from '@/components/attendance/AttendanceNav.vue';
 import EmptyState from '@/components/kit/EmptyState.vue';
+import FormDialog from '@/components/kit/FormDialog.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
 import StatusBadge from '@/components/kit/StatusBadge.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 defineOptions({
     layout: {
@@ -28,6 +32,33 @@ const counts = computed(() => ({
     away: props.presence.filter((row) => row.state === 'away').length,
     offline: props.presence.filter((row) => row.state === 'offline').length,
 }));
+
+// Checking out someone who forgot, at the time they really stopped.
+const checkingOut = ref<App.Data.AttendancePresenceData | null>(null);
+const checkOutOpen = ref(false);
+const checkOutForm = useForm({ ended_at: '', reason: '' });
+
+function openCheckOut(row: App.Data.AttendancePresenceData) {
+    checkOutForm.reset();
+    checkOutForm.clearErrors();
+    checkOutForm.ended_at = row.suggestedEndLocal ?? '';
+    checkingOut.value = row;
+    checkOutOpen.value = true;
+}
+
+function submitCheckOut() {
+    if (!checkingOut.value?.sessionId) {
+        return;
+    }
+
+    checkOutForm.post(
+        `/attendance/sessions/${checkingOut.value.sessionId}/check-out`,
+        {
+            preserveScroll: true,
+            onSuccess: () => (checkOutOpen.value = false),
+        },
+    );
+}
 
 function tone(state: string): string {
     return state === 'working'
@@ -90,8 +121,21 @@ function tone(state: string): string {
                         >
                             {{ row.sinceLabel }}
                         </p>
+                        <p v-if="row.overdue" class="text-xs text-warning">
+                            Still checked in after their planned end ({{
+                                row.plannedEndLabel
+                            }}). Forgot to check out?
+                        </p>
                     </div>
                     <div class="flex items-center gap-4">
+                        <Button
+                            v-if="row.sessionId"
+                            :variant="row.overdue ? 'default' : 'outline'"
+                            size="sm"
+                            @click="openCheckOut(row)"
+                        >
+                            Check out...
+                        </Button>
                         <p class="text-sm text-muted-foreground tabular-nums">
                             Today {{ row.todayFormatted }}
                         </p>
@@ -108,4 +152,44 @@ function tone(state: string): string {
             </div>
         </div>
     </div>
+
+    <FormDialog
+        v-model:open="checkOutOpen"
+        :title="`Check out ${checkingOut?.name ?? ''}`"
+        description="For someone who forgot to check out. The change needs a reason and is written to the audit log."
+        submit-label="Check out"
+        :processing="checkOutForm.processing"
+        :errors="checkOutForm.errors"
+        :submit-disabled="
+            checkOutForm.ended_at === '' || checkOutForm.reason.trim() === ''
+        "
+        @submit="submitCheckOut"
+    >
+        <p v-if="checkingOut" class="text-sm text-muted-foreground">
+            Checked in {{ checkingOut.checkedInLabel }}.
+            <template v-if="checkingOut.plannedEndLabel">
+                Planned end {{ checkingOut.plannedEndLabel }}.
+            </template>
+        </p>
+
+        <div class="space-y-2">
+            <Label for="check-out-at">Stopped working at</Label>
+            <Input
+                id="check-out-at"
+                v-model="checkOutForm.ended_at"
+                type="datetime-local"
+            />
+        </div>
+
+        <div class="space-y-2">
+            <Label for="check-out-reason">Reason</Label>
+            <textarea
+                id="check-out-reason"
+                v-model="checkOutForm.reason"
+                rows="2"
+                class="flex min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                placeholder="Why are you checking them out? (required)"
+            />
+        </div>
+    </FormDialog>
 </template>

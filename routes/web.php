@@ -59,6 +59,7 @@ Route::prefix('work')->name('work.')->group(function () {
     Route::post('back', [WorkController::class, 'endBreak'])->name('back');
     Route::post('sessions/{attendanceSession}/report', [WorkController::class, 'report'])->whereNumber('attendanceSession')->name('report');
     Route::post('sessions/{attendanceSession}/correct', [WorkController::class, 'correct'])->whereNumber('attendanceSession')->name('correct');
+    Route::post('sessions/{attendanceSession}/fix', [WorkController::class, 'fix'])->whereNumber('attendanceSession')->name('fix');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -137,6 +138,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('sessions/{attendanceSession}', [AttendanceSessionController::class, 'update'])->whereNumber('attendanceSession')->name('sessions.update');
         Route::delete('sessions/{attendanceSession}', [AttendanceSessionController::class, 'destroy'])->whereNumber('attendanceSession')->name('sessions.destroy');
         Route::post('sessions/{attendanceSession}/approve', [AttendanceSessionController::class, 'approve'])->whereNumber('attendanceSession')->name('sessions.approve');
+        Route::post('sessions/{attendanceSession}/check-out', [AttendanceSessionController::class, 'checkOut'])->whereNumber('attendanceSession')->name('sessions.check-out');
 
         Route::get('presence', AttendancePresenceController::class)->name('presence.index');
 

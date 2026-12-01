@@ -11,6 +11,7 @@ use App\Actions\Attendance\SubmitCorrection;
 use App\Attendance\AttendanceCode;
 use App\Attendance\AttendanceException;
 use App\Attendance\HoursBalance;
+use App\Attendance\PlannedEnd;
 use App\Attendance\WorkedTime;
 use App\Data\WorkDashboardData;
 use App\Data\WorkHoursPeriodData;
@@ -54,6 +55,9 @@ class WorkController extends Controller
 
     /** A working day, so a phone left logged in does not stay open for ever. */
     private const SESSION_HOURS = 14;
+
+    /** How far back an employee can ask to fix a session's times from the page. */
+    public const FIX_WINDOW_DAYS = 7;
 
     public function show(Request $request, HoursBalance $balance): Response
     {
@@ -121,10 +125,44 @@ class WorkController extends Controller
         });
     }
 
+    /**
+     * Checks out now, or at the earlier time the employee says they stopped
+     * working ("I forgot to check out at 17:00"). An earlier end only takes
+     * hours away, so it needs no approval; the audit row keeps both times.
+     */
     public function checkOut(Request $request, EndSession $endSession): RedirectResponse
     {
-        return $this->perform($request, function (Employee $employee) use ($endSession): string {
-            $session = $endSession->handle($employee);
+        $validated = $request->validate(['ended_at' => ['nullable', 'string', 'max:5']]);
+
+        return $this->perform($request, function (Employee $employee) use ($endSession, $validated): string {
+            $at = null;
+            $reason = null;
+            $value = $validated['ended_at'] ?? null;
+
+            if (is_string($value) && trim($value) !== '') {
+                $open = AttendanceSession::query()
+                    ->where('employee_id', $employee->id)
+                    ->open()
+                    ->first();
+
+                if ($open === null) {
+                    throw AttendanceException::noOpenSession();
+                }
+
+                $now = AlgerianDate::now()->utc();
+                $at = $this->onSessionDay($open, $value, $open->started_at);
+
+                if ($at->format('Y-m-d H:i') === $now->format('Y-m-d H:i')) {
+                    $at = null;
+                } elseif ($at->lt($now)) {
+                    $reason = (string) __('Checked out at :now and said they stopped working at :time.', [
+                        'now' => $this->time($now),
+                        'time' => $this->time($at),
+                    ]);
+                }
+            }
+
+            $session = $endSession->handle($employee, $at, null, $reason);
             $minutes = WorkedTime::todayMinutes($employee);
 
             return (string) __('attendance.replies.checked_out', [
@@ -178,24 +216,61 @@ class WorkController extends Controller
 
         return $this->perform($request, function (Employee $employee) use ($attendanceSession, $submit, $validated): string {
             $session = $this->ownSession($employee, $attendanceSession);
-            $value = trim($validated['ended_at']);
+            $proposedEnd = $this->onSessionDay($session, $validated['ended_at'], $session->started_at);
 
-            if (preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $value) !== 1) {
-                throw AttendanceException::invalidTimeFormat();
-            }
-
-            $proposedEnd = $session->started_at->setTimezone(AlgerianDate::TZ)->setTimeFromTimeString($value);
-
-            if ($proposedEnd->lte($session->started_at->setTimezone(AlgerianDate::TZ))) {
-                $proposedEnd = $proposedEnd->addDay();
-            }
-
-            $result = $submit->handle($employee, $session, CarbonImmutable::instance($proposedEnd), $validated['note'] ?? null);
+            $result = $submit->handle($employee, $session, null, $proposedEnd, $validated['note'] ?? null);
 
             return (string) __(
                 $result->applied ? 'attendance.replies.correction_applied' : 'attendance.replies.correction_pending',
                 ['time' => $this->time($result->request->proposed_ended_at)],
             );
+        });
+    }
+
+    /**
+     * The employee asks to change the start and end of one of their recent
+     * closed sessions (a forgotten check-in, a wrong check-out). A change
+     * that only takes hours away applies at once; anything else goes to the
+     * owner's corrections inbox. See SubmitCorrection.
+     */
+    public function fix(Request $request, AttendanceSession $attendanceSession, SubmitCorrection $submit): RedirectResponse
+    {
+        $validated = $request->validate([
+            'started_at' => ['required', 'string', 'max:5'],
+            'ended_at' => ['required', 'string', 'max:5'],
+            'note' => ['required', 'string', 'max:2000'],
+        ], [
+            'note.required' => __('Say what happened, for the owner.'),
+        ]);
+
+        return $this->perform($request, function (Employee $employee) use ($attendanceSession, $submit, $validated): string {
+            $session = $this->ownSession($employee, $attendanceSession);
+
+            if ($session->ended_at === null) {
+                throw AttendanceException::notClosed();
+            }
+
+            if (! $this->fixable($session, AlgerianDate::now()->utc())) {
+                throw AttendanceException::fixTooOld(self::FIX_WINDOW_DAYS);
+            }
+
+            $startLocal = $session->started_at->setTimezone(AlgerianDate::TZ);
+            $start = CarbonImmutable::instance($startLocal->setTimeFromTimeString($this->validTime($validated['started_at'])))->utc();
+            $end = $this->onSessionDay($session, $validated['ended_at'], $start);
+
+            // The form shows minutes: a time left as it was keeps its stored seconds.
+            $start = self::sameMinute($start, $session->started_at) ? $session->started_at : $start;
+            $end = self::sameMinute($end, $session->ended_at) ? $session->ended_at : $end;
+
+            if ($start->equalTo($session->started_at) && $end->equalTo($session->ended_at)) {
+                throw AttendanceException::fixUnchanged();
+            }
+
+            $result = $submit->handle($employee, $session, $start, $end, $validated['note']);
+
+            return $result->applied
+                ? (string) __('attendance.replies.fix_applied', ['start' => $this->time($start), 'end' => $this->time($end)])
+                : (string) __('attendance.replies.correction_pending');
         });
     }
 
@@ -254,6 +329,46 @@ class WorkController extends Controller
         $request->session()->forget([self::SESSION_KEY, self::EXPIRES_KEY, self::FINGERPRINT_KEY]);
     }
 
+    /** A closed session recent enough for the employee to fix it here. */
+    private function fixable(AttendanceSession $session, CarbonImmutable $now): bool
+    {
+        return $session->ended_at !== null
+            && $session->started_at->gte($now->subDays(self::FIX_WINDOW_DAYS));
+    }
+
+    private function validTime(string $value): string
+    {
+        $value = trim($value);
+
+        if (preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $value) !== 1) {
+            throw AttendanceException::invalidTimeFormat();
+        }
+
+        return $value;
+    }
+
+    /**
+     * An HH:MM time (Algiers) on the day the session started. A time at or
+     * before $after means the next day: the session crossed midnight.
+     */
+    private function onSessionDay(AttendanceSession $session, string $value, CarbonImmutable $after): CarbonImmutable
+    {
+        $moment = CarbonImmutable::instance(
+            $session->started_at->setTimezone(AlgerianDate::TZ)->setTimeFromTimeString($this->validTime($value)),
+        );
+
+        if ($moment->lte($after)) {
+            $moment = $moment->addDay();
+        }
+
+        return $moment->utc();
+    }
+
+    private static function sameMinute(CarbonImmutable $a, ?CarbonImmutable $b): bool
+    {
+        return $b !== null && $a->utc()->format('Y-m-d H:i') === $b->utc()->format('Y-m-d H:i');
+    }
+
     private function ownSession(Employee $employee, AttendanceSession $session): AttendanceSession
     {
         if ($session->employee_id !== $employee->id) {
@@ -279,9 +394,12 @@ class WorkController extends Controller
         $recent = AttendanceSession::query()
             ->where('employee_id', $employee->id)
             ->with('breaks')
+            ->withExists(['correctionRequests as fix_pending' => fn ($query) => $query->pending()])
             ->orderByDesc('started_at')
             ->limit(10)
             ->get();
+
+        $plannedEnd = $open === null ? null : PlannedEnd::meaningful($employee, $open->started_at);
 
         $recentMinutes = WorkedTime::minutesPerSession($recent, $now, $paidBreak);
 
@@ -315,7 +433,12 @@ class WorkController extends Controller
             today: WorkHoursPeriodData::fromPeriod($hours['today']),
             week: WorkHoursPeriodData::fromPeriod($hours['week']),
             month: WorkHoursPeriodData::fromPeriod($hours['month']),
-            recent: array_values($recent->map(fn (AttendanceSession $session): WorkSessionData => WorkSessionData::fromSession($session, $recentMinutes[$session->id] ?? 0))->all()),
+            recent: array_values($recent->map(fn (AttendanceSession $session): WorkSessionData => WorkSessionData::fromSession(
+                $session,
+                $recentMinutes[$session->id] ?? 0,
+                canFix: $this->fixable($session, $now) && ! $session->getAttribute('fix_pending'),
+                fixPending: (bool) $session->getAttribute('fix_pending'),
+            ))->all()),
             correction: $correctionSession === null ? null : [
                 'id' => $correctionSession->id,
                 'label' => $correctionSession->started_at->setTimezone(AlgerianDate::TZ)->format('D d M, H:i'),
@@ -325,6 +448,9 @@ class WorkController extends Controller
                 'id' => $reportSession->id,
                 'label' => $reportSession->started_at->setTimezone(AlgerianDate::TZ)->format('D d M'),
             ],
+            plannedEndLabel: $plannedEnd === null ? null : $this->time($plannedEnd),
+            askStopTimeAfter: $plannedEnd?->addMinutes(PlannedEnd::OVERDUE_AFTER_MINUTES)->toIso8601String(),
+            fixWindowDays: self::FIX_WINDOW_DAYS,
         );
     }
 

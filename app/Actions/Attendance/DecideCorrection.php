@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Approving a correction moves the session end to the proposed time. Rejecting
+ * Approving a correction moves the session to the proposed times (the start
+ * only when the request proposes one). Rejecting
  * leaves the session as it was, still waiting for review.
  */
 class DecideCorrection
@@ -47,16 +48,28 @@ class DecideCorrection
                 ->firstOrFail();
 
             $now = AlgerianDate::now()->utc();
+            $start = $locked->proposed_started_at ?? $session->started_at;
 
-            if ($approve && ($locked->proposed_ended_at->lte($session->started_at) || $locked->proposed_ended_at->gt($now))) {
+            if ($approve && ($locked->proposed_ended_at->lte($start) || $locked->proposed_ended_at->gt($now))) {
                 throw ValidationException::withMessages([
                     'proposed_ended_at' => __('The proposed end time is not valid for this session.'),
                 ]);
             }
 
-            app(AuditContext::class)->withReason($reason, function () use ($locked, $session, $approve, $actor, $now): void {
+            if ($approve && AttendanceSession::query()
+                ->where('employee_id', $session->employee_id)
+                ->whereKeyNot($session->id)
+                ->overlapping($start, $locked->proposed_ended_at)
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'proposed_ended_at' => __('The proposed times overlap another session of this employee.'),
+                ]);
+            }
+
+            app(AuditContext::class)->withReason($reason, function () use ($locked, $session, $start, $approve, $actor, $now): void {
                 if ($approve) {
                     $session->update([
+                        'started_at' => $start,
                         'ended_at' => $locked->proposed_ended_at,
                         'review_status' => AttendanceReviewStatus::Approved,
                     ]);

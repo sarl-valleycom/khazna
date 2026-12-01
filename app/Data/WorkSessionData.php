@@ -22,9 +22,15 @@ class WorkSessionData extends Data
         public bool $autoClosed,
         public ?string $report,
         public ?string $blockers,
+        public bool $canFix,
+        public bool $fixPending,
     ) {}
 
-    public static function fromSession(AttendanceSession $session, int $minutes): self
+    /**
+     * @param  bool  $canFix  the employee can ask to change this session's times
+     * @param  bool  $fixPending  a change the employee asked for waits for the owner
+     */
+    public static function fromSession(AttendanceSession $session, int $minutes, bool $canFix = false, bool $fixPending = false): self
     {
         $start = $session->started_at->setTimezone(AlgerianDate::TZ);
 
@@ -38,6 +44,8 @@ class WorkSessionData extends Data
             autoClosed: $session->status === AttendanceStatus::AutoClosed,
             report: $session->report,
             blockers: $session->blockers,
+            canFix: $canFix,
+            fixPending: $fixPending,
         );
     }
 }

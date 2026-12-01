@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Attendance;
 use App\Actions\Attendance\ApproveSession;
 use App\Actions\Attendance\CreateSession;
 use App\Actions\Attendance\DeleteSession;
+use App\Actions\Attendance\EndSession;
 use App\Actions\Attendance\UpdateSession;
+use App\Attendance\AttendanceException;
 use App\Data\AttendanceEmployeeOptionData;
 use App\Data\AttendanceFiltersData;
 use App\Data\AttendanceSessionData;
 use App\Enums\AttendanceStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Attendance\AttendanceCheckOutRequest;
 use App\Http\Requests\Attendance\AttendanceReasonRequest;
 use App\Http\Requests\Attendance\AttendanceSessionRequest;
 use App\Models\AttendanceSession;
@@ -114,6 +117,42 @@ class AttendanceSessionController extends Controller
         }
 
         return back(303)->with('success', __('Session updated.'));
+    }
+
+    /**
+     * Checks out an employee who is still marked as working, at the time they
+     * really stopped. A reason is required and lands in the audit row.
+     */
+    public function checkOut(
+        AttendanceCheckOutRequest $request,
+        AttendanceSession $attendanceSession,
+        EndSession $endSession,
+    ): RedirectResponse {
+        $this->authorize('update', $attendanceSession);
+
+        $endedAt = $this->dateTime((string) $request->validated('ended_at'));
+        $employee = Employee::query()->findOrFail($attendanceSession->employee_id);
+
+        try {
+            $session = $endSession->handle(
+                employee: $employee,
+                at: $endedAt,
+                closedBy: $this->actor($request),
+                reason: (string) $request->validated('reason'),
+                sessionId: $attendanceSession->id,
+            );
+        } catch (AttendanceException $exception) {
+            throw ValidationException::withMessages([
+                'ended_at' => $exception->translationKey === 'attendance.errors.no_open_session'
+                    ? __('This employee has already checked out.')
+                    : __('The end time must be after the check-in time and not in the future.'),
+            ]);
+        }
+
+        return back(303)->with('success', __(':name checked out at :time.', [
+            'name' => $employee->name,
+            'time' => ($session->ended_at ?? $endedAt)->setTimezone(AlgerianDate::TZ)->format('H:i'),
+        ]));
     }
 
     public function destroy(

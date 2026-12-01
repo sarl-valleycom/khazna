@@ -85,6 +85,18 @@ class AttendanceSession extends Model
         $query->whereNull('ended_at');
     }
 
+    /**
+     * Sessions that share a moment with [start, end). An open session runs on,
+     * so it overlaps anything after its start.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeOverlapping(Builder $query, CarbonImmutable $start, CarbonImmutable $end): void
+    {
+        $query->where('started_at', '<', $end->utc())
+            ->where(fn (Builder $inner) => $inner->whereNull('ended_at')->orWhere('ended_at', '>', $start->utc()));
+    }
+
     public function isOpen(): bool
     {
         return $this->ended_at === null;

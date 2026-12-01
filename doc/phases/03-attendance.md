@@ -39,18 +39,21 @@
 - [x] **Recent sessions**: the last ten, with start, end, worked time, the report and a note when a session was closed automatically.
 - [x] **End-of-day report**: after check-out, a finished session without a report asks for one (what you did, blockers). Saved on the session.
 - [x] **Forgotten check-out**: an auto-closed session shows a form for the real end time (see 3.4).
+- [x] **Checking out late**: an hour or more after the planned end (the schedule's end, or check-in plus the expected daily hours), Check out first asks "When did you stop working?", prefilled with the planned end. "I worked until now" checks out as usual. A link under the button asks the same at any time. An earlier time is saved at once, because it only takes hours away; the audit row keeps both times.
+- [x] **Fix times**: each closed session from the last 7 days has a "Wrong times? Fix them" form (start, end, a required note). See 3.4 for when it applies at once.
 
 ## 3.4 Auto-close and corrections
 
 - [x] `attendance:auto-close`, scheduled at the configured time (default 23:59 Algiers). It closes every session still open, at the employee's scheduled end if there is one, otherwise at the current time. The session is marked `auto_closed` and needs review (FR-AUTO-01, 02).
 - [x] The employee corrects it on `/work` with the real end time (`HH:MM`, Algiers) and an optional note. The change is applied at once only when **all** of these hold: self-correction is on (it is by default), the session is auto-closed and still waiting for review, it is inside the self-correction window (24 hours by default), and the session would be at most 12 hours long. A self-approval marks the session reviewed, so it cannot be repeated to push the end forward. Anything else becomes a request for the owner.
+- [x] The "Fix times" form proposes a new start and end. With self-correction on, a change that only takes hours away (a later start, an earlier end) applies at once. Anything that adds time waits for the owner, except the forgotten check-out case above. Times that overlap another session are refused, when asked and again when approved. `correction_requests.proposed_started_at` is empty when the start stays.
 - [x] Deleting a session, or changing its start or end, rejects its pending correction requests, so a stale proposal cannot overwrite the owner's edit.
 
 ## 3.5 Owner pages
 
 - [x] **Sessions** list with filters (employee, office, date range, status). The status filter finds auto-closed sessions. The owner can add, edit (a reason is required and every change writes an audit row), delete and approve (mark as checked) a session (FR-ADM-01..03).
-- [x] **Who is working now**: working, away or offline, refreshed every 30 seconds. Today's hours for everyone load in two queries (FR-ADM-06).
-- [x] **Corrections** inbox with approve and reject (FR-ADM-05).
+- [x] **Who is working now**: working, away or offline, refreshed every 30 seconds. Today's hours for everyone load in two queries (FR-ADM-06). Someone still checked in an hour after their planned end is flagged, and **Check out...** closes their session at a chosen time (prefilled with the planned end once it has passed), with a required, audited reason.
+- [x] **Corrections** inbox with approve and reject (FR-ADM-05). It shows the proposed start when a request moves it.
 - [x] **Settings**: auto-close time, paid break allowance, self-correction on or off and its window. Every save is audited.
 - [x] **Employee page**: the attendance code, contract type, schedule, expected minutes per day and work days.
 

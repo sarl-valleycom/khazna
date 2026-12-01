@@ -61,6 +61,11 @@ declare namespace App {
             sinceLabel: string;
             todayMinutes: number;
             todayFormatted: string;
+            sessionId: number | null;
+            checkedInLabel: string | null;
+            plannedEndLabel: string | null;
+            overdue: boolean;
+            suggestedEndLocal: string | null;
         };
         export type AttendanceSessionData = {
             id: number;
@@ -216,6 +221,7 @@ declare namespace App {
             employeeName: string;
             startedAt: string;
             endedAt: string | null;
+            proposedStartedAt: string | null;
             proposedEndedAt: string;
             note: string | null;
             createdAt: string;
@@ -512,6 +518,9 @@ declare namespace App {
                 id: number;
                 label: string;
             } | null;
+            plannedEndLabel: string | null;
+            askStopTimeAfter: string | null;
+            fixWindowDays: number;
         };
         export type WorkHoursPeriodData = {
             expectedMinutes: number;
@@ -535,6 +544,8 @@ declare namespace App {
             autoClosed: boolean;
             report: string | null;
             blockers: string | null;
+            canFix: boolean;
+            fixPending: boolean;
         };
     }
     namespace Enums {
