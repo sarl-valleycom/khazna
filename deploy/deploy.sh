@@ -17,6 +17,11 @@ PHP_BIN="${PHP_BIN:-php}"
 COMPOSER_BIN="${COMPOSER_BIN:-composer}"
 NPM_BIN="${NPM_BIN:-npm}"
 QUEUE_RESTART="${QUEUE_RESTART:-1}"
+# Shared hosting caps how many threads one account may run, and the build's
+# Rust tools (rolldown, Tailwind, Lightning CSS) start one per CPU core by
+# default, so on a many-core host the build panics with "Resource temporarily
+# unavailable". A couple of threads are plenty for this app.
+BUILD_THREADS="${BUILD_THREADS:-2}"
 
 BUILD_DIR=public/build
 NEXT_BUILD_DIR=public/build-next
@@ -78,7 +83,12 @@ rm -f public/hot
 
 if [ "$HAS_NPM" = "1" ]; then
     "$NPM_BIN" ci
-    "$NPM_BIN" run build
+    RAYON_NUM_THREADS="$BUILD_THREADS" \
+        ROLLDOWN_WORKER_THREADS="$BUILD_THREADS" \
+        ROLLDOWN_MAX_BLOCKING_THREADS="$BUILD_THREADS" \
+        TOKIO_WORKER_THREADS="$BUILD_THREADS" \
+        UV_THREADPOOL_SIZE="$BUILD_THREADS" \
+        "$NPM_BIN" run build
     printf '%s\n' "$TARGET" > "$BUILD_DIR/$STAMP"
     rm -rf "$NEXT_BUILD_DIR"
 elif [ "$(stamp_of "$NEXT_BUILD_DIR")" = "$TARGET" ]; then
