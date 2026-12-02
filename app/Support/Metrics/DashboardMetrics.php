@@ -7,6 +7,7 @@ use App\Enums\Cycle;
 use App\Enums\Direction;
 use App\Enums\DueStatus;
 use App\Enums\EmployeeStatus;
+use App\Enums\PaymentMethod;
 use App\Models\Account;
 use App\Models\Contract;
 use App\Models\Due;
@@ -51,6 +52,8 @@ class DashboardMetrics extends Metrics
         return (int) Payment::query()
             ->visibleTo($this->user)
             ->notReversed()
+            // Money paid before Khazna was not collected this month, whatever date it carries.
+            ->where('method', '!=', PaymentMethod::Historical->value)
             ->whereDate('paid_on', '>=', $start->toDateString())
             ->whereDate('paid_on', '<=', $start->endOfMonth()->toDateString())
             ->whereHas('due', fn (Builder $due): Builder => $due->where('direction', Direction::In->value))
@@ -149,7 +152,7 @@ class DashboardMetrics extends Metrics
             return [];
         }
 
-        return Account::query()
+        return Account::query()->withoutHistory()
             ->visibleTo($this->user)
             ->withBalance()
             ->with('office:id,name')

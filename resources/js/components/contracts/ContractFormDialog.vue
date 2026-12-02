@@ -46,13 +46,19 @@ const form = useForm({
     supplier_id: null as number | null,
     category_id: null as number | null,
     amount_cents: null as number | null,
-    cycle: 'monthly',
+    // No default: a wrong cycle silently bills the wrong dates, so it must be chosen.
+    cycle: null as string | null,
     starts_on: toCalendarDate(new Date()),
     ends_on: null as string | null,
     auto_renew: true,
     notes: '',
     attachment: null as File | null,
     milestones: [] as MilestoneRow[],
+    // A subscription that existed before Khazna: what happened to its current period.
+    existing: false,
+    current_period: null as App.Enums.CurrentPeriodStatus | null,
+    paid_before_cents: null as number | null,
+    paid_before_on: null as string | null,
 });
 
 useClearErrorsOnEdit(form);
@@ -60,6 +66,27 @@ useClearErrorsOnEdit(form);
 const editing = computed(() => props.contract !== null);
 const isCost = computed(() => form.type === 'recurring_cost');
 const isProject = computed(() => form.type === 'custom_project');
+const canRecordHistory = computed(
+    () => page.props.auth.user?.abilities['record-history'] === true,
+);
+const periodOptions = computed(() =>
+    [
+        { value: 'paid_before_khazna', label: 'Paid before Khazna' },
+        { value: 'partly_paid', label: 'Partly paid before Khazna' },
+        { value: 'unpaid', label: 'Not paid yet' },
+    ].filter((option) => canRecordHistory.value || option.value === 'unpaid'),
+);
+
+watch(
+    () => form.existing,
+    (existing) => {
+        form.current_period = existing
+            ? canRecordHistory.value
+                ? 'paid_before_khazna'
+                : 'unpaid'
+            : null;
+    },
+);
 const title = computed(() =>
     editing.value ? 'Edit contract' : 'New contract',
 );
@@ -129,7 +156,15 @@ function submit() {
     form.transform((data) => {
         if (data.type === 'custom_project') {
             // A project has no cycle or renewal: its milestones are the schedule.
-            const { cycle: _cycle, auto_renew: _renew, ...project } = data;
+            const {
+                cycle: _cycle,
+                auto_renew: _renew,
+                existing: _existing,
+                current_period: _period,
+                paid_before_cents: _paidCents,
+                paid_before_on: _paidOn,
+                ...project
+            } = data;
 
             return {
                 ...project,
@@ -140,9 +175,26 @@ function submit() {
             };
         }
 
-        const { milestones: _milestones, ...rest } = data;
+        const {
+            milestones: _milestones,
+            existing,
+            current_period,
+            paid_before_cents,
+            paid_before_on,
+            ...rest
+        } = data;
 
-        return rest;
+        if (!existing) {
+            return rest;
+        }
+
+        return {
+            ...rest,
+            current_period,
+            paid_before_cents:
+                current_period === 'partly_paid' ? paid_before_cents : null,
+            paid_before_on: current_period === 'unpaid' ? null : paid_before_on,
+        };
     }).post('/contracts', {
         preserveScroll: true,
         onSuccess: () => (open.value = false),
@@ -168,6 +220,11 @@ function submit() {
             'supplier_id',
             'category_id',
             'amount_cents',
+            'cycle',
+            'starts_on',
+            'current_period',
+            'paid_before_cents',
+            'paid_before_on',
         ]"
         wide
         @submit="submit"
@@ -292,7 +349,9 @@ function submit() {
             <div v-if="!isProject" class="space-y-2">
                 <Label>Cycle</Label>
                 <Select v-model="form.cycle">
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="Cycle">
+                        <SelectValue placeholder="Choose a cycle" />
+                    </SelectTrigger>
                     <SelectContent>
                         <SelectItem
                             v-for="cycle in props.cycles"
@@ -303,11 +362,99 @@ function submit() {
                         </SelectItem>
                     </SelectContent>
                 </Select>
+                <InputError :message="form.errors.cycle" />
             </div>
 
             <div class="space-y-2">
-                <Label for="contract-starts-on">Starts on</Label>
+                <Label for="contract-starts-on">{{
+                    form.existing ? 'Current period started on' : 'Starts on'
+                }}</Label>
                 <DateInput id="contract-starts-on" v-model="form.starts_on" />
+                <p v-if="form.existing" class="text-xs text-muted-foreground">
+                    The date the period running today began, usually the last
+                    renewal. The next due is one cycle later.
+                </p>
+                <InputError :message="form.errors.starts_on" />
+            </div>
+        </div>
+
+        <div
+            v-if="!editing && !isProject"
+            class="space-y-3 rounded-lg border bg-muted/30 p-3"
+        >
+            <div class="flex items-start gap-2">
+                <Checkbox
+                    id="contract-existing"
+                    v-model="form.existing"
+                    class="mt-0.5"
+                />
+                <div>
+                    <Label for="contract-existing">
+                        This subscription already exists
+                    </Label>
+                    <p class="text-xs text-muted-foreground">
+                        It started before Khazna, so its current period may
+                        already be paid.
+                    </p>
+                </div>
+            </div>
+
+            <div v-if="form.existing" class="grid gap-4 sm:grid-cols-2">
+                <div class="space-y-2">
+                    <Label>Is the current period paid?</Label>
+                    <Select v-model="form.current_period">
+                        <SelectTrigger aria-label="Current period">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="option in periodOptions"
+                                :key="option.value"
+                                :value="option.value"
+                            >
+                                {{ option.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <p
+                        v-if="!canRecordHistory"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Only the owner or finance can record a payment made
+                        before Khazna. The period is created as unpaid.
+                    </p>
+                    <InputError :message="form.errors.current_period" />
+                </div>
+
+                <div
+                    v-if="form.current_period === 'partly_paid'"
+                    class="space-y-2"
+                >
+                    <Label for="contract-paid-before">Amount paid</Label>
+                    <MoneyInput
+                        id="contract-paid-before"
+                        v-model="form.paid_before_cents"
+                        :symbol="page.props.settings.currencySymbol"
+                    />
+                    <InputError :message="form.errors.paid_before_cents" />
+                </div>
+
+                <div
+                    v-if="
+                        form.current_period === 'paid_before_khazna' ||
+                        form.current_period === 'partly_paid'
+                    "
+                    class="space-y-2"
+                >
+                    <Label for="contract-paid-on">Paid on (optional)</Label>
+                    <DateInput
+                        id="contract-paid-on"
+                        v-model="form.paid_before_on"
+                        placeholder="Start of the period"
+                        :max="toCalendarDate(new Date())"
+                    />
+                    <InputError :message="form.errors.paid_before_on" />
+                </div>
             </div>
         </div>
 

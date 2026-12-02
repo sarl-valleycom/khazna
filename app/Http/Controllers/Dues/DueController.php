@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Dues;
 use App\Actions\Dues\CancelDue;
 use App\Actions\Dues\CreateManualDue;
 use App\Actions\Dues\PostponeDue;
+use App\Actions\Payments\SettleDueBeforeKhazna;
 use App\Data\DueInput;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Dues\CancelDueRequest;
 use App\Http\Requests\Dues\DueRequest;
 use App\Http\Requests\Dues\PostponeDueRequest;
+use App\Http\Requests\Dues\SettleBeforeKhaznaRequest;
 use App\Models\Client;
 use App\Models\Due;
 use App\Models\User;
@@ -47,6 +49,23 @@ class DueController extends Controller
         $postpone->handle($due, $validated['new_due_on'], $validated['reason'], $actor);
 
         return back(303)->with('success', __('Due postponed.'));
+    }
+
+    /** Records that this due was paid before Khazna existed (owner and finance only). */
+    public function settleBeforeKhazna(SettleBeforeKhaznaRequest $request, Due $due, SettleDueBeforeKhazna $settle): RedirectResponse
+    {
+        $this->authorize('settleBeforeKhazna', $due);
+
+        $actor = $request->user();
+
+        if (! $actor instanceof User) {
+            abort(403);
+        }
+
+        $validated = $request->validated();
+        $settle->handle($actor, $due, (int) $validated['amount_cents'], (string) $validated['paid_on'], $validated['notes'] ?? null);
+
+        return back(303)->with('success', __('Recorded as paid before Khazna.'));
     }
 
     public function cancel(CancelDueRequest $request, Due $due, CancelDue $cancel): RedirectResponse

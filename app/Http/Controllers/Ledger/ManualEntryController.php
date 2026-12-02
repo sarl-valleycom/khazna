@@ -53,7 +53,7 @@ class ManualEntryController extends Controller
                 'createdBy' => $entry->creator->name ?? null,
                 'canReverse' => $actor->can('reverse', $entry),
             ])->values()->all(),
-            'accounts' => Account::query()->visibleTo($actor)->where('active', true)->with('office:id,name')->orderBy('office_id')->orderBy('name')->get()
+            'accounts' => Account::query()->withoutHistory()->visibleTo($actor)->where('active', true)->with('office:id,name')->orderBy('office_id')->orderBy('name')->get()
                 ->map(fn (Account $account): PaymentAccountData => PaymentAccountData::fromAccount($account))->values()->all(),
             'categories' => Category::query()->where('active', true)
                 ->when(! $actor->can('view-salaries'), fn ($query) => $query->where('name', '!=', Category::SALARIES))

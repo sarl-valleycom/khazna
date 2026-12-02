@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Models\Transfer;
 use App\Models\User;
 
@@ -10,7 +11,7 @@ class TransferPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isOwner() || $user->isFinance();
+        return $user->hasCapability(Capability::MoneyView);
     }
 
     public function create(User $user): bool

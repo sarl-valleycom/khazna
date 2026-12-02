@@ -19,7 +19,7 @@ class PaymentAccountOptionsQuery
      */
     public function handle(User $actor, array $clientIds): array
     {
-        $accounts = Account::query()
+        $accounts = Account::query()->withoutHistory()
             ->visibleTo($actor)
             ->where('active', true)
             ->with('office:id,name')

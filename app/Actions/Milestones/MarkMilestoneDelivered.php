@@ -2,6 +2,8 @@
 
 namespace App\Actions\Milestones;
 
+use App\Actions\Timeline\TimelineWriter;
+use App\Enums\ClientEventType;
 use App\Enums\DueStatus;
 use App\Enums\MilestoneTrigger;
 use App\Models\Due;
@@ -53,6 +55,10 @@ class MarkMilestoneDelivered
                     }
                 }
             });
+
+            app(TimelineWriter::class)->record(ClientEventType::MilestoneDelivered, $due->client_id, $milestone, [
+                'label' => $milestone->label,
+            ]);
 
             return $milestone->refresh();
         });

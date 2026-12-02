@@ -4,9 +4,11 @@ namespace App\Http\Requests\Contracts;
 
 use App\Enums\CategoryKind;
 use App\Enums\ContractType;
+use App\Enums\CurrentPeriodStatus;
 use App\Enums\Cycle;
 use App\Enums\MilestoneTrigger;
 use App\Models\Contract;
+use App\Support\AlgerianDate;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,6 +39,12 @@ class ContractRequest extends FormRequest
             'category_id.prohibited' => __('Only a recurring cost has a category.'),
             'milestones.required' => __('Add at least one milestone: a project is paid in stages.'),
             'milestones.prohibited' => __('Milestones are set when a project is created, and rebalanced from its page.'),
+            'current_period.prohibited' => __('Only a new recurring contract can be an existing subscription.'),
+            'starts_on.before_or_equal' => __('The current period of an existing subscription has already started: choose a date on or before today.'),
+            'ends_on.after_or_equal' => __('The end date must be on or after the start date, and an existing subscription must still run today.'),
+            'paid_before_cents.required_if' => __('Enter the part of the current period that was paid before Khazna.'),
+            'paid_before_cents.lt' => __('A partly paid period was paid less than the full amount. For the full amount choose "Paid before Khazna".'),
+            'paid_before_on.before_or_equal' => __('A payment made before Khazna cannot be dated in the future.'),
         ];
     }
 
@@ -52,6 +60,9 @@ class ContractRequest extends FormRequest
         $type = $existing instanceof Contract ? $existing->type->value : $this->input('type');
         $isCost = $type === ContractType::RecurringCost->value;
         $isProject = $type === ContractType::CustomProject->value;
+        // An existing subscription: created now, but its current period started before today.
+        $existingSubscription = $creating && ! $isProject && $this->filled('current_period');
+        $today = AlgerianDate::today()->toDateString();
 
         return [
             // Optional so existing callers keep creating SaaS renewals; fixed once a contract exists.
@@ -83,8 +94,20 @@ class ContractRequest extends FormRequest
                 $isProject ? 'sometimes' : 'required',
                 Rule::in($isProject ? [Cycle::Once->value] : [Cycle::Monthly->value, Cycle::Quarterly->value, Cycle::Yearly->value]),
             ],
-            'starts_on' => ['required', 'date_format:Y-m-d'],
-            'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
+            'starts_on' => ['required', 'date_format:Y-m-d', ...($existingSubscription ? ['before_or_equal:'.$today] : [])],
+            'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on', ...($existingSubscription ? ['after_or_equal:'.$today] : [])],
+            'current_period' => [
+                $creating && ! $isProject ? 'nullable' : 'prohibited',
+                Rule::enum(CurrentPeriodStatus::class),
+            ],
+            'paid_before_cents' => [
+                'nullable',
+                'required_if:current_period,'.CurrentPeriodStatus::PartlyPaid->value,
+                'integer',
+                'min:1',
+                'lt:amount_cents',
+            ],
+            'paid_before_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$today],
             'auto_renew' => [$isProject ? 'sometimes' : 'required', 'boolean'],
             // Only a project being created has milestones; elsewhere an empty list is the same as none.
             'milestones' => $isProject && $creating

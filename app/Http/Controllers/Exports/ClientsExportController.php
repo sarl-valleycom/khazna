@@ -20,7 +20,7 @@ class ClientsExportController extends Controller
         $this->authorize('viewAny', Client::class);
 
         return Excel::download(
-            new ClientsExport(ClientFiltersData::fromRequest($request), $query),
+            new ClientsExport(ClientFiltersData::fromRequest($request), $query, $this->actor($request)),
             'khazna-clients-'.AlgerianDate::todayString().'.xlsx',
         );
     }

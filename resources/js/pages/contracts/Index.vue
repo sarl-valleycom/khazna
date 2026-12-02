@@ -79,6 +79,15 @@ function openEdit(contract: App.Data.ContractData) {
             description="SaaS renewals, their cycles and their current state."
         >
             <template #actions>
+                <Button
+                    v-if="page.props.auth.user?.abilities['record-history']"
+                    variant="outline"
+                    as-child
+                >
+                    <Link href="/contracts/current-periods">
+                        Periods before Khazna
+                    </Link>
+                </Button>
                 <ExportButton href="/contracts/export" />
                 <Button
                     :disabled="props.clients.length === 0"

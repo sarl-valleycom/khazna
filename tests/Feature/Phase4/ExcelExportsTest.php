@@ -70,7 +70,7 @@ test('the clients export has a bold frozen header and one row per client', funct
         ->and(exportRows($sheet)[0][1])->toBe('Amal Trading')
         ->and(exportRows($sheet)[0][6])->toBe('VIP')
         // Clients have no account manager or office, so the sheet ends at Notes.
-        ->and($sheet->getHighestColumn())->toBe('G');
+        ->and($sheet->getHighestColumn())->toBe('K');
 
     expect($response->headers->get('content-disposition'))->toContain('khazna-clients-');
 });

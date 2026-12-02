@@ -7,6 +7,8 @@ use App\Data\FlashData;
 use App\Data\OfficeOptionData;
 use App\Data\SettingsData;
 use App\Data\UserData;
+use App\Enums\Capability;
+use App\Models\Due;
 use App\Models\Office;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -47,6 +49,12 @@ class HandleInertiaRequests extends Middleware
             'view-salaries' => $user?->can('view-salaries') ?? false,
             'view-attendance' => $user?->can('view-attendance') ?? false,
             'manage-attendance' => $user?->can('manage-attendance') ?? false,
+            // Recording payments made before Khazna: owner and finance.
+            'record-history' => $user?->can('recordHistory', Due::class) ?? false,
+            // Every capability, so the interface asks the same question as the server.
+            ...collect(Capability::cases())->mapWithKeys(fn (Capability $capability): array => [
+                $capability->value => $user?->hasCapability($capability) ?? false,
+            ])->all(),
         ];
 
         $userData = UserData::fromUser($user, $abilities);

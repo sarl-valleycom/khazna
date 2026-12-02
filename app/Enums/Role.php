@@ -10,6 +10,8 @@ enum Role: string
     case Owner = 'owner';
     case Finance = 'finance';
     case AccountManager = 'account_manager';
+    /** Support and developers: clients, their people and their story, never an amount. */
+    case Technical = 'technical';
 
     public function label(): string
     {
@@ -17,7 +19,47 @@ enum Role: string
             self::Owner => 'Owner',
             self::Finance => 'Finance',
             self::AccountManager => 'Account manager',
+            self::Technical => 'Technical',
         };
+    }
+
+    /**
+     * The one place that says what each role may do.
+     *
+     * @return list<Capability>
+     */
+    public function capabilities(): array
+    {
+        return match ($this) {
+            self::Owner => Capability::cases(),
+            self::Finance => [
+                Capability::ClientsView,
+                Capability::ClientsManage,
+                Capability::ClientsImport,
+                Capability::ClientsLegal,
+                Capability::NotesManage,
+                Capability::BillingView,
+                Capability::BillingManage,
+                Capability::CostsManage,
+                Capability::MoneyView,
+                Capability::AttendanceView,
+            ],
+            self::AccountManager => [
+                Capability::ClientsView,
+                Capability::ClientsManage,
+                Capability::NotesManage,
+                Capability::BillingView,
+            ],
+            self::Technical => [
+                Capability::ClientsView,
+                Capability::NotesManage,
+            ],
+        };
+    }
+
+    public function has(Capability $capability): bool
+    {
+        return in_array($capability, $this->capabilities(), true);
     }
 
     /**

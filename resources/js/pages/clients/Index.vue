@@ -1,23 +1,25 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Plus, Trash2, Upload } from '@lucide/vue';
-import InputError from '@/components/InputError.vue';
+import { computed, ref } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { ClipboardCheck, Plus, Trash2, Upload } from '@lucide/vue';
+import ClientFormDialog from '@/components/clients/ClientFormDialog.vue';
+import LifecycleBadge from '@/components/clients/LifecycleBadge.vue';
+import TagChips from '@/components/clients/TagChips.vue';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import ConfirmDialog from '@/components/kit/ConfirmDialog.vue';
 import DataTable from '@/components/kit/DataTable.vue';
-import FilterBar from '@/components/kit/FilterBar.vue';
-import FormDialog from '@/components/kit/FormDialog.vue';
 import ExportButton from '@/components/kit/ExportButton.vue';
+import FilterBar from '@/components/kit/FilterBar.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
-import { useClearErrorsOnEdit } from '@/composables/useClearErrorsOnEdit';
 import type { DataTableColumn } from '@/components/kit/types';
+import { formatDate } from '@/lib/format';
+import { updateQuery } from '@/lib/query';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Clients', href: '/clients' }] },
 });
+
+type Option = { value: string; label: string };
 
 type Props = {
     clients: App.Data.ClientRowData[];
@@ -28,66 +30,47 @@ type Props = {
     direction: 'asc' | 'desc';
     filters: App.Data.ClientFiltersData;
     canImport: boolean;
+    canCreate: boolean;
+    canSeeMoney: boolean;
+    kinds: Option[];
+    lifecycles: Option[];
+    sources: Option[];
+    languages: Option[];
+    allTags: App.Data.TagData[];
+    wilayas: string[];
+    clientOptions: App.Data.ClientOptionData[];
+    canEditLegal: boolean;
 };
 
 const props = defineProps<Props>();
 
-const columns: DataTableColumn[] = [
+const columns = computed<DataTableColumn[]>(() => [
     { key: 'name', label: 'Client', sortable: true },
+    { key: 'lifecycle', label: 'Status', sortable: true },
     { key: 'phoneDisplay', label: 'Phone' },
-    { key: 'email', label: 'Email' },
+    ...(props.canSeeMoney
+        ? [
+              { key: 'openBalance', label: 'Owes', align: 'right' as const },
+              { key: 'nextDueOn', label: 'Next due' },
+          ]
+        : []),
+    { key: 'lastInteractionAt', label: 'Last contact' },
     { key: 'actions', label: '', align: 'right' },
+]);
+
+const missingOptions: Option[] = [
+    { value: 'phone', label: 'No real phone' },
+    { value: 'contacts', label: 'No contact person' },
+    { value: 'nif', label: 'Company without NIF' },
 ];
 
-const dialogOpen = ref(false);
-const editing = ref<App.Data.ClientRowData | null>(null);
-const form = useForm({
-    name: '',
-    contact: '',
-    phone: '',
-    email: '',
-    address: '',
-    notes: '',
-});
-
-useClearErrorsOnEdit(form);
-
+const createOpen = ref(false);
 const deleting = ref<App.Data.ClientRowData | null>(null);
 const deleteOpen = ref(false);
 const deleteProcessing = ref(false);
 
-function openCreate() {
-    editing.value = null;
-    form.reset();
-    form.clearErrors();
-    dialogOpen.value = true;
-}
-
-function openEdit(client: App.Data.ClientRowData) {
-    editing.value = client;
-    form.clearErrors();
-    form.name = client.name;
-    form.contact = client.contact ?? '';
-    form.phone = client.phoneDisplay;
-    form.email = client.email ?? '';
-    form.address = client.address ?? '';
-    form.notes = client.notes ?? '';
-    dialogOpen.value = true;
-}
-
-function submit() {
-    if (editing.value) {
-        form.patch(`/clients/${editing.value.id}`, {
-            preserveScroll: true,
-            onSuccess: () => (dialogOpen.value = false),
-        });
-        return;
-    }
-
-    form.post('/clients', {
-        preserveScroll: true,
-        onSuccess: () => (dialogOpen.value = false),
-    });
+function filter(key: string, value: string) {
+    updateQuery({ [key]: value || null, page: null });
 }
 
 function confirmDelete() {
@@ -103,6 +86,9 @@ function confirmDelete() {
         onFinish: () => (deleteProcessing.value = false),
     });
 }
+
+const selectClass =
+    'h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 </script>
 
 <template>
@@ -111,16 +97,21 @@ function confirmDelete() {
     <div class="flex flex-1 flex-col gap-4 p-4">
         <PageHeader
             title="Clients"
-            description="Search the client list, keep contacts up to date and import a spreadsheet."
+            description="Everyone we work for, the people there, and where each relationship stands."
         >
             <template #actions>
                 <ExportButton href="/clients/export" />
+                <Button v-if="props.canCreate" variant="outline" as-child>
+                    <Link href="/clients/data-quality">
+                        <ClipboardCheck class="mr-1 size-4" /> Data quality
+                    </Link>
+                </Button>
                 <Button v-if="props.canImport" variant="outline" as-child>
                     <Link href="/clients/import">
                         <Upload class="mr-1 size-4" /> Import CSV
                     </Link>
                 </Button>
-                <Button @click="openCreate">
+                <Button v-if="props.canCreate" @click="createOpen = true">
                     <Plus class="mr-1 size-4" /> New client
                 </Button>
             </template>
@@ -128,8 +119,104 @@ function confirmDelete() {
 
         <FilterBar
             :search="props.filters.q"
-            search-placeholder="Search by name or phone"
+            search-placeholder="Name, code, NIF, contact or phone"
         />
+
+        <div class="flex flex-wrap items-center gap-2">
+            <select
+                :class="selectClass"
+                aria-label="Status"
+                :value="props.filters.lifecycle"
+                @change="
+                    filter(
+                        'lifecycle',
+                        ($event.target as HTMLSelectElement).value,
+                    )
+                "
+            >
+                <option value="">Any status</option>
+                <option
+                    v-for="option in props.lifecycles"
+                    :key="option.value"
+                    :value="option.value"
+                >
+                    {{ option.label }}
+                </option>
+            </select>
+            <select
+                v-if="props.allTags.length > 0"
+                :class="selectClass"
+                aria-label="Tag"
+                :value="props.filters.tag ?? ''"
+                @change="
+                    filter('tag', ($event.target as HTMLSelectElement).value)
+                "
+            >
+                <option value="">Any tag</option>
+                <option
+                    v-for="tag in props.allTags"
+                    :key="tag.id"
+                    :value="String(tag.id)"
+                >
+                    {{ tag.name }}
+                </option>
+            </select>
+            <select
+                v-if="props.wilayas.length > 0"
+                :class="selectClass"
+                aria-label="Wilaya"
+                :value="props.filters.wilaya"
+                @change="
+                    filter('wilaya', ($event.target as HTMLSelectElement).value)
+                "
+            >
+                <option value="">Any wilaya</option>
+                <option
+                    v-for="wilaya in props.wilayas"
+                    :key="wilaya"
+                    :value="wilaya"
+                >
+                    {{ wilaya }}
+                </option>
+            </select>
+            <select
+                :class="selectClass"
+                aria-label="Source"
+                :value="props.filters.source"
+                @change="
+                    filter('source', ($event.target as HTMLSelectElement).value)
+                "
+            >
+                <option value="">Any source</option>
+                <option
+                    v-for="option in props.sources"
+                    :key="option.value"
+                    :value="option.value"
+                >
+                    {{ option.label }}
+                </option>
+            </select>
+            <select
+                :class="selectClass"
+                aria-label="Missing data"
+                :value="props.filters.missing"
+                @change="
+                    filter(
+                        'missing',
+                        ($event.target as HTMLSelectElement).value,
+                    )
+                "
+            >
+                <option value="">Complete or not</option>
+                <option
+                    v-for="option in missingOptions"
+                    :key="option.value"
+                    :value="option.value"
+                >
+                    {{ option.label }}
+                </option>
+            </select>
+        </div>
 
         <DataTable
             :data="props.clients"
@@ -139,8 +226,8 @@ function confirmDelete() {
             :per-page="props.perPage"
             :sort="props.sort"
             :direction="props.direction"
-            empty-title="No clients yet"
-            empty-description="Add a client or import your spreadsheet."
+            empty-title="No clients match"
+            empty-description="Change the filters, add a client or import your spreadsheet."
         >
             <template #cell="{ row, column }">
                 <template v-if="column.key === 'name'">
@@ -150,23 +237,55 @@ function confirmDelete() {
                     >
                         {{ row.name }}
                     </Link>
+                    <span class="ml-1.5 text-xs text-muted-foreground">{{
+                        row.code
+                    }}</span>
+                    <TagChips
+                        :tags="(row as App.Data.ClientRowData).tags"
+                        class="mt-1"
+                    />
                 </template>
-                <template v-else-if="column.key === 'email'">
-                    {{ row.email ?? '—' }}
+                <template v-else-if="column.key === 'lifecycle'">
+                    <LifecycleBadge
+                        :lifecycle="String(row.lifecycle)"
+                        :label="String(row.lifecycleLabel)"
+                    />
+                </template>
+                <template v-else-if="column.key === 'phoneDisplay'">
+                    {{ row.phoneDisplay ?? '—' }}
+                </template>
+                <template v-else-if="column.key === 'openBalance'">
+                    <span
+                        :class="
+                            Number(row.openBalanceCents) > 0
+                                ? 'font-medium'
+                                : 'text-muted-foreground'
+                        "
+                    >
+                        {{ row.openBalanceFormatted ?? '—' }}
+                    </span>
+                </template>
+                <template v-else-if="column.key === 'nextDueOn'">
+                    {{
+                        row.nextDueOn ? formatDate(String(row.nextDueOn)) : '—'
+                    }}
+                </template>
+                <template v-else-if="column.key === 'lastInteractionAt'">
+                    {{
+                        row.lastInteractionAt
+                            ? formatDate(String(row.lastInteractionAt))
+                            : '—'
+                    }}
                 </template>
                 <template v-else-if="column.key === 'actions'">
                     <div class="flex justify-end gap-1">
                         <Button variant="ghost" size="sm" as-child>
-                            <Link :href="`/clients/${row.id}`">View</Link>
+                            <Link :href="`/clients/${row.id}`">Open</Link>
                         </Button>
                         <Button
-                            variant="outline"
-                            size="sm"
-                            @click="openEdit(row as App.Data.ClientRowData)"
-                        >
-                            Edit
-                        </Button>
-                        <Button
+                            v-if="
+                                (row as App.Data.ClientRowData).abilities.delete
+                            "
                             variant="ghost"
                             size="icon-sm"
                             class="text-destructive"
@@ -185,61 +304,21 @@ function confirmDelete() {
         </DataTable>
     </div>
 
-    <FormDialog
-        v-model:open="dialogOpen"
-        :title="editing ? 'Edit client' : 'New client'"
-        :processing="form.processing"
-        :errors="form.errors"
-        :inline-fields="['name', 'phone', 'email']"
-        @submit="submit"
-    >
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div class="space-y-2">
-                <Label for="client-name">Name</Label>
-                <Input id="client-name" v-model="form.name" />
-                <InputError :message="form.errors.name" />
-            </div>
-            <div class="space-y-2">
-                <Label for="client-contact">Contact person</Label>
-                <Input id="client-contact" v-model="form.contact" />
-            </div>
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div class="space-y-2">
-                <Label for="client-phone">Phone</Label>
-                <Input
-                    id="client-phone"
-                    v-model="form.phone"
-                    inputmode="tel"
-                    placeholder="0550 12 34 56"
-                />
-                <InputError :message="form.errors.phone" />
-            </div>
-            <div class="space-y-2">
-                <Label for="client-email">Email</Label>
-                <Input id="client-email" v-model="form.email" type="email" />
-                <InputError :message="form.errors.email" />
-            </div>
-        </div>
-        <div class="space-y-2">
-            <Label for="client-address">Address</Label>
-            <Input id="client-address" v-model="form.address" />
-        </div>
-        <div class="space-y-2">
-            <Label for="client-notes">Notes</Label>
-            <textarea
-                id="client-notes"
-                v-model="form.notes"
-                rows="3"
-                class="flex min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            />
-        </div>
-    </FormDialog>
+    <ClientFormDialog
+        v-model:open="createOpen"
+        :kinds="props.kinds"
+        :sources="props.sources"
+        :languages="props.languages"
+        :all-tags="props.allTags"
+        :wilayas="props.wilayas"
+        :client-options="props.clientOptions"
+        :can-edit-legal="props.canEditLegal"
+    />
 
     <ConfirmDialog
         v-model:open="deleteOpen"
         title="Delete client"
-        :description="`Soft-delete ${deleting?.name ?? 'this client'}? Their history stays in the audit log.`"
+        :description="`Soft-delete ${deleting?.name ?? 'this client'}? Their history stays.`"
         confirm-label="Delete"
         destructive
         :processing="deleteProcessing"

@@ -32,7 +32,8 @@ class AccountRequest extends FormRequest
                     ->where('office_id', $creating ? $this->integer('office_id') : $account->office_id)
                     ->ignore($creating ? null : $account->id),
             ],
-            'type' => ['required', Rule::enum(AccountType::class)],
+            // History accounts are created by Khazna only, never typed in.
+            'type' => ['required', Rule::enum(AccountType::class)->except(AccountType::Historical)],
             'opening_balance_cents' => ['required', 'integer', 'between:-100000000000000,100000000000000'],
             'opening_date' => ['required', 'date_format:Y-m-d'],
             'active' => ['sometimes', 'boolean'],

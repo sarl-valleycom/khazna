@@ -2,6 +2,8 @@
 
 namespace App\Actions\Clients;
 
+use App\Actions\Timeline\TimelineWriter;
+use App\Enums\ClientEventType;
 use App\Models\Client;
 use Illuminate\Support\Facades\DB;
 
@@ -33,7 +35,11 @@ class ImportClients
                     continue;
                 }
 
-                Client::query()->create($row);
+                $client = Client::query()->create($row);
+                app(TimelineWriter::class)->record(ClientEventType::ClientAdded, $client, $client, [
+                    'name' => $client->name,
+                    'imported' => true,
+                ]);
                 $known[$row['phone']] = true;
                 $imported++;
             }

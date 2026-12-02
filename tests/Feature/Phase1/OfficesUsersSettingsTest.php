@@ -91,7 +91,7 @@ test('the user screen lists roles and offices for the owner', function () {
             ->component('admin/Users')
             ->has('users', 1)
             ->has('offices', 1)
-            ->has('roles', 3)
+            ->has('roles', 4)
             ->where('users.0.id', $owner->id));
 });
 

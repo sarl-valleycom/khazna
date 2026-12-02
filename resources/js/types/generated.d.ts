@@ -38,6 +38,17 @@ declare namespace App {
             runningCents: number;
             runningFormatted: string;
         };
+        export type AttachmentData = {
+            id: number;
+            kind: App.Enums.AttachmentKind;
+            kindLabel: string;
+            name: string;
+            mime: string;
+            sizeBytes: number;
+            uploadedBy: string | null;
+            uploadedAt: string;
+            canDelete: boolean;
+        };
         export type AttendanceEmployeeOptionData = {
             id: number;
             name: string;
@@ -119,11 +130,39 @@ declare namespace App {
             user: App.Data.UserData | null;
             role: App.Enums.Role | null;
         };
+        export type ClientEventData = {
+            id: number;
+            type: App.Enums.ClientEventType;
+            typeLabel: string;
+            category: App.Enums.EventCategory;
+            importance: number;
+            occurredAt: string;
+            dateLabel: string;
+            year: number;
+            month: string;
+            actorName: string | null;
+            actorType: App.Enums.ActorType;
+            summary: string;
+            body: string | null;
+            link: string | null;
+            pinned: boolean;
+            recordedLater: string | null;
+            redacted: boolean;
+            abilities: {
+                pin: boolean;
+                redact: boolean;
+            };
+        };
         export type ClientFiltersData = {
             q: string;
             sort: string;
             direction: string;
             perPage: number;
+            lifecycle: string;
+            tag: number | null;
+            wilaya: string;
+            source: string;
+            missing: string;
         };
         export type ClientImportPreviewData = {
             token: string;
@@ -141,15 +180,30 @@ declare namespace App {
             phoneDisplay: string | null;
             reason: string | null;
         };
-        export type ClientRowData = {
+        export type ClientOptionData = {
             id: number;
             name: string;
+            code: string | null;
+        };
+        export type ClientRowData = {
+            id: number;
+            code: string | null;
+            name: string;
+            legalName: string | null;
+            lifecycle: App.Enums.ClientLifecycle;
+            lifecycleLabel: string;
             contact: string | null;
-            phone: string;
-            phoneDisplay: string;
+            phone: string | null;
+            phoneDisplay: string | null;
             email: string | null;
             address: string | null;
             notes: string | null;
+            wilaya: string | null;
+            tags: App.Data.TagData[];
+            openBalanceCents: number | null;
+            openBalanceFormatted: string | null;
+            nextDueOn: string | null;
+            lastInteractionAt: string | null;
             abilities: {
                 view: boolean;
                 update: boolean;
@@ -158,19 +212,65 @@ declare namespace App {
         };
         export type ClientShowData = {
             id: number;
+            code: string | null;
             name: string;
+            legalName: string | null;
+            kind: App.Enums.ClientKind;
+            kindLabel: string;
+            lifecycle: App.Enums.ClientLifecycle;
+            lifecycleLabel: string;
+            clientSince: string | null;
+            clientSincePrecision: App.Enums.DatePrecision | null;
+            clientSinceLabel: string | null;
+            source: App.Enums.ClientSource | null;
+            sourceLabel: string | null;
+            referredBy: App.Data.ClientOptionData | null;
+            parent: App.Data.ClientOptionData | null;
+            industry: string | null;
             contact: string | null;
-            phone: string;
-            phoneDisplay: string;
+            phone: string | null;
+            phoneDisplay: string | null;
             email: string | null;
             address: string | null;
+            wilaya: string | null;
+            city: string | null;
+            website: string | null;
+            preferredLanguage: App.Enums.Language;
+            legal: {
+                nif: string | null;
+                nis: string | null;
+                rc: string | null;
+                ai: string | null;
+                rib: string | null;
+            } | null;
             notes: string | null;
+            tags: App.Data.TagData[];
             createdAt: string;
             abilities: {
-                view: boolean;
                 update: boolean;
                 delete: boolean;
+                annotate: boolean;
+                viewLegal: boolean;
+                viewBilling: boolean;
+                recordHistory: boolean;
+                moderateTimeline: boolean;
             };
+        };
+        export type ContactData = {
+            id: number;
+            name: string;
+            jobTitle: string | null;
+            isPrimary: boolean;
+            isBilling: boolean;
+            isTechnical: boolean;
+            isDecisionMaker: boolean;
+            phone: string | null;
+            phoneDisplay: string | null;
+            phoneIsWhatsapp: boolean;
+            email: string | null;
+            preferredLanguage: App.Enums.Language | null;
+            notes: string | null;
+            leftOn: string | null;
         };
         export type ContractClientOptionData = {
             id: number;
@@ -227,6 +327,17 @@ declare namespace App {
             createdAt: string;
             status: App.Enums.CorrectionStatus;
             statusLabel: string;
+        };
+        export type CurrentPeriodRowData = {
+            contractId: number;
+            partyName: string;
+            typeLabel: string;
+            direction: App.Enums.Direction;
+            amountCents: number;
+            amountFormatted: string;
+            cycleLabel: string;
+            periodStart: string;
+            periodEnd: string;
         };
         export type DemoDueRowData = {
             id: number;
@@ -297,6 +408,7 @@ declare namespace App {
                 postpone: boolean;
                 cancel: boolean;
                 pay: boolean;
+                settleBeforeKhazna: boolean;
                 remind: boolean;
                 advance: boolean;
             };
@@ -348,6 +460,22 @@ declare namespace App {
             weekday: string;
             label: string;
         };
+        export type InteractionData = {
+            id: number;
+            clientId: number;
+            clientName: string;
+            contactName: string | null;
+            channel: App.Enums.InteractionChannel;
+            channelLabel: string;
+            direction: App.Enums.InteractionDirection;
+            occurredAt: string;
+            summary: string;
+            details: string | null;
+            followUpOn: string | null;
+            followUpUserName: string | null;
+            followUpOverdue: boolean;
+            followUpDone: boolean;
+        };
         export type LeaveEntryData = {
             id: number;
             employeeId: number;
@@ -390,6 +518,20 @@ declare namespace App {
             daysOff: number;
             notChecked: number;
             sessionsUrl: string;
+        };
+        export type NoteData = {
+            id: number;
+            kind: App.Enums.NoteKind;
+            kindLabel: string;
+            body: string;
+            pinned: boolean;
+            authorName: string | null;
+            createdAt: string;
+            edited: boolean;
+            abilities: {
+                update: boolean;
+                delete: boolean;
+            };
         };
         export type OfficeOptionData = {
             id: number;
@@ -459,6 +601,11 @@ declare namespace App {
             salaryDueDay: number;
             milestonePaymentTermDays: number;
             weekStartOptions: Record<string, string>;
+        };
+        export type TagData = {
+            id: number;
+            name: string;
+            color: string;
         };
         export type TriageFiltersData = {
             tab: string;
@@ -550,17 +697,83 @@ declare namespace App {
         };
     }
     namespace Enums {
-        export type AccountType = "cash" | "ccp" | "bank" | "other";
+        export type AccountType =
+            "cash" | "ccp" | "bank" | "other" | "historical";
+        export type ActorType = "user" | "system" | "import";
         export type AdjustmentType = "advance" | "bonus" | "deduction";
+        export type AttachmentKind =
+            | "contract_scan"
+            | "spec"
+            | "design"
+            | "screenshot"
+            | "document"
+            | "other";
         export type AttendanceReviewStatus = "ok" | "needs_review" | "approved";
         export type AttendanceSource = "discord" | "web" | "admin";
         export type AttendanceStatus = "open" | "closed" | "auto_closed";
+        export type Capability =
+            | "clients.view"
+            | "clients.manage"
+            | "clients.import"
+            | "clients.legal"
+            | "notes.manage"
+            | "billing.view"
+            | "billing.manage"
+            | "costs.manage"
+            | "money.view"
+            | "money.admin"
+            | "attendance.view"
+            | "team.manage"
+            | "users.manage"
+            | "offices.manage"
+            | "settings.manage"
+            | "audit.view";
         export type CategoryKind = "cost" | "income";
+        export type ClientEventType =
+            | "client.added"
+            | "client.updated"
+            | "client.lifecycle_changed"
+            | "history.milestone"
+            | "contact.added"
+            | "contact.updated"
+            | "contact.left"
+            | "file.attached"
+            | "note.added"
+            | "decision.recorded"
+            | "warning.added"
+            | "interaction.logged"
+            | "follow_up.completed"
+            | "reminder.sent"
+            | "contract.created"
+            | "contract.amended"
+            | "contract.status_changed"
+            | "due.created"
+            | "due.postponed"
+            | "due.canceled"
+            | "due.overdue"
+            | "payment.recorded"
+            | "payment.reversed"
+            | "history.payments_imported"
+            | "milestone.delivered"
+            | "milestone.requested";
+        export type ClientKind = "company" | "individual";
+        export type ClientLifecycle = "prospect" | "active" | "former";
+        export type ClientSource =
+            | "referral"
+            | "crm"
+            | "website"
+            | "social"
+            | "walk_in"
+            | "existing"
+            | "other";
         export type ContractStatus = "active" | "paused" | "canceled";
         export type ContractType =
             "saas_renewal" | "custom_project" | "recurring_cost";
         export type CorrectionStatus = "pending" | "approved" | "rejected";
+        export type CurrentPeriodStatus =
+            "paid_before_khazna" | "partly_paid" | "unpaid";
         export type Cycle = "monthly" | "quarterly" | "yearly" | "once";
+        export type DatePrecision = "exact" | "day" | "month" | "year";
         export type Direction = "in" | "out";
         export type DueKind =
             "saas" | "project" | "salary" | "expense" | "other";
@@ -568,11 +781,40 @@ declare namespace App {
         export type EmployeeStatus = "active" | "inactive";
         export type EmploymentType =
             "fixed_monthly" | "hourly" | "part_time" | "freelancer";
+        export type EventAudience = "general" | "billing" | "vault" | "owner";
+        export type EventCategory =
+            | "relationship"
+            | "communication"
+            | "billing"
+            | "service"
+            | "technical"
+            | "support"
+            | "commercial"
+            | "internal";
+        export type InteractionChannel =
+            | "call"
+            | "whatsapp"
+            | "email"
+            | "meeting"
+            | "visit"
+            | "sms"
+            | "other";
+        export type InteractionDirection = "inbound" | "outbound";
+        export type InteractionOutcome =
+            "positive" | "neutral" | "negative" | "no_answer";
+        export type Language = "fr" | "ar" | "en";
         export type LeaveStatus = "pending" | "approved" | "rejected";
         export type LeaveType = "paid" | "unpaid" | "sick";
         export type MilestoneTrigger = "date" | "delivery";
+        export type NoteKind = "note" | "decision" | "warning" | "runbook";
         export type PaymentMethod =
-            "cash" | "ccp" | "baridimob" | "bank_transfer" | "other";
-        export type Role = "owner" | "finance" | "account_manager";
+            | "cash"
+            | "ccp"
+            | "baridimob"
+            | "bank_transfer"
+            | "other"
+            | "historical";
+        export type Role =
+            "owner" | "finance" | "account_manager" | "technical";
     }
 }

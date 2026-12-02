@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Models\Payment;
 use App\Models\User;
 
@@ -15,7 +16,7 @@ class PaymentPolicy
     /** Only the owner or finance may reverse, and only within their scope. */
     public function reverse(User $user, Payment $payment): bool
     {
-        return ($user->isOwner() || $user->isFinance())
+        return $user->hasCapability(Capability::BillingManage)
             && $this->canSee($user, $payment)
             && ! $payment->isReversed();
     }
@@ -37,7 +38,7 @@ class PaymentPolicy
             return false;
         }
 
-        return ! $user->isAccountManager()
-            || $due->hasLiveClient();
+        return $user->hasCapability(Capability::BillingView)
+            && ($user->hasCapability(Capability::BillingManage) || $due->hasLiveClient());
     }
 }

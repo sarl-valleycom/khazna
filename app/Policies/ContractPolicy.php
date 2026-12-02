@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Models\Contract;
 use App\Models\User;
 
@@ -9,7 +10,7 @@ class ContractPolicy
 {
     public function viewAny(User $user): bool
     {
-        return true;
+        return $user->hasCapability(Capability::BillingView);
     }
 
     public function view(User $user, Contract $contract): bool
@@ -19,7 +20,7 @@ class ContractPolicy
 
     public function create(User $user): bool
     {
-        return true;
+        return $user->hasCapability(Capability::BillingView);
     }
 
     public function update(User $user, Contract $contract): bool
@@ -41,7 +42,7 @@ class ContractPolicy
     /** Contracts are company-wide; account managers only deal with live clients' contracts. */
     private function canSee(User $user, Contract $contract): bool
     {
-        return ! $user->isAccountManager()
-            || $contract->hasLiveClient();
+        return $user->hasCapability(Capability::BillingView)
+            && ($user->hasCapability(Capability::BillingManage) || $contract->hasLiveClient());
     }
 }

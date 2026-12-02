@@ -104,9 +104,9 @@ test('a milestone waiting for delivery has no date, is never overdue and sits in
     // The client page still lists it, labelled as waiting.
     $this->actingAs($owner)->get(route('clients.show', $client))
         ->assertInertia(fn (Assert $page) => $page
-            ->has('openDues', 1)
-            ->where('openDues.0.dueOn', null)
-            ->where('openDues.0.isOverdue', false));
+            ->has('billing.openDues', 1)
+            ->where('billing.openDues.0.dueOn', null)
+            ->where('billing.openDues.0.isOverdue', false));
 });
 
 test('salary dues are visible to people with the salary permission and to nobody else', function () {

@@ -2,6 +2,8 @@
 
 namespace App\Actions\Dues;
 
+use App\Actions\Timeline\TimelineWriter;
+use App\Enums\ClientEventType;
 use App\Models\Due;
 use App\Models\User;
 use App\Support\AlgerianDate;
@@ -55,12 +57,19 @@ class PostponeDue
                 'due_on' => $newDate->toDateString(),
             ]));
 
-            $due->postponements()->create([
+            $postponement = $due->postponements()->create([
                 'old_due_on' => $oldDueOn,
                 'new_due_on' => $newDate->toDateString(),
                 'reason' => $reason,
                 'user_id' => $user->id,
             ]);
+
+            app(TimelineWriter::class)->record(ClientEventType::DuePostponed, $due->client_id, $due, [
+                'from' => $oldDueOn,
+                'to' => $newDate->toDateString(),
+                'reason' => $reason,
+                'amount_cents' => $due->amount_due_cents,
+            ], actor: $user);
 
             return $due->refresh();
         });

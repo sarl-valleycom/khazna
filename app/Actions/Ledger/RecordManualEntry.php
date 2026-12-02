@@ -46,7 +46,7 @@ class RecordManualEntry
 
         try {
             return DB::transaction(function () use ($actor, $accountId, $direction, $amountCents, $on, $categoryId, $description, $stored): ManualEntry {
-                $account = Account::query()->visibleTo($actor)->where('active', true)->lockForUpdate()->find($accountId)
+                $account = Account::query()->withoutHistory()->visibleTo($actor)->where('active', true)->lockForUpdate()->find($accountId)
                     ?? throw ValidationException::withMessages(['account_id' => __('Choose one of the accounts available to you.')]);
 
                 // Money in is filed under an income category, money out under a cost one.

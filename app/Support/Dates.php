@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Enums\DatePrecision;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 /** Strict parsing for dates that arrive in a URL or a form. A value that is not a real date is not a date. */
 final class Dates
@@ -40,5 +42,21 @@ final class Dates
         $month = CarbonImmutable::parse($value.'-01', AlgerianDate::TZ)->startOfMonth();
 
         return $month->gt($current) ? $current : $month;
+    }
+
+    /**
+     * A date shown as precisely as it is known: "13 Nov 2026", "Nov 2026" or "2026".
+     * Exact moments include the Algiers time.
+     */
+    public static function withPrecision(CarbonInterface $date, DatePrecision $precision): string
+    {
+        $local = CarbonImmutable::instance($date)->setTimezone('Africa/Algiers');
+
+        return match ($precision) {
+            DatePrecision::Exact => $local->format('d M Y, H:i'),
+            DatePrecision::Day => $local->format('d M Y'),
+            DatePrecision::Month => $local->format('M Y'),
+            DatePrecision::Year => $local->format('Y'),
+        };
     }
 }

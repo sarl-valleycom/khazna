@@ -274,9 +274,9 @@ test('a client page lists its visible contracts', function () {
     $this->get(route('clients.show', $client))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('contracts', 1)
-            ->where('contracts.0.id', $contract->id)
-            ->where('contracts.0.clientName', $client->name));
+            ->has('billing.contracts', 1)
+            ->where('billing.contracts.0.id', $contract->id)
+            ->where('billing.contracts.0.clientName', $client->name));
 });
 
 test('contracts cannot be permanently deleted', function () {

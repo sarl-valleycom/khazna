@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Enums\Direction;
 use App\Models\Due;
 use App\Models\User;
@@ -10,7 +11,7 @@ class DuePolicy
 {
     public function viewAny(User $user): bool
     {
-        return true;
+        return $user->hasCapability(Capability::BillingView);
     }
 
     public function view(User $user, Due $due): bool
@@ -20,7 +21,7 @@ class DuePolicy
 
     public function create(User $user): bool
     {
-        return true;
+        return $user->hasCapability(Capability::BillingView);
     }
 
     public function postpone(User $user, Due $due): bool
@@ -28,10 +29,24 @@ class DuePolicy
         return $this->canSee($user, $due) && $due->status->isOpen();
     }
 
-    /** Every role may record a payment on a due it can see. */
+    /** Anyone who sees a due may record a payment on it. */
     public function pay(User $user, Due $due): bool
     {
         return $this->canSee($user, $due) && $due->status->isOpen();
+    }
+
+    /**
+     * Recording that money was paid before Khazna closes a due without any cash moving,
+     * so it is kept to the people who answer for the books: the owner and finance.
+     */
+    public function recordHistory(User $user): bool
+    {
+        return $user->hasCapability(Capability::BillingManage);
+    }
+
+    public function settleBeforeKhazna(User $user, Due $due): bool
+    {
+        return $this->recordHistory($user) && $this->pay($user, $due);
     }
 
     /** A reminder asks a client to pay us, so it only exists for money coming in. */
@@ -54,7 +69,7 @@ class DuePolicy
             return false;
         }
 
-        return ! $user->isAccountManager()
-            || $due->hasLiveClient();
+        return $user->hasCapability(Capability::BillingView)
+            && ($user->hasCapability(Capability::BillingManage) || $due->hasLiveClient());
     }
 }

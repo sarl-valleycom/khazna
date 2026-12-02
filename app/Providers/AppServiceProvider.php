@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Actions\Timeline\TimelineWriter;
+use App\Enums\Capability;
 use App\Models\User;
 use App\Support\AuditContext;
 use App\Support\SettingsStore;
@@ -22,6 +24,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(AuditContext::class);
         $this->app->scoped(SettingsStore::class);
+        $this->app->scoped(TimelineWriter::class);
     }
 
     /**
@@ -32,13 +35,14 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
 
         Gate::define('view-attendance', fn (User $user): bool => $user->canViewAttendance());
-        Gate::define('manage-attendance', fn (User $user): bool => $user->isOwner());
-        Gate::define('manage-attendance-codes', fn (User $user): bool => $user->isOwner());
+        Gate::define('manage-attendance', fn (User $user): bool => $user->hasCapability(Capability::TeamManage));
+        Gate::define('manage-attendance-codes', fn (User $user): bool => $user->hasCapability(Capability::TeamManage));
         Gate::define('view-salaries', fn (User $user): bool => $user->canViewSalaries());
-        Gate::define('view-audit-log', fn (User $user): bool => $user->isOwner());
-        Gate::define('view-dev-tools', fn (User $user): bool => $user->isOwner());
-        Gate::define('view-forecast', fn (User $user): bool => $user->isOwner() || $user->isFinance());
-        Gate::define('view-reports', fn (User $user): bool => $user->isOwner() || $user->isFinance());
+        Gate::define('view-audit-log', fn (User $user): bool => $user->hasCapability(Capability::AuditView));
+        Gate::define('view-dev-tools', fn (User $user): bool => $user->hasCapability(Capability::SettingsManage));
+        Gate::define('view-forecast', fn (User $user): bool => $user->hasCapability(Capability::MoneyView));
+        Gate::define('view-reports', fn (User $user): bool => $user->hasCapability(Capability::MoneyView));
+        Gate::define('view-billing', fn (User $user): bool => $user->hasCapability(Capability::BillingView));
     }
 
     /**

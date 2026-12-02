@@ -79,7 +79,7 @@ class AddAdjustment
             throw ValidationException::withMessages(['paid_on' => __('The payment date cannot be in the future.')]);
         }
 
-        $account = Account::query()
+        $account = Account::query()->withoutHistory()
             ->visibleTo($actor)
             ->where('active', true)
             ->lockForUpdate()

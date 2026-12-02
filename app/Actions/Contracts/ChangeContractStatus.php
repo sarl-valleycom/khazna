@@ -2,9 +2,12 @@
 
 namespace App\Actions\Contracts;
 
+use App\Actions\Clients\RefreshClientLifecycle;
 use App\Actions\Dues\CancelOpenFutureDues;
 use App\Actions\Dues\GenerateDues;
 use App\Actions\Milestones\ReviveMilestoneDues;
+use App\Actions\Timeline\TimelineWriter;
+use App\Enums\ClientEventType;
 use App\Enums\ContractStatus;
 use App\Enums\ContractType;
 use App\Models\Contract;
@@ -18,6 +21,8 @@ class ChangeContractStatus
         private readonly CancelOpenFutureDues $cancelDues,
         private readonly GenerateDues $generateDues,
         private readonly ReviveMilestoneDues $reviveMilestones,
+        private readonly TimelineWriter $timeline,
+        private readonly RefreshClientLifecycle $lifecycle,
     ) {}
 
     public function handle(Contract $contract, ContractStatus $target, ?string $reason): Contract
@@ -38,9 +43,21 @@ class ChangeContractStatus
         }
 
         DB::transaction(function () use ($contract, $target, $reason): void {
+            $previous = $contract->status;
+
             app(AuditContext::class)->withReason($reason, fn () => $contract->update([
                 'status' => $target,
             ]));
+
+            $this->timeline->record(ClientEventType::ContractStatusChanged, $contract->client_id, $contract, [
+                'from' => $previous->value,
+                'to' => match ($target) {
+                    ContractStatus::Active => 'resumed',
+                    ContractStatus::Paused => 'paused',
+                    ContractStatus::Canceled => 'canceled',
+                },
+                'reason' => $reason,
+            ]);
 
             if ($target === ContractStatus::Active) {
                 if ($contract->type === ContractType::CustomProject) {
@@ -48,11 +65,14 @@ class ChangeContractStatus
                 } else {
                     $this->generateDues->forContract($contract, revive: true);
                 }
-
-                return;
+            } else {
+                $this->cancelDues->handle($contract, (string) $reason);
             }
 
-            $this->cancelDues->handle($contract, (string) $reason);
+            // Last, so the timeline reads in order: what changed, then where the client now stands.
+            if ($contract->client_id !== null) {
+                $this->lifecycle->handle($contract->client_id);
+            }
         });
 
         return $contract->refresh();

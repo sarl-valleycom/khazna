@@ -13,6 +13,9 @@ enum PaymentMethod: string
     case BankTransfer = 'bank_transfer';
     case Other = 'other';
 
+    /** A payment made before Khazna existed. Only ever recorded into a History account. */
+    case Historical = 'historical';
+
     public function label(): string
     {
         return match ($this) {
@@ -21,7 +24,18 @@ enum PaymentMethod: string
             self::Baridimob => 'BaridiMob',
             self::BankTransfer => 'Bank transfer',
             self::Other => 'Other',
+            self::Historical => 'Paid before Khazna',
         };
+    }
+
+    /**
+     * The methods a person picks when recording a payment. "Paid before Khazna" has its own action.
+     *
+     * @return list<self>
+     */
+    public static function recordable(): array
+    {
+        return [self::Cash, self::Ccp, self::Baridimob, self::BankTransfer, self::Other];
     }
 
     /** @return list<string> */

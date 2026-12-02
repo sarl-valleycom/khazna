@@ -31,7 +31,7 @@ class SaveReconciliation
         }
 
         return DB::transaction(function () use ($actor, $accountId, $on, $countedCents, $note, $recordDifference, $reason): Reconciliation {
-            $account = Account::query()->visibleTo($actor)->where('active', true)->lockForUpdate()->find($accountId)
+            $account = Account::query()->withoutHistory()->visibleTo($actor)->where('active', true)->lockForUpdate()->find($accountId)
                 ?? throw ValidationException::withMessages(['account_id' => __('Choose one of the accounts available to you.')]);
 
             if ($on->toDateString() < $account->opening_date->toDateString()) {
@@ -69,7 +69,7 @@ class SaveReconciliation
     {
         return DB::transaction(function () use ($actor, $reconciliation, $reason): Reconciliation {
             $reconciliation = Reconciliation::query()->lockForUpdate()->findOrFail($reconciliation->id);
-            $account = Account::query()->visibleTo($actor)->lockForUpdate()->find($reconciliation->account_id)
+            $account = Account::query()->withoutHistory()->visibleTo($actor)->lockForUpdate()->find($reconciliation->account_id)
                 ?? throw ValidationException::withMessages(['account_id' => __('Choose one of the accounts available to you.')]);
 
             if ($reconciliation->adjustment_entry_id !== null || $reconciliation->difference_cents === 0) {

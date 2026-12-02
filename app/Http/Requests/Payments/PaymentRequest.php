@@ -26,7 +26,8 @@ class PaymentRequest extends FormRequest
         return [
             'amount_cents' => ['required', 'integer', 'min:1', 'max:100000000000000'],
             'account_id' => ['required', 'integer'],
-            'method' => ['required', Rule::enum(PaymentMethod::class)],
+            // "Paid before Khazna" has its own action and only goes into the History account.
+            'method' => ['required', Rule::enum(PaymentMethod::class)->except(PaymentMethod::Historical)],
             'paid_on' => ['required', 'date_format:Y-m-d'],
             'reference' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:1000'],

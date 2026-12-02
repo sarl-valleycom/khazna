@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Capability;
 use App\Enums\Direction;
 use App\Enums\DueKind;
 use App\Enums\DueStatus;
@@ -136,9 +137,16 @@ class Due extends Model
             $query->whereNull($this->qualifyColumn('employee_id'));
         }
 
+        // Without billing access no due is visible at all.
+        if (! $user->hasCapability(Capability::BillingView)) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
         // Account managers deal with clients only: no supplier or expense dues, and
         // nothing of a deleted client.
-        if ($user->role === Role::AccountManager) {
+        if (! $user->hasCapability(Capability::CostsManage)) {
             $query->whereHas('client');
         }
     }
