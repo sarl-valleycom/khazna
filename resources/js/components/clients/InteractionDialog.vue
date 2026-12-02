@@ -23,7 +23,8 @@ const props = withDefaults(defineProps<Props>(), { initialChannel: 'call' });
 const open = defineModel<boolean>('open', { default: false });
 const page = usePage();
 
-const form = useForm({
+// Inertia keeps the last saved values as defaults: always start from a blank form.
+const blank = () => ({
     channel: 'call',
     direction: 'outbound',
     contact_id: '' as string,
@@ -34,6 +35,7 @@ const form = useForm({
     follow_up_on: null as string | null,
     follow_up_user_id: '' as string,
 });
+const form = useForm(blank());
 
 const current = computed(() =>
     props.contacts.filter((contact) => contact.leftOn === null),
@@ -44,6 +46,7 @@ watch(open, (value) => {
         return;
     }
 
+    form.defaults(blank());
     form.reset();
     form.clearErrors();
     form.channel = props.initialChannel;

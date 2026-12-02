@@ -16,7 +16,8 @@ type Props = {
 const props = withDefaults(defineProps<Props>(), { contact: null });
 const open = defineModel<boolean>('open', { default: false });
 
-const form = useForm({
+// Inertia keeps the last saved values as defaults: always start from a blank form.
+const blank = () => ({
     name: '',
     job_title: '',
     phone: '',
@@ -29,6 +30,7 @@ const form = useForm({
     is_decision_maker: false,
     notes: '',
 });
+const form = useForm(blank());
 
 const editing = computed(() => props.contact !== null);
 
@@ -37,6 +39,7 @@ watch(open, (value) => {
         return;
     }
 
+    form.defaults(blank());
     form.reset();
     form.clearErrors();
     const contact = props.contact;

@@ -42,7 +42,8 @@ return new class extends Migration
             $table->softDeletes();
 
             $table->index(['client_id', 'occurred_at']);
-            $table->index(['follow_up_user_id', 'follow_up_done_at', 'follow_up_on']);
+            // Named explicitly: the generated name is longer than MySQL's 64-character limit.
+            $table->index(['follow_up_user_id', 'follow_up_done_at', 'follow_up_on'], 'interactions_follow_ups_index');
         });
     }
 

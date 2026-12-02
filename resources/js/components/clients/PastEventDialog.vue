@@ -12,15 +12,18 @@ type Props = { clientId: number };
 const props = defineProps<Props>();
 const open = defineModel<boolean>('open', { default: false });
 
-const form = useForm({
+// Inertia keeps the last saved values as defaults: always start from a blank form.
+const blank = () => ({
     title: '',
     description: '',
     date: null as string | null,
     precision: 'year',
 });
+const form = useForm(blank());
 
 watch(open, (value) => {
     if (value) {
+        form.defaults(blank());
         form.reset();
         form.clearErrors();
     }

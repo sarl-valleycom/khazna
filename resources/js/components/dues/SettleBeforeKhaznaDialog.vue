@@ -17,17 +17,20 @@ const open = defineModel<boolean>('open', { default: false });
 const page = usePage();
 const today = computed(() => toCalendarDate(new Date()));
 
-const form = useForm({
+// Inertia keeps the last saved values as defaults: always start from a blank form.
+const blank = () => ({
     amount_cents: null as number | null,
     paid_on: null as string | null,
     notes: '',
 });
+const form = useForm(blank());
 
 watch(open, (value) => {
     if (!value) {
         return;
     }
 
+    form.defaults(blank());
     form.reset();
     form.clearErrors();
     form.amount_cents = props.due.remainingCents;

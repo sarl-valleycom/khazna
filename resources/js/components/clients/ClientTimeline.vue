@@ -173,6 +173,7 @@ const redactForm = useForm({ reason: '' });
 
 function openRedact(event: App.Data.ClientEventData) {
     redacting.value = event;
+    redactForm.defaults({ reason: '' });
     redactForm.reset();
     redactForm.clearErrors();
     redactOpen.value = true;

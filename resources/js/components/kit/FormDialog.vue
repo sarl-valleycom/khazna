@@ -74,7 +74,11 @@ function onSubmit() {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent :class="wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'">
+        <!-- Long forms scroll inside the dialog, so the buttons stay reachable on any screen. -->
+        <DialogContent
+            class="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+            :class="wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'"
+        >
             <form
                 class="space-y-4"
                 @submit.prevent="onSubmit"

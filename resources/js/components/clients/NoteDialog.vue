@@ -15,10 +15,13 @@ type Props = {
 const props = withDefaults(defineProps<Props>(), { initialKind: 'note' });
 const open = defineModel<boolean>('open', { default: false });
 
-const form = useForm({ kind: 'note', body: '', pinned: false });
+// Inertia keeps the last saved values as defaults: always start from a blank form.
+const blank = () => ({ kind: 'note', body: '', pinned: false });
+const form = useForm(blank());
 
 watch(open, (value) => {
     if (value) {
+        form.defaults(blank());
         form.reset();
         form.clearErrors();
         form.kind = props.initialKind;
