@@ -3,10 +3,10 @@ import { computed, ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import DateInput from '@/components/kit/DateInput.vue';
+import { Input } from '@/components/ui/input';
 import FormDialog from '@/components/kit/FormDialog.vue';
 import MoneyInput from '@/components/kit/MoneyInput.vue';
-import { formatDate, formatMoney } from '@/lib/format';
+import { formatDate, formatMoney, toCalendarDate } from '@/lib/format';
 import { getJson } from '@/lib/http';
 
 type Props = {
@@ -23,12 +23,13 @@ type Period = {
 type Row = Period & {
     selected: boolean;
     amountCents: number | null;
-    paidOn: string | null;
+    paidOn: string;
 };
 
 const props = defineProps<Props>();
 const open = defineModel<boolean>('open', { default: false });
 const page = usePage();
+const today = toCalendarDate(new Date());
 
 const years = ref(5);
 const rows = ref<Row[]>([]);
@@ -51,7 +52,7 @@ async function load() {
             ...period,
             selected: false,
             amountCents: answer.amountCents,
-            paidOn: null,
+            paidOn: '',
         }));
     } catch (exception) {
         loadError.value =
@@ -93,7 +94,7 @@ function submit() {
             rows: chosen.value.map((row) => ({
                 period: row.period,
                 amount_cents: row.amountCents,
-                paid_on: row.paidOn,
+                paid_on: row.paidOn || null,
             })),
         },
         {
@@ -172,7 +173,12 @@ function submit() {
                         :symbol="page.props.settings.currencySymbol"
                         :aria-label="`Amount for ${formatDate(row.period)}`"
                     />
-                    <DateInput v-model="row.paidOn" placeholder="Paid on" />
+                    <Input
+                        v-model="row.paidOn"
+                        type="date"
+                        :max="today"
+                        :aria-label="`Paid on, for ${formatDate(row.period)}`"
+                    />
                 </template>
             </div>
         </div>

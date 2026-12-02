@@ -5,9 +5,9 @@ import { X } from '@lucide/vue';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import DateInput from '@/components/kit/DateInput.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
 import { useClearErrorsOnEdit } from '@/composables/useClearErrorsOnEdit';
+import { toCalendarDate } from '@/lib/format';
 
 type Option = { value: string; label: string };
 
@@ -40,7 +40,7 @@ const form = useForm({
     source: '' as string,
     referred_by_client_id: '' as string,
     parent_id: '' as string,
-    client_since: null as string | null,
+    client_since: '',
     client_since_precision: 'day',
     nif: '',
     nis: '',
@@ -54,6 +54,7 @@ const form = useForm({
 useClearErrorsOnEdit(form);
 
 const tagInput = ref('');
+const today = toCalendarDate(new Date());
 const editing = computed(() => props.client !== null);
 const others = computed(() =>
     props.clientOptions.filter((option) => option.id !== props.client?.id),
@@ -90,7 +91,7 @@ watch(open, (value) => {
         ? String(client.referredBy.id)
         : '';
     form.parent_id = client.parent ? String(client.parent.id) : '';
-    form.client_since = client.clientSince;
+    form.client_since = client.clientSince ?? '';
     form.client_since_precision = client.clientSincePrecision ?? 'day';
     form.nif = client.legal?.nif ?? '';
     form.nis = client.legal?.nis ?? '';
@@ -315,10 +316,12 @@ const selectClass =
         <div class="grid gap-4 sm:grid-cols-2">
             <div class="space-y-2">
                 <Label for="client-since">Client since (optional)</Label>
-                <DateInput
+                <!-- Native field: the year can be typed, often years back. -->
+                <Input
                     id="client-since"
                     v-model="form.client_since"
-                    placeholder="When it all began"
+                    type="date"
+                    :max="today"
                 />
                 <InputError :message="form.errors.client_since" />
             </div>

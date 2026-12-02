@@ -893,7 +893,7 @@ const recurring = (contract: App.Data.ContractData) =>
                         <FileInput
                             v-model="upload.file"
                             accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
-                            hint="PDF, images, Office documents, up to 20 MB"
+                            hint="PDF, images or Office documents"
                             :max-size-mb="20"
                         />
                         <p

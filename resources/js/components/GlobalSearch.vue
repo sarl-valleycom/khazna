@@ -8,7 +8,7 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { getJson } from '@/lib/http';
+import { getJson, HttpError } from '@/lib/http';
 
 type Result = {
     clients: Array<{
@@ -32,6 +32,7 @@ const open = ref(false);
 const query = ref('');
 const results = ref<Result>({ clients: [], contacts: [] });
 const active = ref(0);
+const problem = ref<string | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function items(): string[] {
@@ -52,11 +53,17 @@ watch(query, (value) => {
 
     timer = setTimeout(async () => {
         try {
+            problem.value = null;
             results.value = await getJson<Result>(
                 `/search?q=${encodeURIComponent(value.trim())}`,
             );
-        } catch {
+        } catch (exception) {
             results.value = { clients: [], contacts: [] };
+            // Say why, instead of a misleading "Nothing found".
+            problem.value =
+                exception instanceof HttpError && exception.status === 401
+                    ? 'Your session has ended. Reload the page to sign in again.'
+                    : 'Search is not available right now. Try again.';
         }
     }, 200);
 });
@@ -128,8 +135,11 @@ onBeforeUnmount(() => {
                 />
             </div>
             <div class="max-h-[60vh] overflow-y-auto p-1">
+                <p v-if="problem" class="p-3 text-sm text-destructive">
+                    {{ problem }}
+                </p>
                 <p
-                    v-if="
+                    v-else-if="
                         query.trim().length >= 2 &&
                         results.clients.length === 0 &&
                         results.contacts.length === 0

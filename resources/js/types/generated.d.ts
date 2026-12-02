@@ -137,6 +137,7 @@ declare namespace App {
             category: App.Enums.EventCategory;
             importance: number;
             occurredAt: string;
+            precision: App.Enums.DatePrecision;
             dateLabel: string;
             year: number;
             month: string;

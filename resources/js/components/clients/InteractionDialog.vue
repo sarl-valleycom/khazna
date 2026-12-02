@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import DateInput from '@/components/kit/DateInput.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
-import { toDateTimeInput } from '@/lib/format';
+import { toCalendarDate, toDateTimeInput } from '@/lib/format';
 
 type Option = { value: string; label: string };
 
@@ -192,6 +192,7 @@ function submit() {
                     id="interaction-follow-up"
                     v-model="form.follow_up_on"
                     placeholder="No follow-up"
+                    :min="toCalendarDate(new Date())"
                 />
                 <InputError :message="form.errors.follow_up_on" />
             </div>

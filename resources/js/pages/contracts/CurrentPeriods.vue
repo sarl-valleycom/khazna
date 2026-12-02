@@ -10,7 +10,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import DateInput from '@/components/kit/DateInput.vue';
+import { Input } from '@/components/ui/input';
 import EmptyState from '@/components/kit/EmptyState.vue';
 import MoneyText from '@/components/kit/MoneyText.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
@@ -38,13 +38,11 @@ const props = defineProps<Props>();
 const page = usePage();
 const today = toCalendarDate(new Date());
 
-const choices = reactive<
-    Record<number, { status: Choice; paidOn: string | null }>
->(
+const choices = reactive<Record<number, { status: Choice; paidOn: string }>>(
     Object.fromEntries(
         props.rows.map((row) => [
             row.contractId,
-            { status: 'leave', paidOn: null },
+            { status: 'leave', paidOn: '' },
         ]),
     ),
 );
@@ -89,7 +87,7 @@ function submit() {
         status: choices[row.contractId].status,
         paid_on:
             choices[row.contractId].status === 'paid_before_khazna'
-                ? choices[row.contractId].paidOn
+                ? choices[row.contractId].paidOn || null
                 : null,
     }));
 
@@ -170,14 +168,15 @@ function submit() {
                                 </SelectItem>
                             </SelectContent>
                         </Select>
-                        <DateInput
+                        <Input
                             v-if="
                                 choices[row.contractId].status ===
                                 'paid_before_khazna'
                             "
                             v-model="choices[row.contractId].paidOn"
-                            placeholder="Paid on: period start"
+                            type="date"
                             :max="today"
+                            :aria-label="`Paid on, for ${row.partyName}`"
                         />
                         <span v-else class="hidden lg:block" />
                     </div>

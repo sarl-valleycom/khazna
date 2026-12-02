@@ -4,6 +4,7 @@ namespace App\Data;
 
 use App\Enums\ActorType;
 use App\Enums\ClientEventType;
+use App\Enums\DatePrecision;
 use App\Enums\EventCategory;
 use App\Models\ClientEvent;
 use App\Support\Dates;
@@ -27,6 +28,7 @@ class ClientEventData extends Data
         public EventCategory $category,
         public int $importance,
         public string $occurredAt,
+        public DatePrecision $precision,
         public string $dateLabel,
         public int $year,
         public string $month,
@@ -56,6 +58,7 @@ class ClientEventData extends Data
             category: $event->category,
             importance: $event->importance,
             occurredAt: $event->occurred_at->toIso8601String(),
+            precision: $event->occurred_precision,
             dateLabel: Dates::withPrecision($event->occurred_at, $event->occurred_precision),
             year: $local->year,
             month: $local->format('Y-m'),

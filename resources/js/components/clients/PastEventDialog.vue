@@ -4,19 +4,20 @@ import { useForm } from '@inertiajs/vue3';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import DateInput from '@/components/kit/DateInput.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
+import { toCalendarDate } from '@/lib/format';
 
 type Props = { clientId: number };
 
 const props = defineProps<Props>();
 const open = defineModel<boolean>('open', { default: false });
+const today = toCalendarDate(new Date());
 
 // Inertia keeps the last saved values as defaults: always start from a blank form.
 const blank = () => ({
     title: '',
     description: '',
-    date: null as string | null,
+    date: '',
     precision: 'year',
 });
 const form = useForm(blank());
@@ -63,7 +64,13 @@ function submit() {
         <div class="grid gap-4 sm:grid-cols-2">
             <div class="space-y-2">
                 <Label for="past-date">When</Label>
-                <DateInput id="past-date" v-model="form.date" />
+                <!-- Native field: the year can be typed, often years back. -->
+                <Input
+                    id="past-date"
+                    v-model="form.date"
+                    type="date"
+                    :max="today"
+                />
                 <InputError :message="form.errors.date" />
             </div>
             <div class="space-y-2">

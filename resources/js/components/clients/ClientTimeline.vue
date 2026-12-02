@@ -140,14 +140,20 @@ const groups = computed<Group[]>(() => {
             result.push(year);
         }
 
-        let month = year.months.find((entry) => entry.key === event.month);
+        // Known only to the year: no month heading, which would claim a precision it lacks.
+        const yearOnly = event.precision === 'year';
+        const key = yearOnly ? `${event.year}` : event.month;
+        let month = year.months.find((entry) => entry.key === key);
 
         if (!month) {
             month = {
-                key: event.month,
-                label: new Date(
-                    `${event.month}-01T00:00:00`,
-                ).toLocaleDateString('en-GB', { month: 'long' }),
+                key,
+                label: yearOnly
+                    ? 'During the year'
+                    : new Date(`${event.month}-01T00:00:00`).toLocaleDateString(
+                          'en-GB',
+                          { month: 'long' },
+                      ),
                 events: [],
             };
             year.months.push(month);
