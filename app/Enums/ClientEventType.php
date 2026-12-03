@@ -198,9 +198,13 @@ enum ClientEventType: string
 
         foreach ($changes as $field => $pair) {
             [$old, $new] = is_array($pair) ? array_values($pair) + [null, null] : [null, $pair];
-            $format = fn (mixed $value): string => str_ends_with((string) $field, '_cents')
-                ? self::money($value)
-                : (str_ends_with((string) $field, '_on') ? self::date($value) : self::text((string) ($value ?? 'none')));
+            $format = fn (mixed $value): string => match (true) {
+                str_ends_with((string) $field, '_cents') => self::money($value),
+                str_ends_with((string) $field, '_on') => self::date($value),
+                // auto_renew: (string) false is "" and (string) true is "1".
+                is_bool($value) => $value ? 'yes' : 'no',
+                default => self::text((string) ($value ?? 'none')),
+            };
             $parts[] = str_replace(['_cents', '_on', '_'], ['', '', ' '], (string) $field).' '.$format($old).' → '.$format($new);
         }
 

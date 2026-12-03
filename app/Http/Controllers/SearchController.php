@@ -24,7 +24,8 @@ class SearchController extends Controller
         }
 
         $term = '%'.addcslashes($q, '\\%_').'%';
-        $digits = ltrim(preg_replace('/\D/', '', $q) ?? '', '0');
+        // A client code ("C-0123") is matched by its code, not by its digits against every phone.
+        $digits = preg_match('/^c-?\d+$/i', $q) === 1 ? '' : ltrim(preg_replace('/\D/', '', $q) ?? '', '0');
 
         $clients = Client::query()
             ->where(function (Builder $query) use ($term, $digits): void {

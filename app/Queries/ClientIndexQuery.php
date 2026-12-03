@@ -110,6 +110,11 @@ class ClientIndexQuery
         $digits = preg_replace('/\D/', '', $search) ?? '';
         $digits = ltrim($digits, '0');
 
+        // "C-0012" is a client code, not a number: its digits would match every phone with "12" in it.
+        if (preg_match('/^c-?\d+$/i', $search) === 1) {
+            $digits = '';
+        }
+
         $query->where(function (Builder $query) use ($term, $digits): void {
             $query->where('clients.name', 'like', $term)
                 ->orWhere('clients.code', 'like', $term)

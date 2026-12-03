@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Accounts;
 
+use App\Actions\Payments\ResolveHistoryAccount;
 use App\Enums\AccountType;
 use App\Models\Account;
 use Illuminate\Foundation\Http\FormRequest;
@@ -31,6 +32,13 @@ class AccountRequest extends FormRequest
                 Rule::unique('accounts', 'name')
                     ->where('office_id', $creating ? $this->integer('office_id') : $account->office_id)
                     ->ignore($creating ? null : $account->id),
+                // Khazna creates the History account under this name; a real account using it
+                // would stop every payment made before Khazna from being recorded.
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && mb_strtolower(trim($value)) === mb_strtolower(ResolveHistoryAccount::NAME)) {
+                        $fail(__('This name is kept for the History account.'));
+                    }
+                },
             ],
             // History accounts are created by Khazna only, never typed in.
             'type' => ['required', Rule::enum(AccountType::class)->except(AccountType::Historical)],

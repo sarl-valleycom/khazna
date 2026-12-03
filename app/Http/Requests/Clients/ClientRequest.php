@@ -45,7 +45,16 @@ class ClientRequest extends FormRequest
             'industry' => ['nullable', 'string', 'max:255'],
             'source' => ['nullable', Rule::enum(ClientSource::class)],
             'referred_by_client_id' => ['nullable', 'integer', Rule::exists('clients', 'id')->whereNull('deleted_at'), $notSelf],
-            'parent_id' => ['nullable', 'integer', Rule::exists('clients', 'id')->whereNull('deleted_at'), $notSelf],
+            'parent_id' => [
+                'nullable', 'integer', Rule::exists('clients', 'id')->whereNull('deleted_at'), $notSelf,
+                // A ↔ B: each the other's group.
+                function (string $attribute, mixed $value, \Closure $fail) use ($self): void {
+                    if ($self instanceof Client && is_numeric($value)
+                        && Client::query()->whereKey((int) $value)->where('parent_id', $self->id)->exists()) {
+                        $fail(__('That client is part of this one\'s group, so it cannot also be its group.'));
+                    }
+                },
+            ],
             'client_since' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.AlgerianDate::todayString()],
             'client_since_precision' => ['nullable', 'required_with:client_since', Rule::in([DatePrecision::Day->value, DatePrecision::Month->value, DatePrecision::Year->value])],
             'nif' => ['nullable', 'string', 'max:32'],

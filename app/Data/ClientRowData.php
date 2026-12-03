@@ -8,6 +8,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Phone;
+use Carbon\CarbonImmutable;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -87,6 +88,8 @@ class ClientRowData extends Data
 
         $string = (string) $value;
 
-        return $withTime ? $string : substr($string, 0, 10);
+        // A raw "Y-m-d H:i:s" is UTC without saying so: the browser would read it as local time
+        // (or not at all). Send it as ISO 8601 with its offset.
+        return $withTime ? CarbonImmutable::parse($string, 'UTC')->toIso8601String() : substr($string, 0, 10);
     }
 }

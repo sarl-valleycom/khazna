@@ -47,6 +47,7 @@ use App\Queries\ClientIndexQuery;
 use App\Queries\ClientTimelineQuery;
 use App\Queries\PaymentAccountOptionsQuery;
 use App\Support\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -116,7 +117,7 @@ class ClientController extends Controller
             'keyMoments' => $timeline->keyMoments($actor, $client),
             'facts' => [
                 'contactsCount' => $contacts->whereNull('left_on')->count(),
-                'lastInteractionAt' => $lastInteraction === null ? null : (string) $lastInteraction,
+                'lastInteractionAt' => $lastInteraction === null ? null : CarbonImmutable::parse((string) $lastInteraction, 'UTC')->toIso8601String(),
             ],
             'billing' => $billingProps,
             'users' => User::query()->where('active', true)->orderBy('name')->get(['id', 'name'])

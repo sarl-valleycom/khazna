@@ -71,7 +71,12 @@ function url(cursor: string | null): string {
     return `/clients/${props.clientId}/timeline?${params.toString()}`;
 }
 
+// Only the latest request may write: an older, slower answer (other filters, or a page of
+// the list before it was reset) must not replace or extend what the newer one shows.
+let latestRequest = 0;
+
 async function load(more = false) {
+    const request = ++latestRequest;
     loading.value = true;
     error.value = null;
 
@@ -81,15 +86,25 @@ async function load(more = false) {
             nextCursor: string | null;
         }>(url(more ? nextCursor.value : null));
 
+        if (request !== latestRequest) {
+            return;
+        }
+
         events.value = more ? [...events.value, ...page.events] : page.events;
         nextCursor.value = page.nextCursor;
     } catch (exception) {
+        if (request !== latestRequest) {
+            return;
+        }
+
         error.value =
             exception instanceof Error
                 ? exception.message
                 : 'The timeline could not be loaded.';
     } finally {
-        loading.value = false;
+        if (request === latestRequest) {
+            loading.value = false;
+        }
     }
 }
 

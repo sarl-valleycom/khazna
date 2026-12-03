@@ -10,6 +10,7 @@ use App\Enums\DueStatus;
 use App\Enums\PaymentMethod;
 use App\Models\Activity;
 use App\Models\Client;
+use App\Models\ClientEvent;
 use App\Models\Contract;
 use App\Models\Due;
 use App\Models\DuePostponement;
@@ -35,10 +36,16 @@ class TimelineBackfillCommand extends Command
 
     private int $written = 0;
 
+    /** When the timeline started writing events itself: anything recorded since already has its event. */
+    private ?CarbonImmutable $liveSince = null;
+
     public function handle(TimelineWriter $timeline): int
     {
         // The console may run this command twice in one process: count each run on its own.
         $this->written = 0;
+
+        $liveSince = ClientEvent::query()->whereNull('dedupe_key')->min('created_at');
+        $this->liveSince = $liveSince === null ? null : $this->utc($liveSince);
 
         $timeline->asImport(function () use ($timeline): void {
             $this->clients($timeline);
@@ -206,7 +213,7 @@ class TimelineBackfillCommand extends Command
                 'due_on' => $due->due_on?->toDateString(),
                 'historical' => $payment->method === PaymentMethod::Historical,
             ], $sameDay ? $created : CarbonImmutable::parse($payment->paid_on->toDateString(), 'Africa/Algiers'),
-                $sameDay ? DatePrecision::Exact : DatePrecision::Day, 'backfill:payment.recorded:'.$payment->id);
+                $sameDay ? DatePrecision::Exact : DatePrecision::Day, 'backfill:payment.recorded:'.$payment->id, recordedAt: $created);
 
             if ($payment->reversed_at !== null) {
                 $this->write($timeline, ClientEventType::PaymentReversed, $clientId, $payment, [
@@ -264,8 +271,26 @@ class TimelineBackfillCommand extends Command
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function write(TimelineWriter $timeline, ClientEventType $type, int $clientId, ?Model $subject, array $payload, CarbonImmutable $occurredAt, DatePrecision $precision, string $key): void
+    private function write(TimelineWriter $timeline, ClientEventType $type, int $clientId, ?Model $subject, array $payload, CarbonImmutable $occurredAt, DatePrecision $precision, string $key, ?CarbonImmutable $recordedAt = null): void
     {
+        // Recorded once the timeline was live: the action that did it already wrote its event
+        // (without a dedupe key), so writing it here would show it twice.
+        if ($this->liveSince !== null && ($recordedAt ?? $occurredAt)->gte($this->liveSince)) {
+            return;
+        }
+
+        // Things that happen once per record: an event already written live for it is the same one.
+        $oncePerSubject = ! in_array($type, [ClientEventType::ContractStatusChanged, ClientEventType::ContractAmended, ClientEventType::DuePostponed], true);
+
+        if ($oncePerSubject && $subject !== null && ClientEvent::query()
+            ->whereNull('dedupe_key')
+            ->where('type', $type->value)
+            ->where('subject_type', $subject->getMorphClass())
+            ->where('subject_id', $subject->getKey())
+            ->exists()) {
+            return;
+        }
+
         DB::transaction(function () use ($timeline, $type, $clientId, $subject, $payload, $occurredAt, $precision, $key): void {
             $event = $timeline->record($type, $clientId, $subject, $payload, $occurredAt, $precision, dedupeKey: $key);
 
