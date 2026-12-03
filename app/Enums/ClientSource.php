@@ -13,7 +13,6 @@ enum ClientSource: string
     case Website = 'website';
     case Social = 'social';
     case WalkIn = 'walk_in';
-    case Existing = 'existing';
     case Other = 'other';
 
     public function label(): string
@@ -24,7 +23,6 @@ enum ClientSource: string
             self::Website => 'Website',
             self::Social => 'Social media',
             self::WalkIn => 'Walk-in',
-            self::Existing => 'Existing before Khazna',
             self::Other => 'Other',
         };
     }

@@ -760,13 +760,7 @@ declare namespace App {
         export type ClientKind = "company" | "individual";
         export type ClientLifecycle = "prospect" | "active" | "former";
         export type ClientSource =
-            | "referral"
-            | "crm"
-            | "website"
-            | "social"
-            | "walk_in"
-            | "existing"
-            | "other";
+            "referral" | "crm" | "website" | "social" | "walk_in" | "other";
         export type ContractStatus = "active" | "paused" | "canceled";
         export type ContractType =
             "saas_renewal" | "custom_project" | "recurring_cost";

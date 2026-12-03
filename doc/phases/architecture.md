@@ -75,7 +75,7 @@ Types: `id` and foreign keys are `bigint unsigned`. Money is `bigint` centimes w
 | `lifecycle` | varchar(12) | `prospect`, `active`, `former`. Stored for filtering, computed by `RefreshClientLifecycle` (section 4.2) |
 | `client_since` | date, nullable | When the relationship began, often before Khazna |
 | `client_since_precision` | varchar(8), nullable | `day`, `month` or `year` |
-| `source` | varchar(20), nullable | `referral`, `crm`, `website`, `social`, `walk_in`, `existing`, `other` |
+| `source` | varchar(20), nullable | `referral`, `crm`, `website`, `social`, `walk_in`, `other` |
 | `referred_by_client_id` | FK clients, nullable | Who brought them |
 | `parent_id` | FK clients, nullable | Group of companies |
 | `industry` | varchar, nullable | Free text with suggestions from existing values |
