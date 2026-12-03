@@ -23,20 +23,24 @@ const page = usePage();
 
 const form = useForm({ amount_cents: null as number | null, reason: '' });
 
-watch(open, (value) => {
-    if (!value) {
-        return;
-    }
+watch(
+    open,
+    (value) => {
+        if (!value) {
+            return;
+        }
 
-    form.reset();
-    form.clearErrors();
-    form.amount_cents = props.suggestedCents ?? props.due.amountDueCents;
-    form.reason =
-        props.suggestedCents !== null &&
-        props.suggestedCents !== props.due.amountDueCents
-            ? 'The contract changed after this due was generated.'
-            : '';
-});
+        form.reset();
+        form.clearErrors();
+        form.amount_cents = props.suggestedCents ?? props.due.amountDueCents;
+        form.reason =
+            props.suggestedCents !== null &&
+            props.suggestedCents !== props.due.amountDueCents
+                ? 'The contract changed after this due was generated.'
+                : '';
+    },
+    { immediate: true },
+);
 
 function submit() {
     form.patch(`/dues/${props.due.id}/amount`, {

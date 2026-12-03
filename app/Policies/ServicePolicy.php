@@ -27,7 +27,7 @@ class ServicePolicy
     /** Edit details, move through statuses, replace and assign. */
     public function update(User $user, Service $service): bool
     {
-        return $user->hasCapability(Capability::ServicesManage);
+        return $user->hasCapability(Capability::ServicesManage) && $service->client()->exists();
     }
 
     /** Give services brought over from old contracts their real type (06.4). */

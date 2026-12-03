@@ -17,8 +17,9 @@ use Carbon\CarbonImmutable;
 /**
  * What ending a service does to what bills it (architecture 6). Khazna proposes, a person
  * confirms, and nothing changes money for someone who cannot see it:
- * - the only line of a running subscription: the contract is canceled when the person kept
- *   "cancel the contract" checked (its open future dues follow, as always);
+ * - the only line of a running subscription (other lines, if any, are discounts or free): the
+ *   contract is canceled when the person kept "cancel the contract" checked (its open future
+ *   dues follow, as always);
  * - one line among several: the line stops and the amount is re-synced, so the next dues
  *   use the new total; dues already generated are offered for adjustment on the contract;
  * - a project, or a contract the person may not change: left as it is, and reported.
@@ -60,7 +61,8 @@ class EndServiceBilling
                 continue;
             }
 
-            if ($others->isEmpty()) {
+            // Only discounts or free lines left: nothing would be billed, so it is the sole service.
+            if ((int) $others->sum('amount_cents') <= 0) {
                 if ($cancelContract && $actor->can('changeStatus', $contract)) {
                     $this->changeStatus->handle($contract, ContractStatus::Canceled, __('Service ended: :name', ['name' => $service->name]));
                     $outcome['canceled'][] = $contract->id;

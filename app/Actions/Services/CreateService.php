@@ -65,7 +65,7 @@ class CreateService
             throw ValidationException::withMessages(['since' => __('This date cannot be in the future.')]);
         }
 
-        return DB::transaction(function () use ($actor, $client, $type, $attributes, $status, $since, $billing, $eventPayload, $today): Service {
+        return DB::transaction(function () use ($actor, $client, $type, $attributes, $status, $since, $billing, $eventPayload): Service {
             $name = trim((string) ($attributes['name'] ?? ''));
 
             $service = Service::query()->create([
@@ -77,7 +77,7 @@ class CreateService
                 'service_type_id' => $type->id,
                 'kind' => $type->kind,
                 'status' => $status,
-                'ordered_on' => $status === ServiceStatus::Pending ? $since->toDateString() : $today->toDateString(),
+                'ordered_on' => $since->toDateString(),
                 'started_on' => $status === ServiceStatus::InProgress ? $since->toDateString() : null,
                 'activated_on' => $status === ServiceStatus::Active ? $since->toDateString() : null,
                 'warranty_until' => $attributes['warranty_until'] ?? ($status === ServiceStatus::Active && $type->warranty_months

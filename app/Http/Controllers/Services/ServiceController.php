@@ -171,14 +171,23 @@ class ServiceController extends Controller
         $validated = $request->validated();
         $attributes = ServiceAttributes::from($validated, $service->kind, $service->clientOrFail(), $service);
 
+        $type = $service->serviceType;
+
+        // Moving to another product: an offered one of the same kind (a service may keep a
+        // product that was deactivated since, but not move to one).
         if (isset($validated['service_type_id']) && (int) $validated['service_type_id'] !== $service->service_type_id) {
-            $type = ServiceType::query()->findOrFail((int) $validated['service_type_id']);
+            $type = $this->activeType((int) $validated['service_type_id']);
 
             if ($type->kind !== $service->kind) {
                 throw ValidationException::withMessages(['service_type_id' => __('A service keeps its kind: choose a product of the same kind.')]);
             }
 
             $attributes['service_type_id'] = $type->id;
+        }
+
+        // An emptied name falls back to the suggestion the form shows, as on creation.
+        if (($attributes['name'] ?? null) === '') {
+            $attributes['name'] = $service->kind->suggestedName($attributes['hostname'] ?? $service->hostname, $type->name ?? null);
         }
 
         $amended = $update->handle($actor, $service, $attributes, (bool) ($validated['sync_billing'] ?? true));

@@ -7,6 +7,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Queries\ServiceIndexQuery;
 use App\Support\PaidThrough;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
@@ -15,7 +16,25 @@ use Maatwebsite\Excel\Concerns\WithMapping;
 /** The services list as shown, with its filters. No amounts: everyone who sees services may export it. */
 class ServicesExport extends SpreadsheetExport implements FromQuery, WithColumnFormatting, WithMapping
 {
+    /** @var array<int, CarbonImmutable> Paid-through dates of the chunk being written. */
+    private array $paidThrough = [];
+
     public function __construct(private readonly User $user, private readonly ServiceFiltersData $filters, private readonly ServiceIndexQuery $services) {}
+
+    /**
+     * Called by Laravel Excel before each chunk is mapped: one lookup per chunk, not two
+     * queries per row.
+     *
+     * @param  iterable<int, Service>  $rows
+     * @return iterable<int, Service>
+     */
+    public function prepareRows(iterable $rows): iterable
+    {
+        $rows = collect($rows);
+        $this->paidThrough = PaidThrough::forServices($rows->map(fn (Service $row): int => $row->id)->values()->all());
+
+        return $rows;
+    }
 
     /** @return Builder<Service> */
     public function query(): Builder
@@ -56,7 +75,7 @@ class ServicesExport extends SpreadsheetExport implements FromQuery, WithColumnF
             self::date($row->activated_on?->toDateString()),
             self::date($row->ended_on?->toDateString()),
             $row->end_reason?->label(),
-            self::date(PaidThrough::forService($row)?->toDateString()),
+            self::date(($this->paidThrough[$row->id] ?? null)?->toDateString()),
             self::date($row->warranty_until?->toDateString()),
             $row->is_legacy ? 'Yes' : 'No',
         ];

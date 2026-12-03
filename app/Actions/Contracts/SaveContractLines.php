@@ -19,7 +19,8 @@ use Illuminate\Validation\ValidationException;
  * billed today (their row stays), changed ones are updated. Then the amount is re-synced.
  * Returns what changed for the caller's single contract.amended event, or null.
  *
- * Changing the quantity of an email line changes the service's mailbox count too (BIL-08).
+ * Changing the quantity of an email line on a client's contract changes the service's
+ * mailbox count too (BIL-08).
  */
 class SaveContractLines
 {
@@ -92,7 +93,8 @@ class SaveContractLines
 
                 $item->save();
 
-                if ($quantityChanged && $service?->kind === ServiceKind::Email) {
+                // Only what the client pays follows: a supplier's seats are a cost, not the client's count.
+                if ($quantityChanged && $contract->client_id !== null && $service?->kind === ServiceKind::Email) {
                     $mailboxes[$service->id] = $values['quantity'];
                 }
 

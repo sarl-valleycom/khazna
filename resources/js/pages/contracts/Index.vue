@@ -32,6 +32,7 @@ type Props = {
     types: Array<{ value: string; label: string }>;
     suppliers: Array<{ id: number; name: string }>;
     categories: Array<{ id: number; name: string }>;
+    cancelServices: Record<number, { id: number; name: string }[]>;
 };
 
 const props = defineProps<Props>();
@@ -172,6 +173,7 @@ function openEdit(contract: App.Data.ContractData) {
                         <ContractStatusActions
                             :contract-id="Number(row.id)"
                             :status="row.status as App.Enums.ContractStatus"
+                            :services="props.cancelServices[Number(row.id)]"
                         />
                     </div>
                 </template>

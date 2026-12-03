@@ -5,9 +5,10 @@ namespace App\Actions\Clients;
 use App\Enums\ContractStatus;
 use App\Enums\DueStatus;
 use App\Models\Client;
+use App\Models\Service;
 use Illuminate\Validation\ValidationException;
 
-/** Soft delete only, and only once nothing is running or owed. */
+/** Soft delete only, and only once nothing is running, served or owed. */
 class DeleteClient
 {
     public function handle(Client $client): void
@@ -22,6 +23,13 @@ class DeleteClient
         if ($hasOpenDues || $hasLiveContracts) {
             throw ValidationException::withMessages([
                 'client' => __('This client still has open dues or live contracts. Cancel the contracts and settle or cancel the dues first.'),
+            ]);
+        }
+
+        // Services of a deleted client disappear from every list, so none may still be running.
+        if (Service::query()->where('client_id', $client->id)->live()->exists()) {
+            throw ValidationException::withMessages([
+                'client' => __('This client still has live services. End them first.'),
             ]);
         }
 

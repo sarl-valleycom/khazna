@@ -86,9 +86,23 @@ watch(search, () => {
     timer = setTimeout(load, 300);
 });
 
+// Services picked during this edit, so a later search does not drop them.
+const picked = ref(new Map<number, ServiceOption>());
+
 // Selected services stay listed even when a search no longer returns them.
 const choices = computed(() => {
     const listed = new Map(options.value.map((option) => [option.id, option]));
+
+    for (const line of lines.value) {
+        const kept =
+            line.service_id === null
+                ? undefined
+                : picked.value.get(line.service_id);
+
+        if (kept && !listed.has(kept.id)) {
+            listed.set(kept.id, kept);
+        }
+    }
 
     for (const known of props.known) {
         if (!listed.has(known.id)) {
@@ -119,6 +133,8 @@ function choose(line: ContractLine, value: string) {
     if (!chosen) {
         return;
     }
+
+    picked.value.set(chosen.id, chosen);
 
     if (line.description.trim() === '' || line.description === previous?.name) {
         line.description = chosen.name;

@@ -40,7 +40,9 @@ Notes (06.1):
 Notes (06.2):
 - `App\Data\ServiceDetails\*`, one class per kind. Their static helpers are named `inputRules()`, `parseInput()` and `loadStored()`: spatie/laravel-data treats any static method starting with `from` as a creation method and `rules()` as its own validation hook, and both caused infinite recursion. The base class says so.
 - The status machine is `ServiceTransition` (`ChangeServiceStatus`); `RecordStatusChange` keeps the history. Replace is `ReplaceService`: the successor is created, takes over the old service's lines (optional), and the old one ends with reason `replaced` and `service.replaced`.
-- Ending a service settles its billing (`EndServiceBilling`): when it is the only current line of a contract, the dialog proposes canceling the contract (checked by default); when the contract bills other things too, only its line stops. Dues already generated keep their amount and can be adjusted (BIL-04).
+- Ending a service settles its billing (`EndServiceBilling`): when it is the only current line of a contract (other lines, if any, being discounts or free), the dialog proposes canceling the contract (checked by default); when the contract bills other things too, only its line stops. Dues already generated keep their amount and can be adjusted (BIL-04).
+- The other way round (architecture 6), canceling a contract lists the live services only it pays for and proposes ending them as "not renewed" (checked by default, `EndContractServices`), in the same request, so the client becomes `former` when nothing is left. Someone without `services.manage` (finance) cancels the contract only; the services stay live and the message names them. A client with live services cannot be deleted.
+- Status dates read forward: a change cannot be dated before the previous one, except the first step of a bare order recorded after work began, which moves the order date back (history rows are never edited).
 - The client timeline takes a `service` filter; events of a service link to its page for people who can see services.
 - Global search lists services (name, reference, hostname, identifier), live ones first, for `services.view`.
 
@@ -59,7 +61,7 @@ Notes (06.3):
 - A line is current while `ends_on` is empty or after today; removing a line sets `ends_on` to today and keeps the row. `SyncContractAmount` is the only writer of `contracts.amount_cents`; a total at or below zero is refused on `lines`.
 - The contract form edits lines on the contract page and when creating a recurring contract. The edit from the contracts list sends an amount only: it changes the single line of a one-line contract and is refused for a contract of several lines or units. A project's lines can be reworded or relinked, not repriced (its total is its milestones').
 - BIL-03 "adjust": the open dues at another amount than the contract are listed on the contract page ("Open dues at another amount"), not inside the form, each with Adjust. `AdjustDueAmount` applies to open dues of recurring contracts only; milestones keep their own rebalancing.
-- BIL-08 runs both ways: editing the mailbox count updates the email line (a checkbox in the form, checked by default; unchecked, billing is left alone), and changing the line's quantity updates the service through `SetMailboxCount`, in the same transaction.
+- BIL-08 runs both ways, for a client's subscriptions only (not projects, not supplier seats); when a contract has several lines for the email service, only the line that billed the old count follows: editing the mailbox count updates the email line (a checkbox in the form, checked by default; unchecked, billing is left alone), and changing the line's quantity updates the service through `SetMailboxCount`, in the same transaction.
 - Tests: `tests/Feature/Phase6/BillingLinesTest.php` checks after each scenario that every contract with lines bills exactly their sum.
 
 ## 06.4 Existing contracts: migration and classification

@@ -2,21 +2,27 @@
 import { computed, ref } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import FormDialog from '@/components/kit/FormDialog.vue';
 
 type Props = {
     contractId: number;
     status: App.Enums.ContractStatus;
+    /** The live services only this contract bills, offered for ending when it is canceled. */
+    services?: { id: number; name: string }[];
 };
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    services: () => [],
+});
 
 const open = ref(false);
 const target = ref<'paused' | 'canceled'>('paused');
 const form = useForm({
     status: 'paused',
     reason: '',
+    end_services: true,
 });
 
 const asking = computed(() => (target.value === 'paused' ? 'Pause' : 'Cancel'));
@@ -25,6 +31,7 @@ function ask(status: 'paused' | 'canceled') {
     target.value = status;
     form.status = status;
     form.reason = '';
+    form.end_services = true;
     form.clearErrors();
     open.value = true;
 }
@@ -34,13 +41,22 @@ function resume() {
     form.reason = '';
     form.clearErrors();
 
-    form.patch(`/contracts/${props.contractId}/status`, {
-        preserveScroll: true,
-    });
+    form.transform((data) => ({ ...data, end_services: false })).patch(
+        `/contracts/${props.contractId}/status`,
+        {
+            preserveScroll: true,
+        },
+    );
 }
 
 function submit() {
-    form.patch(`/contracts/${props.contractId}/status`, {
+    form.transform((data) => ({
+        ...data,
+        end_services:
+            target.value === 'canceled' &&
+            props.services.length > 0 &&
+            data.end_services,
+    })).patch(`/contracts/${props.contractId}/status`, {
         preserveScroll: true,
         onSuccess: () => (open.value = false),
     });
@@ -100,6 +116,31 @@ function submit() {
                 rows="3"
                 class="flex min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
+        </div>
+
+        <div
+            v-if="asking === 'Cancel' && props.services.length > 0"
+            class="flex items-start gap-2 rounded-md border p-3"
+        >
+            <Checkbox
+                id="contract-end-services"
+                v-model="form.end_services"
+                class="mt-0.5"
+            />
+            <div>
+                <Label for="contract-end-services"
+                    >End
+                    {{
+                        props.services.map((service) => service.name).join(', ')
+                    }}
+                    too</Label
+                >
+                <p class="text-xs text-muted-foreground">
+                    Only this contract pays for
+                    {{ props.services.length === 1 ? 'it' : 'them' }}. They end
+                    today as "not renewed".
+                </p>
+            </div>
         </div>
     </FormDialog>
 </template>

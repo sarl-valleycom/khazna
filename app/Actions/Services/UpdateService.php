@@ -6,6 +6,8 @@ use App\Actions\Contracts\SaveContractLines;
 use App\Actions\Timeline\TimelineWriter;
 use App\Enums\ClientEventType;
 use App\Enums\ContractStatus;
+use App\Enums\ContractType;
+use App\Enums\Cycle;
 use App\Enums\ServiceKind;
 use App\Models\Contract;
 use App\Models\ContractItem;
@@ -57,25 +59,31 @@ class UpdateService
                 ], serviceId: $service->id, actor: $actor);
             }
 
+            $previous = $changes['mailbox_count'][0] ?? null;
             $count = $changes['mailbox_count'][1] ?? null;
 
             return $syncBilling && is_int($count) && $service->kind === ServiceKind::Email
-                ? $this->billMailboxes($actor, $service, $count)
+                ? $this->billMailboxes($actor, $service, is_int($previous) ? $previous : null, $count)
                 : [];
         });
     }
 
     /**
-     * The service's lines on the client's running contracts take the new count.
+     * The service's per-mailbox line on each of the client's running subscriptions takes the
+     * new count. Projects are left alone (their total is their milestones'). When a contract
+     * has several lines for the service (say a setup fee and the mailboxes), only the one that
+     * was billing the old count follows.
      *
      * @return list<int>
      */
-    private function billMailboxes(User $actor, Service $service, int $count): array
+    private function billMailboxes(User $actor, Service $service, ?int $previous, int $count): array
     {
         $amended = [];
         $contracts = Contract::query()
             ->where('client_id', $service->client_id)
             ->whereIn('status', [ContractStatus::Active->value, ContractStatus::Paused->value])
+            ->where('type', '!=', ContractType::CustomProject->value)
+            ->where('cycle', '!=', Cycle::Once->value)
             ->whereHas('items', fn ($query) => $query->where('service_id', $service->id)->current())
             ->orderBy('id')
             ->get();
@@ -85,11 +93,20 @@ class UpdateService
                 continue;
             }
 
-            $lines = array_values($contract->items()->current()->get()->map(fn (ContractItem $item): array => [
+            $items = $contract->items()->current()->get();
+            $linked = $items->filter(fn (ContractItem $item): bool => $item->service_id === $service->id);
+            $follows = $linked->count() === 1 ? $linked : $linked->filter(fn (ContractItem $item): bool => $item->quantity === $previous);
+
+            if ($follows->count() !== 1) {
+                continue;
+            }
+
+            $followId = $follows->sole()->id;
+            $lines = array_values($items->map(fn (ContractItem $item): array => [
                 'id' => $item->id,
                 'service_id' => $item->service_id,
                 'description' => $item->description,
-                'quantity' => $item->service_id === $service->id ? $count : $item->quantity,
+                'quantity' => $item->id === $followId ? $count : $item->quantity,
                 'unit_amount_cents' => $item->unit_amount_cents,
             ])->all());
 

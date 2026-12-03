@@ -179,10 +179,13 @@ test('the status machine refuses impossible steps and dates in the future, and r
     $this->post("/services/{$service->id}/status", ['transition' => 'activate', 'effective_on' => '2026-12-01'])->assertSessionHasNoErrors();
     $this->post("/services/{$service->id}/status", ['transition' => 'suspend', 'reason' => 'Unpaid'])->assertSessionHasNoErrors();
     $this->post("/services/{$service->id}/status", ['transition' => 'end'])->assertSessionHasErrors('end_reason');
+    $this->post("/services/{$service->id}/status", ['transition' => 'end', 'end_reason' => 'other', 'effective_on' => '2026-11-25'])->assertSessionHasErrors('effective_on');
 
     $service->refresh();
 
     expect($service->status)->toBe(ServiceStatus::Suspended)
+        // Recorded as ordered today, but work began on 20 Nov: it was ordered by then.
+        ->and($service->ordered_on?->toDateString())->toBe('2026-11-20')
         ->and($service->started_on?->toDateString())->toBe('2026-11-20')
         ->and($service->activated_on?->toDateString())->toBe('2026-12-01')
         // The website product has three months of warranty, from go-live.

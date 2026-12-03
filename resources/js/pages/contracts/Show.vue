@@ -29,6 +29,7 @@ type Props = {
     categories: Array<{ id: number; name: string }>;
     milestones: App.Data.MilestoneData[];
     lines: App.Data.ContractLineData[];
+    cancelServices: { id: number; name: string }[];
 };
 
 const props = defineProps<Props>();
@@ -136,6 +137,7 @@ watchEffect(() =>
                         v-if="props.contract.abilities.changeStatus"
                         :contract-id="props.contract.id"
                         :status="props.contract.status"
+                        :services="props.cancelServices"
                     />
                 </CardContent>
             </Card>

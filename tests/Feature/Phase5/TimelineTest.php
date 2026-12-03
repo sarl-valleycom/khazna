@@ -257,6 +257,7 @@ test('every action that changes a client relationship writes to the timeline, or
         'Services/ServiceAttributes.php' => 'normalizes input, writes nothing',
         'Services/ServiceBilling.php' => 'a value object: what pays for a new service',
         'Services/RecordStatusChange.php' => 'writes the status history row; its caller writes the event',
+        'Services/EndContractServices.php' => 'ends each service through ChangeServiceStatus, which writes the events',
     ];
 
     $base = app_path('Actions');

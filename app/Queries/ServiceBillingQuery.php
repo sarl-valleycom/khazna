@@ -44,11 +44,13 @@ class ServiceBillingQuery
         $nextDues = $billing ? $this->nextDues($contractIds) : collect();
         $today = AlgerianDate::today();
         // Contracts that also bill something else: ending this service only removes its line.
+        // Discounts and free lines alone do not count (EndServiceBilling decides the same way).
         $shared = ContractItem::query()
             ->whereIn('contract_id', $contractIds)
             ->current($today)
             ->where(fn ($query) => $query->whereNull('service_id')->orWhere('service_id', '!=', $service->id))
-            ->distinct()
+            ->groupBy('contract_id')
+            ->havingRaw('SUM(amount_cents) > 0')
             ->pluck('contract_id')
             ->flip();
 
