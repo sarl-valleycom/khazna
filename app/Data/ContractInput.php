@@ -3,6 +3,7 @@
 namespace App\Data;
 
 use App\Enums\ContractType;
+use App\Enums\CurrentPeriodStatus;
 use App\Enums\Cycle;
 use App\Http\Requests\Contracts\ContractRequest;
 use App\Models\Contract;
@@ -24,6 +25,10 @@ final readonly class ContractInput
         public ?UploadedFile $attachment,
         /** @var list<array{label: string, mode: string, value: int|float|string|null, trigger: string, due_on?: string|null}> */
         public array $milestones = [],
+        /** Set for a subscription that existed before Khazna: what happened to its current period. */
+        public ?CurrentPeriodStatus $currentPeriod = null,
+        public ?int $paidBeforeCents = null,
+        public ?string $paidBeforeOn = null,
     ) {}
 
     /**
@@ -56,6 +61,11 @@ final readonly class ContractInput
             notes: isset($validated['notes']) ? (string) $validated['notes'] : null,
             attachment: $attachment instanceof UploadedFile ? $attachment : null,
             milestones: array_values($validated['milestones'] ?? []),
+            currentPeriod: isset($validated['current_period']) ? CurrentPeriodStatus::from((string) $validated['current_period']) : null,
+            paidBeforeCents: ($validated['current_period'] ?? null) === CurrentPeriodStatus::PartlyPaid->value
+                ? (int) $validated['paid_before_cents']
+                : null,
+            paidBeforeOn: isset($validated['paid_before_on']) ? (string) $validated['paid_before_on'] : null,
         );
     }
 }

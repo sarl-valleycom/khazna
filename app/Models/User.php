@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Capability;
 use App\Enums\Role;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\HasVisibility;
@@ -90,6 +91,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsTo(Office::class);
     }
 
+    /** What this user may do. Policies, gates and the sidebar ask this, not the role. */
+    public function hasCapability(Capability $capability): bool
+    {
+        return $this->role->has($capability);
+    }
+
     public function isOwner(): bool
     {
         return $this->role === Role::Owner;
@@ -121,7 +128,7 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function canViewAttendance(): bool
     {
-        return $this->isOwner() || $this->isFinance();
+        return $this->hasCapability(Capability::AttendanceView);
     }
 
     public function canViewSalaries(): bool

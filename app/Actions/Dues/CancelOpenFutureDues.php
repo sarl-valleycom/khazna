@@ -2,6 +2,8 @@
 
 namespace App\Actions\Dues;
 
+use App\Actions\Timeline\TimelineWriter;
+use App\Enums\ClientEventType;
 use App\Enums\DueStatus;
 use App\Models\Contract;
 use App\Models\Due;
@@ -34,6 +36,17 @@ class CancelOpenFutureDues
                 'canceled_reason' => $reason,
                 'canceled_by_contract' => true,
             ]));
+        }
+
+        // One event for the whole schedule change, not one per due.
+        if ($dues->isNotEmpty()) {
+            $first = $dues->first();
+            app(TimelineWriter::class)->record(ClientEventType::DueCanceled, $contract->client_id, $contract, [
+                'count' => $dues->count(),
+                'due_on' => $first->due_on?->toDateString(),
+                'amount_cents' => $first->amount_due_cents,
+                'reason' => $reason,
+            ]);
         }
 
         return $dues->count();

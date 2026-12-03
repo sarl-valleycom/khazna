@@ -2,11 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\Capability;
 use App\Enums\ContractStatus;
 use App\Enums\ContractType;
 use App\Enums\Cycle;
 use App\Enums\Direction;
-use App\Enums\Role;
 use App\Models\Concerns\Auditable;
 use Carbon\CarbonImmutable;
 use Database\Factories\ContractFactory;
@@ -127,14 +127,21 @@ class Contract extends Model
     }
 
     /**
-     * Contracts are company-wide. Account managers see client contracts only, never costs.
+     * Contracts are company-wide. Without billing access nothing is visible; without cost
+     * access (account managers) only live clients' contracts are, never costs.
      *
      * @param  Builder<Contract>  $query
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
+        if (! $user->hasCapability(Capability::BillingView)) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
         // whereHas also leaves out contracts of deleted clients, as before.
-        if ($user->role === Role::AccountManager) {
+        if (! $user->hasCapability(Capability::CostsManage)) {
             $query->whereHas('client');
         }
     }

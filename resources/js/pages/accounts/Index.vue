@@ -28,6 +28,11 @@ type Props = {
     groups: Group[];
     grandTotalCents: number;
     grandTotalFormatted: string;
+    historyAccounts: Array<{
+        id: number;
+        officeName: string;
+        recordedFormatted: string;
+    }>;
     canCreate: boolean;
     offices: App.Data.OfficeOptionData[];
     types: Array<{ value: string; label: string }>;
@@ -137,6 +142,29 @@ function openEdit(account: App.Data.AccountRowData) {
                 </div>
             </CardContent>
         </Card>
+
+        <div
+            v-if="props.historyAccounts.length > 0"
+            class="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground"
+        >
+            <p class="font-medium text-foreground">History (before Khazna)</p>
+            <p class="mt-1">
+                Payments made before Khazna existed. They count in client
+                histories and statements, but no money is there, so they are
+                left out of every balance and report.
+            </p>
+            <ul class="mt-2 space-y-1">
+                <li v-for="account in props.historyAccounts" :key="account.id">
+                    <Link
+                        :href="`/accounts/${account.id}`"
+                        class="hover:underline"
+                    >
+                        {{ account.officeName }}
+                    </Link>
+                    · {{ account.recordedFormatted }} recorded
+                </li>
+            </ul>
+        </div>
     </div>
 
     <AccountFormDialog

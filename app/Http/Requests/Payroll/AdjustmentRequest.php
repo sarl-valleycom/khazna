@@ -30,7 +30,7 @@ class AdjustmentRequest extends FormRequest
             // Only an advance moves money today. Other types may send these as
             // null (the form does), so they are only checked for an advance.
             'paid_on' => $isAdvance ? ['required', 'date_format:Y-m-d'] : ['prohibited'],
-            'method' => $isAdvance ? ['required', Rule::enum(PaymentMethod::class)] : ['prohibited'],
+            'method' => $isAdvance ? ['required', Rule::enum(PaymentMethod::class)->except(PaymentMethod::Historical)] : ['prohibited'],
             'account_id' => $isAdvance ? ['required', 'integer'] : ['prohibited'],
             // Needed only when the month's salary has already been paid, in whole or in part.
             'correction_reason' => ['nullable', 'string', 'max:500'],

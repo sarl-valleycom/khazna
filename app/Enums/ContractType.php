@@ -20,6 +20,16 @@ enum ContractType: string
         };
     }
 
+    /** The kind of the dues this contract generates. */
+    public function dueKind(): DueKind
+    {
+        return match ($this) {
+            self::SaasRenewal => DueKind::Saas,
+            self::CustomProject => DueKind::Project,
+            self::RecurringCost => DueKind::Expense,
+        };
+    }
+
     /** @return list<string> */
     public static function values(): array
     {

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import CancelDueDialog from '@/components/dues/CancelDueDialog.vue';
 import PayDueDialog from '@/components/dues/PayDueDialog.vue';
 import PostponeDueDialog from '@/components/dues/PostponeDueDialog.vue';
+import SettleBeforeKhaznaDialog from '@/components/dues/SettleBeforeKhaznaDialog.vue';
 import AdjustmentDialog from '@/components/payroll/AdjustmentDialog.vue';
 import { sendWhatsAppReminder } from '@/lib/reminders';
 import { usePage } from '@inertiajs/vue3';
@@ -19,6 +20,7 @@ const props = withDefaults(defineProps<Props>(), { showCancel: true });
 const payOpen = ref(false);
 const postponeOpen = ref(false);
 const cancelOpen = ref(false);
+const settleOpen = ref(false);
 const reminding = ref(false);
 const advanceOpen = ref(false);
 const page = usePage<{
@@ -80,6 +82,15 @@ async function remind() {
             Advance
         </Button>
         <Button
+            v-if="props.showCancel && props.due.abilities.settleBeforeKhazna"
+            variant="ghost"
+            size="sm"
+            class="h-10 sm:h-8"
+            @click="settleOpen = true"
+        >
+            Paid before Khazna
+        </Button>
+        <Button
             v-if="props.showCancel && props.due.abilities.cancel"
             variant="ghost"
             size="sm"
@@ -103,4 +114,9 @@ async function remind() {
     />
     <PostponeDueDialog v-model:open="postponeOpen" :due="props.due" />
     <CancelDueDialog v-model:open="cancelOpen" :due="props.due" />
+    <SettleBeforeKhaznaDialog
+        v-if="props.due.abilities.settleBeforeKhazna"
+        v-model:open="settleOpen"
+        :due="props.due"
+    />
 </template>

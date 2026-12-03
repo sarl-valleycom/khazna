@@ -3,7 +3,10 @@
 namespace App\Actions\Payments;
 
 use App\Actions\Ledger\LedgerWriter;
+use App\Actions\Timeline\TimelineWriter;
 use App\Data\PaymentInput;
+use App\Enums\ClientEventType;
+use App\Enums\PaymentMethod;
 use App\Models\Account;
 use App\Models\Due;
 use App\Models\Payment;
@@ -66,9 +69,15 @@ class RecordPayment
             ->lockForUpdate()
             ->find($input->accountId);
 
-        if ($account === null) {
+        $historical = $input->method === PaymentMethod::Historical;
+
+        // The History account holds no real money: only payments made before Khazna go there,
+        // and they go nowhere else.
+        if ($account === null || $account->isHistorical() !== $historical) {
             throw ValidationException::withMessages([
-                'account_id' => __('Choose one of the accounts available to you.'),
+                'account_id' => $historical
+                    ? __('A payment made before Khazna is recorded into the History account only.')
+                    : __('Choose one of the accounts available to you.'),
             ]);
         }
 
@@ -104,7 +113,7 @@ class RecordPayment
             by: $actor,
             description: $due->employee_id !== null
                 ? __('Salary: :name', ['name' => $due->employee()->value('name')])
-                : __('Payment: :kind due :date', [
+                : __($historical ? 'Paid before Khazna: :kind due :date' : 'Payment: :kind due :date', [
                     'kind' => $due->kind->label(),
                     'date' => $due->due_on?->format('d M Y') ?? __('on delivery'),
                 ]),
@@ -114,6 +123,15 @@ class RecordPayment
         );
 
         $this->recalculate->handle($due);
+
+        [$occurredAt, $precision] = TimelineWriter::fromDate($paidOn);
+        app(TimelineWriter::class)->record(ClientEventType::PaymentRecorded, $due->client_id, $payment, [
+            'amount_cents' => $payment->amount_cents,
+            'method' => $payment->method->label(),
+            'paid_on' => $paidOn->toDateString(),
+            'due_on' => $due->due_on?->toDateString(),
+            'historical' => $historical,
+        ], occurredAt: $occurredAt, precision: $precision, actor: $actor);
 
         return $payment;
     }

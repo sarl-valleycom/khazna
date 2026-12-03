@@ -28,6 +28,7 @@ class AccountController extends Controller
         $actor = $this->actor($request);
 
         $accounts = Account::query()
+            ->withoutHistory()
             ->visibleTo($actor)
             ->withBalance()
             ->with('office:id,name')
@@ -66,10 +67,27 @@ class AccountController extends Controller
 
         $grand = (int) $accounts->where('active', true)->sum('balance_cents');
 
+        // Payments made before Khazna: listed apart, because no money is there to count.
+        $history = Account::query()
+            ->historical()
+            ->visibleTo($actor)
+            ->withBalance()
+            ->with('office:id,name')
+            ->orderBy('office_id')
+            ->get()
+            ->map(fn (Account $account): array => [
+                'id' => $account->id,
+                'officeName' => $account->office->name ?? '',
+                'recordedFormatted' => Money::fromCents((int) $account->balance_cents)->format(),
+            ])
+            ->values()
+            ->all();
+
         return Inertia::render('accounts/Index', [
             'groups' => $groups,
             'grandTotalCents' => $grand,
             'grandTotalFormatted' => Money::fromCents($grand)->format(),
+            'historyAccounts' => $history,
             'canCreate' => $actor->can('create', Account::class),
             'offices' => Office::query()
                 ->where('active', true)
@@ -77,7 +95,7 @@ class AccountController extends Controller
                 ->get()
                 ->map(fn (Office $office): OfficeOptionData => new OfficeOptionData($office->id, $office->name, $office->city))
                 ->all(),
-            'types' => collect(AccountType::cases())
+            'types' => collect(AccountType::selectable())
                 ->map(fn (AccountType $type): array => ['value' => $type->value, 'label' => $type->label()])
                 ->all(),
         ]);
@@ -118,7 +136,7 @@ class AccountController extends Controller
                 'endCents' => $summary['endCents'],
                 'endFormatted' => Money::fromCents($summary['endCents'])->format(),
             ],
-            'types' => collect(AccountType::cases())
+            'types' => collect(AccountType::selectable())
                 ->map(fn (AccountType $type): array => ['value' => $type->value, 'label' => $type->label()])
                 ->all(),
         ]);

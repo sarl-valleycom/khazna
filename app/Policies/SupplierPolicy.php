@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Models\Supplier;
 use App\Models\User;
 
@@ -10,7 +11,7 @@ class SupplierPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isOwner() || $user->isFinance();
+        return $user->hasCapability(Capability::CostsManage);
     }
 
     public function view(User $user, Supplier $supplier): bool

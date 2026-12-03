@@ -2,11 +2,12 @@
 
 namespace App\Actions\Dues;
 
+use App\Actions\Timeline\TimelineWriter;
 use App\Data\DueGenerationReport;
+use App\Enums\ClientEventType;
 use App\Enums\ContractStatus;
 use App\Enums\ContractType;
 use App\Enums\Cycle;
-use App\Enums\DueKind;
 use App\Enums\DueStatus;
 use App\Models\Client;
 use App\Models\Contract;
@@ -86,25 +87,9 @@ class GenerateDues
         $skipped = 0;
 
         foreach ($this->dates($contract, $from, $to) as $date) {
-            $inserted = DB::table('dues')->insertOrIgnore([
-                'kind' => $this->kind($contract)->value,
-                'direction' => $contract->direction->value,
-                'contract_id' => $contract->id,
-                'client_id' => $contract->client_id,
-                'supplier_id' => $contract->supplier_id,
-                'category_id' => $contract->category_id,
-                'period' => $date->toDateString(),
-                'due_on' => $date->toDateString(),
-                'amount_due_cents' => $contract->amount_cents,
-                'amount_paid_cents' => 0,
-                'status' => DueStatus::Pending->value,
-                'description' => null,
-                'canceled_reason' => null,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            $inserted = $this->insert($contract, $date);
 
-            if ($inserted === 1) {
+            if ($inserted) {
                 $created++;
             } elseif ($revive && $this->revive($contract, $date)) {
                 $created++;
@@ -231,12 +216,71 @@ class GenerateDues
         return $dates;
     }
 
-    private function kind(Contract $contract): DueKind
+    /**
+     * The due of one period, created if it does not exist yet, with exactly the attributes
+     * the nightly run would give it. For periods the nightly run never reaches: the current
+     * period of a subscription that existed before Khazna.
+     */
+    public function ensurePeriod(Contract $contract, CarbonImmutable $period): Due
     {
-        return match ($contract->type) {
-            ContractType::SaasRenewal => DueKind::Saas,
-            ContractType::CustomProject => DueKind::Project,
-            ContractType::RecurringCost => DueKind::Expense,
-        };
+        $this->insert($contract, $period);
+
+        return Due::query()
+            ->where('contract_id', $contract->id)
+            ->whereDate('period', $period->toDateString())
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
+
+    /**
+     * Create the due of one period unless it exists (the unique key decides), and tell the
+     * client's timeline. Both commit together or not at all.
+     */
+    private function insert(Contract $contract, CarbonImmutable $date): bool
+    {
+        return DB::transaction(function () use ($contract, $date): bool {
+            if (DB::table('dues')->insertOrIgnore($this->attributes($contract, $date)) !== 1) {
+                return false;
+            }
+
+            if ($contract->client_id !== null) {
+                $due = Due::query()
+                    ->where('contract_id', $contract->id)
+                    ->whereDate('period', $date->toDateString())
+                    ->firstOrFail();
+
+                app(TimelineWriter::class)->record(ClientEventType::DueCreated, $contract->client_id, $due, [
+                    'kind' => $due->kind->value,
+                    'due_on' => $due->due_on?->toDateString(),
+                    'amount_cents' => $due->amount_due_cents,
+                ]);
+            }
+
+            return true;
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function attributes(Contract $contract, CarbonImmutable $date): array
+    {
+        return [
+            'kind' => $contract->type->dueKind()->value,
+            'direction' => $contract->direction->value,
+            'contract_id' => $contract->id,
+            'client_id' => $contract->client_id,
+            'supplier_id' => $contract->supplier_id,
+            'category_id' => $contract->category_id,
+            'period' => $date->toDateString(),
+            'due_on' => $date->toDateString(),
+            'amount_due_cents' => $contract->amount_cents,
+            'amount_paid_cents' => 0,
+            'status' => DueStatus::Pending->value,
+            'description' => null,
+            'canceled_reason' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
     }
 }

@@ -342,10 +342,10 @@ test('client and contract pages list dues in their scopes', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('clients/Show')
-            ->has('openDues', 2)
-            ->where('openDues.0.id', $pending->id)
-            ->where('openDues.1.id', $partial->id)
-            ->where('canCreateDue', true));
+            ->has('billing.openDues', 2)
+            ->where('billing.openDues.0.id', $pending->id)
+            ->where('billing.openDues.1.id', $partial->id)
+            ->where('billing.canCreateDue', true));
 
     $this->get(route('contracts.show', $contract))
         ->assertOk()
@@ -393,14 +393,14 @@ test('SRS scenario 5: a postponed due shows its history with old date, new date,
     $this->get(route('clients.show', $client))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('openDues.0.postponements', 2)
-            ->where('openDues.0.postponements.0.oldDueOn', '2026-02-10')
-            ->where('openDues.0.postponements.0.newDueOn', '2026-02-20')
-            ->where('openDues.0.postponements.0.reason', 'Client asked for more time.')
-            ->where('openDues.0.postponements.0.userName', 'Amine')
-            ->where('openDues.0.postponements.0.at', fn ($at) => str_starts_with((string) $at, '2026-02-01'))
-            ->where('openDues.0.postponements.1.oldDueOn', '2026-02-20')
-            ->where('openDues.0.postponements.1.newDueOn', '2026-02-25'));
+            ->has('billing.openDues.0.postponements', 2)
+            ->where('billing.openDues.0.postponements.0.oldDueOn', '2026-02-10')
+            ->where('billing.openDues.0.postponements.0.newDueOn', '2026-02-20')
+            ->where('billing.openDues.0.postponements.0.reason', 'Client asked for more time.')
+            ->where('billing.openDues.0.postponements.0.userName', 'Amine')
+            ->where('billing.openDues.0.postponements.0.at', fn ($at) => str_starts_with((string) $at, '2026-02-01'))
+            ->where('billing.openDues.0.postponements.1.oldDueOn', '2026-02-20')
+            ->where('billing.openDues.0.postponements.1.newDueOn', '2026-02-25'));
 
     $this->get(route('home', ['tab' => 'month']))
         ->assertInertia(fn (Assert $page) => $page->has('dues.data.0.postponements', 2));

@@ -11,6 +11,7 @@ use App\Data\ContractFiltersData;
 use App\Data\ContractInput;
 use App\Data\DueRowData;
 use App\Data\MilestoneData;
+use App\Enums\Capability;
 use App\Enums\CategoryKind;
 use App\Enums\ContractStatus;
 use App\Enums\ContractType;
@@ -124,7 +125,13 @@ class ContractController extends Controller
             abort(403);
         }
 
-        $contract = $create->handle($actor, ContractInput::fromRequest($request));
+        $input = ContractInput::fromRequest($request);
+
+        if ($input->currentPeriod?->recordsHistory() === true) {
+            $this->authorize('recordHistory', Due::class);
+        }
+
+        $contract = $create->handle($actor, $input);
 
         return to_route('contracts.show', $contract, 303)->with('success', __('Contract created.'));
     }
@@ -204,7 +211,7 @@ class ContractController extends Controller
     {
         return collect(ContractRequest::creatableTypes())
             ->map(fn (string $value): ContractType => ContractType::from($value))
-            ->reject(fn (ContractType $type): bool => $type === ContractType::RecurringCost && $actor->isAccountManager())
+            ->reject(fn (ContractType $type): bool => $type === ContractType::RecurringCost && ! $actor->hasCapability(Capability::CostsManage))
             ->map(fn (ContractType $type): array => ['value' => $type->value, 'label' => $type->label()])
             ->values()
             ->all();
@@ -215,7 +222,7 @@ class ContractController extends Controller
      */
     private function suppliers(User $actor): array
     {
-        if ($actor->isAccountManager()) {
+        if (! $actor->hasCapability(Capability::CostsManage)) {
             return [];
         }
 
@@ -232,7 +239,7 @@ class ContractController extends Controller
      */
     private function categories(User $actor): array
     {
-        if ($actor->isAccountManager()) {
+        if (! $actor->hasCapability(Capability::CostsManage)) {
             return [];
         }
 

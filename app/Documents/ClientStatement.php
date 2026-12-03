@@ -2,6 +2,7 @@
 
 namespace App\Documents;
 
+use App\Enums\PaymentMethod;
 use App\Models\Client;
 use App\Models\Due;
 use App\Models\Payment;
@@ -26,6 +27,8 @@ class ClientStatement
      *     to: CarbonImmutable,
      *     dues: Collection<int, Due>,
      *     payments: Collection<int, Payment>,
+     *     earlierPayments: Collection<int, Payment>,
+     *     earlierCents: int,
      *     dueCents: int,
      *     paidDuesCents: int,
      *     remainingOnDuesCents: int,
@@ -65,12 +68,19 @@ class ClientStatement
             ->whereIn('status', ['pending', 'partial'])
             ->get(['amount_due_cents', 'amount_paid_cents']);
 
+        // Payments recorded from before Khazna existed are history, not money received in
+        // the period: they get their own table.
+        $earlier = $payments->filter(fn (Payment $payment): bool => $payment->method === PaymentMethod::Historical)->values();
+        $payments = $payments->reject(fn (Payment $payment): bool => $payment->method === PaymentMethod::Historical)->values();
+
         return [
             'client' => $client,
             'from' => $from,
             'to' => $to,
             'dues' => $dues,
             'payments' => $payments,
+            'earlierPayments' => $earlier,
+            'earlierCents' => (int) $earlier->sum('amount_cents'),
             'dueCents' => (int) $dues->sum('amount_due_cents'),
             'paidDuesCents' => (int) $dues->sum('amount_paid_cents'),
             'remainingOnDuesCents' => (int) $dues->sum(fn (Due $due): int => $due->remainingCents()),

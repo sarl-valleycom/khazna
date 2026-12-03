@@ -22,3 +22,13 @@ Schedule::command('attendance:auto-close')
     ->everyMinute()
     ->timezone('Africa/Algiers')
     ->withoutOverlapping();
+
+Schedule::command('timeline:overdue')
+    ->dailyAt('01:15')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping();
+
+Schedule::command('clients:refresh-lifecycle')
+    ->dailyAt('01:30')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping();

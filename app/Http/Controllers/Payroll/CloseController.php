@@ -41,7 +41,7 @@ class CloseController extends Controller
             'accounts' => $this->accounts($this->actor($request)),
             // Closing covers every employee, so paying at close needs every office's accounts.
             'canPayAtClose' => $this->actor($request)->office_id === null,
-            'methods' => collect(PaymentMethod::cases())
+            'methods' => collect(PaymentMethod::recordable())
                 ->map(fn (PaymentMethod $method): array => ['value' => $method->value, 'label' => $method->label()])
                 ->all(),
         ]);
@@ -63,7 +63,7 @@ class CloseController extends Controller
             // The account that pays each employee, keyed by employee id.
             'pay.accounts' => ['required_with:pay', 'array'],
             'pay.accounts.*' => ['nullable', 'integer'],
-            'pay.method' => ['required_with:pay', Rule::enum(PaymentMethod::class)],
+            'pay.method' => ['required_with:pay', Rule::enum(PaymentMethod::class)->except(PaymentMethod::Historical)],
             'pay.paid_on' => ['required_with:pay', 'date_format:Y-m-d'],
         ]);
 
@@ -91,7 +91,7 @@ class CloseController extends Controller
     /** @return array<int, PaymentAccountData> */
     private function accounts(User $actor): array
     {
-        return Account::query()
+        return Account::query()->withoutHistory()
             ->visibleTo($actor)
             ->where('active', true)
             ->with('office:id,name')

@@ -78,7 +78,7 @@ test('the owner can create a client and the phone is normalized', function () {
         'email' => 'samir@acme.test',
         'address' => '1 Rue Didouche, Alger',
         'notes' => 'Pays on time.',
-    ])->assertRedirect(route('clients.index'))->assertStatus(303);
+    ])->assertStatus(303)->assertRedirect(route('clients.show', Client::query()->latest('id')->value('id')));
 
     $client = Client::query()->where('name', 'Acme Algeria')->firstOrFail();
 
@@ -104,7 +104,7 @@ test('every role, in any office, creates a client with just a name and a phone',
     $this->post(route('clients.store'), [
         'name' => 'Shared client',
         'phone' => '0661 22 33 44',
-    ])->assertSessionHasNoErrors()->assertRedirect(route('clients.index'));
+    ])->assertSessionHasNoErrors()->assertRedirect(route('clients.show', Client::query()->latest('id')->value('id')));
 
     expect(Client::query()->where('name', 'Shared client')->exists())->toBeTrue();
 })->with([
@@ -200,11 +200,11 @@ test('a restricted user sees every contract of a client, and only the payments m
     $this->get(route('clients.show', $client))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('contracts', 2)
-            ->has('payments', 1)
-            ->where('payments.0.id', $here->id)
+            ->has('billing.contracts', 2)
+            ->has('billing.payments', 1)
+            ->where('billing.payments.0.id', $here->id)
             // The total agrees with the dues: every payment, whichever office received it.
-            ->where('totalCollectedCents', $here->amount_cents * 2));
+            ->where('billing.totalCollectedCents', $here->amount_cents * 2));
 });
 
 test('the CSV template can be downloaded', function () {

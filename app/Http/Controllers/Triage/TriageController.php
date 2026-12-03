@@ -8,6 +8,7 @@ use App\Data\DueRowData;
 use App\Data\TriageFiltersData;
 use App\Data\TriageTabData;
 use App\Enums\AdjustmentType;
+use App\Enums\Capability;
 use App\Enums\Direction;
 use App\Enums\DueKind;
 use App\Enums\EmployeeStatus;
@@ -19,6 +20,7 @@ use App\Models\User;
 use App\Queries\DueTriageQuery;
 use App\Queries\PaymentAccountOptionsQuery;
 use App\Support\AlgerianDate;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,11 +31,16 @@ class TriageController extends Controller
         Request $request,
         DueTriageQuery $triage,
         PaymentAccountOptionsQuery $accountOptions,
-    ): Response {
+    ): Response|RedirectResponse {
         $actor = $request->user();
 
         if (! $actor instanceof User) {
             abort(403);
+        }
+
+        // Triage is about money owed. Someone who sees no amounts starts from the clients.
+        if (! $actor->hasCapability(Capability::BillingView)) {
+            return to_route('clients.index');
         }
 
         $filters = TriageFiltersData::fromRequest($request);

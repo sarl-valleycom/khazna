@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Models\Category;
 use App\Models\User;
 
@@ -9,7 +10,7 @@ class CategoryPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isOwner() || $user->isFinance();
+        return $user->hasCapability(Capability::CostsManage);
     }
 
     public function create(User $user): bool

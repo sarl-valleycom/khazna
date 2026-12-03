@@ -13,9 +13,17 @@ use App\Http\Controllers\Attendance\AttendanceSummaryController;
 use App\Http\Controllers\Attendance\HolidayController;
 use App\Http\Controllers\Attendance\LeaveController;
 use App\Http\Controllers\Categories\CategoryController;
+use App\Http\Controllers\Clients\ClientAttachmentController;
+use App\Http\Controllers\Clients\ClientContactController;
 use App\Http\Controllers\Clients\ClientController;
+use App\Http\Controllers\Clients\ClientHistoryController;
 use App\Http\Controllers\Clients\ClientImportController;
+use App\Http\Controllers\Clients\ClientInteractionController;
+use App\Http\Controllers\Clients\ClientNoteController;
+use App\Http\Controllers\Clients\ClientTimelineController;
+use App\Http\Controllers\Clients\DataQualityController;
 use App\Http\Controllers\Contracts\ContractController;
+use App\Http\Controllers\Contracts\CurrentPeriodController;
 use App\Http\Controllers\Contracts\MilestoneController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Dev\DevUiController;
@@ -42,6 +50,7 @@ use App\Http\Controllers\Payroll\AdjustmentController;
 use App\Http\Controllers\Payroll\CloseController;
 use App\Http\Controllers\Reconciliation\ReconciliationController;
 use App\Http\Controllers\Reports\CashReportController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Suppliers\SupplierController;
 use App\Http\Controllers\Triage\TriageController;
 use App\Http\Controllers\Work\WorkController;
@@ -64,8 +73,31 @@ Route::prefix('work')->name('work.')->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/', TriageController::class)->name('home');
-    Route::get('dues/export', DuesExportController::class)->name('dues.export');
-    Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('dues/export', DuesExportController::class)->middleware('can:view-billing')->name('dues.export');
+    Route::get('dashboard', DashboardController::class)->middleware('can:view-billing')->name('dashboard');
+
+    Route::get('search', SearchController::class)->name('search');
+    Route::get('follow-ups', [ClientInteractionController::class, 'followUps'])->name('follow-ups.index');
+    Route::post('interactions/{interaction}/complete', [ClientInteractionController::class, 'complete'])->whereNumber('interaction')->name('interactions.complete');
+
+    Route::get('clients/data-quality', [DataQualityController::class, 'index'])->name('clients.data-quality');
+    Route::post('clients/data-quality/clear-phone', [DataQualityController::class, 'clearPlaceholderPhone'])->name('clients.data-quality.clear-phone');
+    Route::post('clients/{client}/contacts', [ClientContactController::class, 'store'])->whereNumber('client')->name('clients.contacts.store');
+    Route::patch('clients/{client}/contacts/{contact}', [ClientContactController::class, 'update'])->whereNumber(['client', 'contact'])->name('clients.contacts.update');
+    Route::post('clients/{client}/contacts/{contact}/left', [ClientContactController::class, 'left'])->whereNumber(['client', 'contact'])->name('clients.contacts.left');
+    Route::post('clients/{client}/notes', [ClientNoteController::class, 'store'])->whereNumber('client')->name('clients.notes.store');
+    Route::patch('notes/{note}', [ClientNoteController::class, 'update'])->whereNumber('note')->name('notes.update');
+    Route::delete('notes/{note}', [ClientNoteController::class, 'destroy'])->whereNumber('note')->name('notes.destroy');
+    Route::post('clients/{client}/interactions', [ClientInteractionController::class, 'store'])->whereNumber('client')->name('clients.interactions.store');
+    Route::get('clients/{client}/timeline', [ClientTimelineController::class, 'index'])->whereNumber('client')->name('clients.timeline');
+    Route::post('timeline/{event}/pin', [ClientTimelineController::class, 'pin'])->whereNumber('event')->name('timeline.pin');
+    Route::post('timeline/{event}/redact', [ClientTimelineController::class, 'redact'])->whereNumber('event')->name('timeline.redact');
+    Route::post('clients/{client}/history', [ClientHistoryController::class, 'storeMilestone'])->whereNumber('client')->name('clients.history.store');
+    Route::get('contracts/{contract}/past-periods', [ClientHistoryController::class, 'pastPeriods'])->whereNumber('contract')->name('contracts.past-periods');
+    Route::post('contracts/{contract}/past-payments', [ClientHistoryController::class, 'importPastPayments'])->whereNumber('contract')->name('contracts.past-payments');
+    Route::post('clients/{client}/attachments', [ClientAttachmentController::class, 'store'])->whereNumber('client')->name('clients.attachments.store');
+    Route::get('attachments/{attachment}', [ClientAttachmentController::class, 'download'])->whereNumber('attachment')->name('attachments.download');
+    Route::delete('attachments/{attachment}', [ClientAttachmentController::class, 'destroy'])->whereNumber('attachment')->name('attachments.destroy');
 
     Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
     Route::get('clients/export', ClientsExportController::class)->name('clients.export');
@@ -78,12 +110,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('clients/import/confirm', [ClientImportController::class, 'confirm'])->name('clients.import.confirm');
     Route::post('clients', [ClientController::class, 'store'])->name('clients.store');
     Route::post('clients/{client}/dues', [DueController::class, 'store'])->whereNumber('client')->name('dues.store');
-    Route::get('clients/{client}/statement', ClientStatementController::class)->whereNumber('client')->name('clients.statement');
+    Route::get('clients/{client}/statement', ClientStatementController::class)->whereNumber('client')->middleware('can:view-billing')->name('clients.statement');
     Route::get('clients/{client}', [ClientController::class, 'show'])->whereNumber('client')->name('clients.show');
     Route::patch('clients/{client}', [ClientController::class, 'update'])->whereNumber('client')->name('clients.update');
     Route::delete('clients/{client}', [ClientController::class, 'destroy'])->whereNumber('client')->name('clients.destroy');
 
     Route::get('contracts', [ContractController::class, 'index'])->name('contracts.index');
+    Route::get('contracts/current-periods', [CurrentPeriodController::class, 'index'])->name('contracts.current-periods');
+    Route::post('contracts/current-periods', [CurrentPeriodController::class, 'store'])->name('contracts.current-periods.store');
     Route::get('contracts/export', ContractsExportController::class)->name('contracts.export');
     Route::post('contracts', [ContractController::class, 'store'])->name('contracts.store');
     Route::get('contracts/{contract}/attachment', [ContractController::class, 'attachment'])->whereNumber('contract')->name('contracts.attachment');
@@ -99,6 +133,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('dues/{due}/postpone', [DueController::class, 'postpone'])->whereNumber('due')->name('dues.postpone');
     Route::post('dues/{due}/reminders', [DueReminderController::class, 'store'])->whereNumber('due')->name('dues.reminders.store');
     Route::patch('dues/{due}/cancel', [DueController::class, 'cancel'])->whereNumber('due')->name('dues.cancel');
+    Route::post('dues/{due}/settle-before-khazna', [DueController::class, 'settleBeforeKhazna'])->whereNumber('due')->name('dues.settle-before-khazna');
 
     Route::post('dues/{due}/payments', [PaymentController::class, 'store'])->whereNumber('due')->name('payments.store');
     Route::post('payments/{payment}/reverse', [PaymentController::class, 'reverse'])->whereNumber('payment')->name('payments.reverse');

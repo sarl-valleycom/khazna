@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Models\Account;
 use App\Models\User;
 
@@ -13,7 +14,7 @@ class AccountPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isOwner() || $user->isFinance();
+        return $user->hasCapability(Capability::MoneyView);
     }
 
     public function view(User $user, Account $account): bool
@@ -24,11 +25,12 @@ class AccountPolicy
 
     public function create(User $user): bool
     {
-        return $user->isOwner();
+        return $user->hasCapability(Capability::MoneyAdmin);
     }
 
+    /** The History account is Khazna's own: renaming it or changing its type would make it look like real money. */
     public function update(User $user, Account $account): bool
     {
-        return $user->isOwner();
+        return $user->hasCapability(Capability::MoneyAdmin) && ! $account->isHistorical();
     }
 }

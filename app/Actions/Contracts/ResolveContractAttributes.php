@@ -3,6 +3,7 @@
 namespace App\Actions\Contracts;
 
 use App\Data\ContractInput;
+use App\Enums\Capability;
 use App\Enums\ContractType;
 use App\Enums\Direction;
 use App\Models\Client;
@@ -35,7 +36,7 @@ class ResolveContractAttributes
         }
 
         // Costs are the company's own business: not for account managers, who only deal with clients.
-        if ($isCost && $actor->isAccountManager()) {
+        if ($isCost && ! $actor->hasCapability(Capability::CostsManage)) {
             throw new AuthorizationException(__('You are not allowed to do that.'));
         }
 

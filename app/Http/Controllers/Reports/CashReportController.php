@@ -32,7 +32,7 @@ class CashReportController extends Controller
         return Inertia::render('reports/Cash', [
             ...$report->handle($actor, $from, $to, $officeId, $accountId),
             'filters' => ['office' => $officeId, 'account' => $accountId],
-            'accounts' => Account::query()->visibleTo($actor)->with('office:id,name')->orderBy('office_id')->orderBy('name')->get()
+            'accounts' => Account::query()->withoutHistory()->visibleTo($actor)->with('office:id,name')->orderBy('office_id')->orderBy('name')->get()
                 ->map(fn (Account $account): PaymentAccountData => PaymentAccountData::fromAccount($account))->values()->all(),
             'officeOptions' => $actor->office_id === null
                 ? Office::query()->orderBy('name')->get(['id', 'name'])->map(fn (Office $office): array => ['id' => $office->id, 'name' => $office->name])->values()->all()

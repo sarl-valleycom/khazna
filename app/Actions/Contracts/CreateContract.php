@@ -2,9 +2,12 @@
 
 namespace App\Actions\Contracts;
 
+use App\Actions\Clients\RefreshClientLifecycle;
 use App\Actions\Dues\GenerateDues;
 use App\Actions\Milestones\CreateMilestones;
+use App\Actions\Timeline\TimelineWriter;
 use App\Data\ContractInput;
+use App\Enums\ClientEventType;
 use App\Enums\ContractStatus;
 use App\Enums\ContractType;
 use App\Models\Contract;
@@ -20,6 +23,9 @@ class CreateContract
         private readonly StoreContractAttachment $storeAttachment,
         private readonly GenerateDues $generateDues,
         private readonly CreateMilestones $createMilestones,
+        private readonly RecordCurrentPeriod $recordCurrentPeriod,
+        private readonly TimelineWriter $timeline,
+        private readonly RefreshClientLifecycle $lifecycle,
     ) {}
 
     public function handle(User $actor, ContractInput $input): Contract
@@ -30,17 +36,41 @@ class CreateContract
             : [];
 
         try {
-            return DB::transaction(function () use ($attributes, $attachment, $input): Contract {
+            return DB::transaction(function () use ($actor, $attributes, $attachment, $input): Contract {
                 $contract = Contract::query()->create([
                     ...$attributes,
                     ...$attachment,
                     'status' => ContractStatus::Active,
                 ]);
 
+                $this->timeline->record(ClientEventType::ContractCreated, $contract->client_id, $contract, [
+                    'type' => $contract->type->label(),
+                    'amount_cents' => $contract->amount_cents,
+                    'cycle' => strtolower($contract->cycle->label()),
+                    'starts_on' => $contract->starts_on->toDateString(),
+                    'existing' => $input->currentPeriod !== null,
+                ]);
+
                 if ($contract->type === ContractType::CustomProject) {
                     $this->createMilestones->handle($contract, $input->milestones);
                 } else {
+                    // An existing subscription's current period started before today, where the
+                    // dues engine never looks: record it first, then generate as usual.
+                    if ($input->currentPeriod !== null) {
+                        $this->recordCurrentPeriod->handle(
+                            $actor,
+                            $contract,
+                            $input->currentPeriod,
+                            $input->paidBeforeCents,
+                            $input->paidBeforeOn,
+                        );
+                    }
+
                     $this->generateDues->forContract($contract);
+                }
+
+                if ($contract->client_id !== null) {
+                    $this->lifecycle->handle($contract->client_id);
                 }
 
                 return $contract;

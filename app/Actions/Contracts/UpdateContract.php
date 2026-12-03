@@ -4,13 +4,17 @@ namespace App\Actions\Contracts;
 
 use App\Actions\Dues\CancelOpenFutureDues;
 use App\Actions\Dues\GenerateDues;
+use App\Actions\Timeline\TimelineWriter;
 use App\Data\ContractInput;
+use App\Enums\ClientEventType;
 use App\Enums\ContractType;
 use App\Enums\DueStatus;
 use App\Models\Contract;
 use App\Models\Due;
 use App\Models\User;
 use App\Support\AuditContext;
+use BackedEnum;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -20,11 +24,15 @@ class UpdateContract
     /** Fields that decide which dues exist. The amount is deliberately not one of them (FR-CON-04). */
     private const SCHEDULE_FIELDS = ['cycle', 'starts_on', 'ends_on', 'auto_renew'];
 
+    /** What the timeline tells about a change: the money and the schedule. */
+    private const TRACKED_FIELDS = ['amount_cents', 'cycle', 'starts_on', 'ends_on', 'auto_renew'];
+
     public function __construct(
         private readonly ResolveContractAttributes $attributes,
         private readonly StoreContractAttachment $storeAttachment,
         private readonly CancelOpenFutureDues $cancelDues,
         private readonly GenerateDues $generateDues,
+        private readonly TimelineWriter $timeline,
     ) {}
 
     public function handle(Contract $contract, User $actor, ContractInput $input): Contract
@@ -42,7 +50,12 @@ class UpdateContract
                 $rescheduled = $contract->type !== ContractType::CustomProject
                     && $contract->isDirty(self::SCHEDULE_FIELDS);
                 $recategorized = $contract->isDirty('category_id');
+                $changes = $this->changes($contract);
                 $contract->save();
+
+                if ($changes !== []) {
+                    $this->timeline->record(ClientEventType::ContractAmended, $contract->client_id, $contract, ['changes' => $changes]);
+                }
 
                 // Dues already generated carry the contract's category, and a payment copies the
                 // category onto the ledger. Keep the ones still open in step, so cash reports
@@ -79,5 +92,30 @@ class UpdateContract
         }
 
         return $contract->refresh();
+    }
+
+    /**
+     * Tracked fields that are about to change, as plain values: [old, new].
+     *
+     * @return array<string, array{0: string|int|bool|null, 1: string|int|bool|null}>
+     */
+    private function changes(Contract $contract): array
+    {
+        $plain = fn (mixed $value): string|int|bool|null => match (true) {
+            $value instanceof CarbonInterface => $value->toDateString(),
+            $value instanceof BackedEnum => $value->value,
+            is_string($value), is_int($value), is_bool($value), $value === null => $value,
+            default => (string) $value,
+        };
+
+        $changes = [];
+
+        foreach (self::TRACKED_FIELDS as $field) {
+            if ($contract->isDirty($field)) {
+                $changes[$field] = [$plain($contract->getOriginal($field)), $plain($contract->getAttribute($field))];
+            }
+        }
+
+        return $changes;
     }
 }

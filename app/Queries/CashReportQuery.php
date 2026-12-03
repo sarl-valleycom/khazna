@@ -32,7 +32,7 @@ class CashReportQuery
      */
     public function handle(User $user, CarbonImmutable $from, CarbonImmutable $to, ?int $officeId, ?int $accountId): array
     {
-        $accounts = Account::query()
+        $accounts = Account::query()->withoutHistory()
             ->visibleTo($user)
             ->withBalance()
             ->with('office:id,name')

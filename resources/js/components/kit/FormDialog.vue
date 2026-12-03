@@ -74,31 +74,40 @@ function onSubmit() {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent :class="wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'">
+        <!--
+            Never taller than the screen. The title stays at the top and the buttons at the
+            bottom; only the fields in between scroll, so Save is always in sight.
+        -->
+        <DialogContent
+            class="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0"
+            :class="wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'"
+        >
             <form
-                class="space-y-4"
+                class="flex min-h-0 flex-1 flex-col"
                 @submit.prevent="onSubmit"
                 @input="edited = true"
                 @change="edited = true"
             >
-                <DialogHeader>
+                <DialogHeader class="shrink-0 px-6 pt-6 pr-12 pb-4">
                     <DialogTitle>{{ title }}</DialogTitle>
                     <DialogDescription v-if="description">
                         {{ description }}
                     </DialogDescription>
                 </DialogHeader>
 
-                <slot />
+                <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-4">
+                    <slot />
 
-                <p
-                    v-for="[field, message] in messages"
-                    :key="field"
-                    class="text-sm text-destructive"
-                >
-                    {{ message }}
-                </p>
+                    <p
+                        v-for="[field, message] in messages"
+                        :key="field"
+                        class="text-sm text-destructive"
+                    >
+                        {{ message }}
+                    </p>
+                </div>
 
-                <DialogFooter>
+                <DialogFooter class="shrink-0 border-t px-6 py-4">
                     <Button
                         type="button"
                         variant="outline"

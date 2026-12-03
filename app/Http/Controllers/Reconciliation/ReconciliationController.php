@@ -32,7 +32,7 @@ class ReconciliationController extends Controller
         $actor = $this->actor($request);
         $today = AlgerianDate::today();
 
-        $accounts = Account::query()
+        $accounts = Account::query()->withoutHistory()
             ->visibleTo($actor)
             ->where('active', true)
             ->with('office:id,name')

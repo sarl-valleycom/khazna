@@ -92,7 +92,7 @@ class AdjustmentController extends Controller
      */
     private function accounts(User $actor): array
     {
-        return Account::query()
+        return Account::query()->withoutHistory()
             ->visibleTo($actor)
             ->where('active', true)
             ->with('office:id,name')

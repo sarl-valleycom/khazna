@@ -3,6 +3,8 @@
 namespace App\Actions\Payments;
 
 use App\Actions\Ledger\LedgerWriter;
+use App\Actions\Timeline\TimelineWriter;
+use App\Enums\ClientEventType;
 use App\Enums\Direction;
 use App\Models\Account;
 use App\Models\AccountEntry;
@@ -71,6 +73,12 @@ class ReversePayment
             );
 
             $this->recalculate->handle($due);
+
+            app(TimelineWriter::class)->record(ClientEventType::PaymentReversed, $due->client_id, $payment, [
+                'amount_cents' => $payment->amount_cents,
+                'paid_on' => $payment->paid_on->toDateString(),
+                'reason' => $reason,
+            ], actor: $actor);
 
             return $payment->refresh();
         });

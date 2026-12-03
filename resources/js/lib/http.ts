@@ -49,3 +49,27 @@ export async function postJson<T>(url: string, payload?: unknown): Promise<T> {
 
     return body as T;
 }
+
+/** GET a JSON answer with the session (timeline pages, search, past periods). */
+export async function getJson<T>(url: string): Promise<T> {
+    const response = await fetch(url, {
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+    });
+
+    if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as {
+            message?: string;
+        };
+
+        throw new HttpError(
+            response.status,
+            body.message ?? 'Something went wrong. Try again.',
+        );
+    }
+
+    return (await response.json()) as T;
+}

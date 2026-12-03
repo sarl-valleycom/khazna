@@ -1,161 +1,232 @@
-# Khazna: implementation plan
+# Khazna: from finance tracker to client and service platform
 
-This folder says **how** and **in what order** Khazna is built. The requirements themselves live in:
+This folder is the plan for the next stage of Khazna. It says **what** we build, **why**, and **in what order**.
 
-- `khazna.srs.md`: the master SRS (requirement IDs like `FR-DUE-01` are used below)
-- `khazna-attendance.srs.md`: the attendance annex
+Phases 00 to 04 (foundation, receivables, money out, attendance, exports) are finished and deployed. Their plan files were removed from the working tree; they remain in git history (`git show cd7c224:doc/phases/01-mvp-receivables.md`). The finance core they built (dues, payments, ledger, payroll, attendance) stays as it is. This plan builds on top of it.
+
+For phases 05 and later, the requirements live in these files (IDs like `SVC-03`). `khazna.srs.md` still describes the finance core.
 
 | File | Content |
 |---|---|
-| `README.md` | Stack decision, roadmap, rules that apply to every phase |
-| `00-foundation.md` | Scaffold, architecture, helpers, shared UI kit, CI, deploy |
-| `01-mvp-receivables.md` | Clients, contracts, dues, payments, triage |
-| `02-money-out.md` | Employees, costs, milestones, payroll, dashboard, forecast |
-| `03-attendance.md` | Employee web page with a personal code, sessions, hours to make up, corrections |
-| `04-exports-and-documents.md` | Holiday and leave screens, monthly summary, Excel exports, PDFs (statements, payslips) |
+| `README.md` | Where we are, the product vision, key decisions, roadmap, rules for every phase, open decisions |
+| `architecture.md` | Target data model, state machines, the timeline, permissions, jobs, secrets, data migration |
+| `05-client-foundation-and-timeline.md` | Quick fixes on today's data, permissions, client profile, contacts, the client timeline, notes and interactions |
+| `06-services.md` | Service catalog, services and their lifecycle, linking services to billing, classifying the existing contracts |
+| `07-renewals-and-monitoring.md` | Renewal follow-up, technical deadlines, automatic checks, notifications, the Today page |
+| `08-credentials-vault.md` | Encrypted storage of client credentials, with access control and an access log |
+| `09-support-and-operations.md` | Tickets, time tracking, maintenance plans, warranty, releases |
+| `10-growth-and-insights.md` | Opportunities, cross-sell gaps, client health, revenue and profitability |
+| `11-invoicing.md` | Quotes, proformas, invoices and credit notes. Starts only after the accountant answers a few questions |
 
 ---
 
-## 1. Stack decision
+## 1. Where we are
 
-| Layer | Choice | Why |
+### What Khazna does today
+
+- **Clients**: name, one phone, one email, notes. Shared by every office.
+- **Contracts**: a billing schedule (amount, cycle, start date) for a client or a supplier. Types: SaaS renewal, custom project (with milestones), recurring cost.
+- **Dues, payments, ledger**: every payment lands in a money account. Balances come from append-only ledger entries.
+- **Team**: employees, payroll month-close, attendance page with personal codes.
+- **Audit log**: field-level changes (spatie activity log), owner only.
+
+### What the production data tells us (dump of 2 Dec 2026)
+
+| Finding | What it means | Fixed in |
 |---|---|---|
-| Backend | Laravel, current stable major (13 at the time of writing, verify when scaffolding) | New project, so start on the current major. The CRM helpers are plain PHP and port across majors |
-| Bridge | Inertia.js (v3 is current, verify the starter kit's version) | No separate API to build and secure. Routing, validation, policies and sessions stay in Laravel |
-| UI | Vue 3 (Composition API, `<script setup>`) + TypeScript + Tailwind + shadcn-vue on Reka UI (official Laravel Vue starter kit) | Closest to Blade and Alpine, ergonomic for form-heavy screens, typed |
-| Tables | TanStack Table (Vue adapter) in server-driven mode | One consistent table behavior across every list |
-| Charts | shadcn-vue chart components. `vue-echarts` only if they fall short | Enough for the dashboard and forecast |
-| Forms | Inertia `useForm` + Laravel FormRequests | Validation lives in one place |
-| Types | `spatie/laravel-data` + TypeScript transformer, Laravel Wayfinder for routes | PHP and TypeScript cannot drift apart silently |
-| Database | MySQL | Same as the CRM |
-| Queue / cache | Database driver first, Redis only if needed | One less service to run |
-| Audit | `spatie/laravel-activitylog` | Proven, logs old and new values |
-| Tests | Pest, Larastan, Pint, ESLint, `tsc --noEmit`, a few Playwright smoke tests | Money code is tested hard, UI lightly |
-| Excel / PDF | `maatwebsite/excel`. PDF library decided after a short spike (phase 4) | Client names in Arabic script must still render correctly, see phase 4 |
-| SSR | Not used | Internal app behind a login |
-
-Pin the latest stable versions when scaffolding. Do not copy version numbers from this folder.
-
-### Why Inertia instead of Filament, and what it costs
-
-Filament would deliver phase 1 faster: tables, filters, forms and exports come ready-made, and the CRM already uses it. Inertia gives full control of the UI: a triage page designed for the job, a phone-friendly layout, and the freedom to add a client or employee portal later in the same codebase.
-
-The price is that you hand-build what Filament gives for free: the data table, filter bar, money and date inputs, dialogs, toasts, exports. Phase 0 builds that kit once, and every later phase reuses it. The rule that keeps this cheap: **do not invent a new component when the kit has one.**
-
-Checkpoint: at the end of phase 1, compare real time spent against the estimate below. If it is more than 50% over, review this decision before starting phase 2.
-
-### Why Vue instead of React
-
-Both have an official Laravel starter kit with the same features (Inertia, TypeScript, Tailwind, shadcn components, Fortify authentication). The choice comes down to fit:
-
-- **Closest to what the CRM team already knows.** Filament runs on Livewire and Alpine. Vue's HTML templates with `v-if`, `v-for` and `v-model` read like Blade plus Alpine. JSX does not.
-- **Khazna is forms, dialogs and tables.** `v-model` bound to Inertia's `useForm` is the shortest path for that kind of screen. React needs controlled inputs and hooks, and its classic bugs (stale closures, `useEffect` dependency mistakes) are a real cost for a small team.
-- **Covers every component Khazna needs.** shadcn-vue and Reka UI provide the table, dialog, sheet, select, tabs, calendar and toast. Both also support right-to-left, so an Arabic interface stays possible later.
-- **Laravel treats Vue as first-class.** The kit is maintained for the current Laravel release, and Inertia supports it.
-
-What you give up:
-
-- React has the bigger ecosystem and hiring pool, and Recharts. Khazna has one dashboard and one forecast chart, so the shadcn-vue chart components or `vue-echarts` are enough.
-- shadcn-vue is a community port of shadcn/ui, so new components arrive later. We only need the basics (table, dialog, sheet, select, tabs, calendar, toast). The components are copied into the repo, so there is no lock-in.
-
-React would win if you planned to hire React-only developers soon, share components with a React Native app, or build heavy interactive visualizations. None of these is on the roadmap.
+| 32 clients and 31 contracts. Every contract is a yearly `saas_renewal` | A contract says how much and when, but not **what** we deliver. We cannot tell an email hosting plan from an Android app | 06 |
+| 31 of the 32 clients have one of four placeholder phone numbers (`0666 26 26 26` and similar). One client has an email. No client has a contact person | The phone is required by the form, so people typed fake numbers. The data looks complete but isn't. One phone per client is also too little: companies have a manager, an accountant and a technical contact | 05 |
+| Contract start dates were edited to the **last renewal date** (for example from 2 Dec 2026 to 2 Jan 2026). One due was canceled with the reason "is already" (paid) | The form has no way to say "this subscription already exists and the current period is paid". People worked around it by changing dates and canceling dues. A canceled due looks like a lost renewal in reports | 05 |
+| Two contracts were saved as monthly and then changed to yearly | The default cycle was wrong for these clients. The default should come from what is being sold | 05, 06 |
+| `starts_on` is now the renewal anchor, not the date the relationship began | The real history (client since 2019, first website in 2020) is not recorded anywhere | 05 |
+| No payments recorded yet; the first renewals fall in December and January | Good timing: the model can change before money starts flowing through it | |
+| About 160 audit-log rows, mostly "created" | The audit log records field changes. It is not a readable story of the client relationship | 05 |
+| The host limits the number of files per account (deploy commit `cd7c224`) | Attachments, logs and backups on the same server will hit that limit as files grow | 05 |
+| The dump sits untracked in the repository folder | It holds password hashes, login-code hashes and real client data. It must never be committed | 05.0 |
 
 ---
 
-## 2. Roadmap
+## 2. Product vision
 
-Effort is a rough guess for one developer. Revise it after phase 1.
+### The question Khazna must answer in 30 seconds, for any client
 
-| # | Phase | SRS phase | Depends on | Effort | You can then |
-|---|---|---|---|---|---|
-| 0 | Foundation | none | none | 4 to 6 days | Log in, see the app shell, deploy to staging |
-| 1 | MVP receivables, offices and accounts | 1 | 0 | 4 to 5 weeks | Run all receivables without a spreadsheet and see each office's account balances |
-| 2 | Money out | 2 | 1 | 4 weeks | See the cash picture of each office and close a month's salaries |
-| 3 | Attendance | 3 | 2 | 2 to 3 weeks | Team checks in on `/work` daily |
-| 4 | Exports and documents | 4 | 2, 3 | About 1 week | Hand clients, employees and the accountant clean Excel and PDF files |
+> What do we run for this client, what do they pay, what is due next, what happened between us since the beginning, and what should we do next?
 
-```
-0 ─> 1 ─> 2 ─┬─> 3 ─┬─> 4
-             └──────┘
-```
+Today, the answer is spread across WhatsApp threads, people's memory, spreadsheets and Khazna's dues. The target is one place.
 
-The plan ends at phase 4. What was planned beyond it is kept under "Later" at the bottom of this file.
+### Outcomes we are building for
 
-Phases 1 and 2 can overlap slightly (the employees table can start during phase 1), but never start phase 3 before month-close from phase 2 exists.
+1. **Nothing expires by surprise.** No domain, SSL certificate, hosting plan, Apple developer membership or Play Store deadline lapses without someone having been told weeks before.
+2. **No renewal slips.** Every renewal is contacted on a schedule, and its result (paid, declined, late) is recorded.
+3. **Anyone can pick up any client.** A new team member reads the client page and knows the services, the people, the history and the warnings ("always call the manager, not the accountant").
+4. **We know what each service earns.** Revenue, cost and time per service type and per client.
+5. **We know where the next sale is.** Clients with a website but no email hosting, apps that need the yearly Android update, delivered projects whose warranty is ending, former clients worth calling back.
+6. **Credentials are safe and traceable.** No more passwords in WhatsApp. Every access is logged.
+
+### Build or buy
+
+We build, because the finance core is already in Khazna, the market is specific (DZD, CCP, BaridiMob, WhatsApp, Arabic PDFs, Algerian tax identifiers), and the value comes from one timeline across money, services and support. Splitting this across a CRM, a helpdesk and a billing tool would split the history.
+
+We do **not** build:
+
+| Not built | Instead |
+|---|---|
+| A developer task tracker (sprints, boards, code review) | Keep GitHub or Trello. A Khazna ticket links to the external issue |
+| General accounting (balance sheet, VAT returns) | Export to the accountant (phase 11) |
+| An email client | Log the summary of important emails. Automatic capture is in "Later" |
+| A marketing tool (campaigns, newsletters) | Out of scope |
+| A generic custom-field engine | Each service kind has typed fields. Tags cover the rest |
 
 ---
 
-## 3. Rules that apply to every phase
+## 3. Key decisions
+
+The details and the rejected options are in `architecture.md`.
+
+| # | Decision | Why |
+|---|---|---|
+| AD-01 | **A service is separate from its billing.** A *service* is what we deliver and operate (an email domain, an app, a website). A *contract* is how it is paid. A contract has *items*, and each item points to a service | One service lives through several contracts (built under a project contract, then maintained under a yearly one). One contract can bill several services (a website + hosting + email package) as one due |
+| AD-02 | **The existing dues, payments and ledger stay unchanged.** A contract's amount becomes the sum of its items, kept in sync by one action | The money engine is tested and in production. Nothing in it needs to know about services |
+| AD-03 | **The client timeline is its own append-only table (`client_events`)**, written by every action in the same database transaction | The audit log stores field diffs without business meaning, cannot be backdated, and cannot hide money events from technical staff. A query that unions many tables gets slower and harder to paginate with every new event source |
+| AD-04 | **Business time and record time are separate.** Each event has `occurred_at` (when it happened, with a precision of exact, day, month or year) and `created_at` (when it was entered) | The relationship started years before Khazna. We must be able to record "first website delivered, 2020" honestly |
+| AD-05 | **History before Khazna goes into a "History (before Khazna)" account** that is excluded from cash figures | Every payment keeps exactly one ledger entry (an existing rule), past payments count in lifetime value and statements, and cash balances stay true |
+| AD-06 | **Service kinds are code, service types are data.** `ServiceKind` (domain, hosting, email, website, android_app, ...) decides behavior and fields. The catalog (`service_types`: "Google Workspace", "cPanel email", "VPS") is managed in settings | New products can be added without a deploy. New behavior needs code anyway |
+| AD-07 | **Technical deadlines are separate from billing renewals.** A domain's registry expiry, an SSL certificate, an Apple membership are `service_deadlines` | A client can be paid up while the domain expires next week at the registrar. Both must be watched |
+| AD-08 | **Permissions move from role checks to capabilities.** Roles map to capabilities in one place. A new `technical` role sees services, tickets and (when granted) credentials, but no amounts | Role checks are spread across 9 files today. Every new module would add more |
+| AD-09 | **Credentials are encrypted with their own key**, never sent in page data, revealed one at a time with two-factor authentication, and every reveal is logged | A database dump (like the one in this folder) must never expose a client's password |
+| AD-10 | **Insights are explainable rules, not black boxes.** The health score lists its reasons. Opportunities say which signal created them | A small team acts on "late twice this year and no contact in 120 days", not on "score 43" |
+| AD-11 | **Nothing that tells the client story is hard-deleted.** Services end with a reason, contacts "leave the company", notes are soft-deleted | The history is the product |
+| AD-12 | **Monthly snapshots of key metrics** (`metric_snapshots`, `client_health_snapshots`) | Trends must not change because old data was corrected later |
+
+---
+
+## 4. Roadmap
+
+Effort is a rough estimate for one developer. Revise it after phase 05.
+
+| # | Phase | Depends on | Effort | You can then |
+|---|---|---|---|---|
+| 05 | Client foundation and timeline | 00–04 | 3 weeks | Open any client and read its people, its money history and its story, including what happened before Khazna |
+| 06 | Services | 05 | 3 weeks | See every service of every client, its status and what pays for it |
+| 07 | Renewals, deadlines and monitoring | 06 | 2 to 3 weeks | Never miss a renewal or an expiry. Start each day from the Today page |
+| 08 | Credentials vault | 06 | 1 to 2 weeks | Stop sharing passwords on WhatsApp |
+| 09 | Support and operations | 06, 07 | 3 weeks | Track every request, the time it took and every release |
+| 10 | Growth and insights | 07, 09 | 3 weeks | Know which clients are at risk and where the next sales are |
+| 11 | Invoicing | 06, accountant's answers | 3 weeks | Issue legal proformas, invoices and credit notes |
+
+```
+05 ─> 06 ─┬─> 07 ─> 09 ─> 10
+          ├─> 08
+          └─> 11  (as soon as the accountant answers; can move before 07 if invoices are urgent)
+```
+
+08 does not depend on 07 or 09. Do it right after 07, or between 06 and 07: it is short and removes a real risk.
+
+**First week, before anything else:** section 05.0 (quick fixes on today's data). The first renewals generate their dues in December, so the "paid before Khazna" fix and the backups must be live before then.
+
+---
+
+## 5. Rules that apply to every phase
+
+The finance rules from phases 00–04 still hold. New rules are marked **new**.
 
 ### Money
-- Stored as integer centimes in `bigint` columns and handled through the `Money` value object. Never floats.
-- **The server computes every total.** The browser displays amounts, it never adds them. Props carry both the raw integer and the formatted text.
-- Every operation that changes money runs in a database transaction and locks the rows it changes.
-- **Every movement of money is one ledger entry on one account**, written in the same transaction as the payment, advance, transfer or manual entry that caused it. Entries are never edited or deleted. A mistake is fixed with an opposite entry. An account's balance is computed from its entries and is never typed in.
+- Amounts are integer centimes in `bigint` columns, handled through `Money`. Never floats.
+- The server computes every total. The browser only displays.
+- Every operation that changes money runs in a transaction and locks the rows it changes.
+- Every movement of money is one ledger entry. Entries are never edited or deleted; a mistake is fixed with an opposite entry.
 
 ### Time
-- Timestamps are stored in UTC. Calendar dates (`due_on`, `paid_on`, `month`) are `DATE` columns that mean an **Algiers calendar date**, with no time and no timezone shift.
-- "Today" always comes from `AlgerianDate::today()`, never from `now()->toDateString()`.
-- Display in Algiers time with English formatting (`10,000.50 DA`, `13 Nov 2026`), Latin digits and the Gregorian calendar.
+- Timestamps in UTC. Calendar dates (`due_on`, `paid_on`, `ended_on`) are `DATE` columns meaning an Algiers date.
+- "Today" comes from `AlgerianDate::today()`.
+- **new** An event has a business time (`occurred_at` + precision) and a record time (`created_at`). Backfilled history is marked as such in the interface.
+
+### History (new)
+- **Every action that changes something a client relationship cares about writes exactly one timeline event**, through `TimelineWriter`, in the same transaction. An action that writes none is listed in the architecture test's allowlist with a reason.
+- Client-facing records are never hard-deleted. They end, leave, or are canceled, with a reason.
+- Event payloads are snapshots: they must still read correctly after the subject is edited or deleted.
 
 ### Security
-- Everything Inertia sends in page props is visible in the page source. **Never pass data a user may not see and rely on the UI to hide it.** Salary fields exist only in responses built for users who may see them.
-- Every controller action authorizes through a policy. The frontend receives an `abilities` map to show or hide buttons, but only the server decides.
-- Receipts and attachments live on a private disk and are served through an authorized route.
-- Secrets in `.env` only.
-- **Office scope:** a user restricted to an office sees only that office's data. It uses the same `visibleTo($user)` scope as the account-manager rule, and a test checks every list and direct link.
+- Page props are visible in the page source. Never send data a user may not see.
+- Every controller action authorizes through a policy, and **new** policies check capabilities, not roles.
+- Files live on a private disk and are served through an authorized route.
+- An office-restricted user sees and uses only their office's money accounts and the payments made into them. Clients, services and everything else are company-wide.
+- **new** Secrets (credential values, auth codes, API keys) never appear in page props, logs, the audit log, timeline payloads, exports, queued job payloads or error reports. They leave the server only through the vault's reveal endpoint.
 
 ### Code
-- Controllers are thin. Business logic lives in single-purpose **Action** classes (`RecordPayment`, `GenerateDues`, `CloseMonth`) that can be called from a controller or a command.
-- Anything that can run twice must be safe to run twice (dues generation, month-close).
-- Reversals, cancellations and postponements need a reason and are logged.
+- Thin controllers. Business logic in single-purpose Action classes.
+- Anything that can run twice must be safe to run twice (generators, backfills, monitors, imports).
+- **new** Each service kind's fields are a `spatie/laravel-data` class. No free-form JSON without a schema.
+- **new** A legacy column that new forms require stays nullable in the database. The Data quality page lists the gaps.
 
 ### Tests
-- Money, period, cycle, metrics and attendance-hours code gets unit tests with **hand-computed** expected values.
-- Every SRS acceptance scenario in a phase becomes a feature test.
-- Every role × resource × action combination is covered by a policy test.
+- Money, period, renewal and metric code gets unit tests with hand-computed values.
+- Every acceptance scenario in a phase becomes a feature test.
+- The capability matrix (role × capability) is one test that fails when a role gains or loses access.
+- **new** Every event type has a test that the right action writes it, and that a user without the audience capability cannot see it.
 
 ---
 
-## 4. Definition of done
+## 6. Definition of done
 
 A feature is done when:
 
-1. The requirement ID is met and the matching tests pass.
-2. Policy tests cover each role. An unauthorized user gets 403, and no restricted data appears in the page props.
-3. The UI is checked on desktop and on a phone width.
-4. The change is in the audit log where money or permissions are involved.
+1. Its requirement IDs are met and their tests pass.
+2. Each role is covered: an unauthorized user gets 403, and no restricted field appears in page props.
+3. It writes its timeline events, and they display correctly on the client page.
+4. It is checked on desktop and at phone width.
 5. Lint, Larastan, `tsc` and tests are green in CI.
-6. No lazy-loading or N+1 warnings (they are fatal in non-production).
+6. No lazy-loading or N+1 warnings.
 
-A **phase** is done when all its features are done, the phase's exit checklist is ticked, and it is deployed to staging and tried with realistic data.
-
----
-
-## 5. Keeping this folder current
-
-- When a decision changes, update the SRS first, then the phase file.
-- Tick tasks (`- [ ]` → `- [x]`) as they are finished. Add a "Notes" line under a task when you deviate.
-- Open questions are collected at the bottom of each phase file. Close them before the phase starts.
+A phase is done when every feature is done, the exit checklist is ticked, and it has run on staging with a copy of production data (anonymized phones and emails).
 
 ---
 
-## 6. Later
+## 7. Open decisions
 
-Not planned now, not deleted. Each item was cut on purpose; the reason is next to it, so it can be reopened with the same context.
+Each has a default that the plan assumes. Change the default here first, then in the phase file.
 
-| Idea | Why it is not planned |
+| # | Question | Default assumed |
+|---|---|---|
+| 1 | What exactly are the 31 existing contracts (email, hosting, an app, a SaaS product)? | A 30-minute session with the owner classifies them on the screen built in 06.5 |
+| 2 | Do some clients pay one price for several services? | Yes, possible. Contract items support it |
+| 3 | Credentials: built-in vault or an external password manager (Bitwarden, 1Password)? | Built-in vault for service logins. "Crown-jewel" accounts (registrar master account, Apple and Google developer accounts, server root) stay in a dedicated password manager with hardware-key 2FA, and Khazna only links to them. See 08 |
+| 4 | Who gets the `technical` role, and who gets vault access? | Support and developers get `technical`. Vault access is granted per person by the owner |
+| 5 | Is the company under IFU (no VAT on invoices) or the real regime (VAT 19%)? Are legal invoices needed? | Unknown. Phase 11 starts only after the accountant answers |
+| 6 | Does Khazna replace the separate CRM for leads? | No, not now. The CRM keeps leads; Khazna starts when a lead is won. Opportunities in Khazna are for existing and former clients |
+| 7 | Renewal notice schedule | Yearly: 60, 30, 7 days before, on the day, 7 and 15 days after. Monthly: 7 days before and on the day. Editable in settings |
+| 8 | When is a service suspended for non-payment? | Never automatically. Khazna proposes it at 30 days overdue; a person decides |
+| 9 | Do automatic checks (SSL, uptime, DNS) run from the shared host? | Yes, every 10 to 30 minutes per check, if the host allows outbound connections. Move them to a small VPS if it does not |
+| 10 | Where do attachments and backups live, given the host's file limit? | Backups go off-site from day one (05.0). Attachments start on the private local disk behind `Storage::disk('private')`, and move to an S3-compatible bucket by configuration when they pass about 2,000 files |
+| 11 | Costs in USD or EUR (Apple, Google Workspace, hosting abroad) | Record the DZD amount actually paid, and keep the original amount and currency as information |
+| 12 | Client code format | `C-0001`, assigned in creation order |
+| 13 | Interface language | English (as decided for 00–04). Client-facing messages and PDFs in Arabic, French, English or Mozabite (Tumzabt) per client preference |
+
+---
+
+## 8. Later
+
+Not planned now. Each item has the reason it waits.
+
+| Idea | Why it waits |
 |---|---|
-| Prepare salaries from worked hours (shortfall deductions, overtime, proposals approved by the owner, month-close blocked by unreviewed sessions) | Salary does not depend on fixed hours. The owner enters bonuses, deductions and advances by hand |
-| Automatic WhatsApp reminders through n8n (J−7, J−1, J+3) | Manual reminders with a `wa.me` link already work. Unofficial gateways can get the company number banned. The official Business API needs approved templates |
-| Owner notification for overdue dues and approaching renewals | Needs a delivery channel. There is no chat bot any more |
-| CRM sync (a lead marked won creates a client) | A change in two repositories. Not needed yet |
-| Mandatory two-factor for `owner` and `finance` | Optional two-factor already exists in the starter kit. Enforcing it is about half a day when wanted |
-| Project time tagging, cost per hour and margin per contract | Needs employees to tag time. It was designed as a Discord command, so it would be redesigned as a dropdown on `/work` |
-| Leave requested by employees and approved by the owner, with balances | The owner enters leave in phase 4. A request flow can be added to `/work` |
-| Daily and weekly digests and reminders for forgotten check-ins | They were Discord messages. Dropped with the bot. The employee page shows what needs attention |
-| A read-only client page with a payment status link (no login) | Idea only |
-| Employees file expenses with a photo of the receipt | Could be a form on `/work` |
-| Bank statement import to match payments automatically | Idea only |
-| Legal invoices (TVA, timbre, NIF/NIS/RC) | Only if the company needs them |
-| An Arabic or French interface | Only if the team needs one |
+| Client portal (services, renewal dates, statements, open tickets, submit a ticket) | High value, but needs a stable services and tickets model first (end of 09). Contacts already have what a portal login needs |
+| Bring leads into Khazna and retire the separate CRM | A decision for the business, not a technical need. The `crm_lead_id` link keeps the door open |
+| Automatic email capture (a BCC address that files emails on the client timeline) | Needs a mailbox, parsing and spam handling. Manual logging first, to learn what is worth capturing |
+| WhatsApp Business API (automatic reminders) | Needs approved templates. Unofficial gateways risk getting the company number banned. Manual `wa.me` links already work |
+| Outbound webhooks to n8n on timeline events | Easy once `client_events` exists (it can serve as an outbox). Wait for a concrete automation |
+| AI summary of a client ("summarize this relationship") | Sends client data to an external service. Needs an explicit decision on data sharing |
+| Merge duplicate clients | Rare with 32 clients. Worth it once imports and CRM sync create duplicates |
+| E-signature of quotes and contracts | After invoicing exists |
+| Satisfaction survey after a ticket is resolved | After 09, when there is ticket volume |
+| Contract PDF generated from a template | After 11 |
+| Per-contract SLA (premium support plans) | Global SLA targets first (09) |
+| Multi-currency billing | Default 11 above covers costs. No foreign-currency clients known |
+
+---
+
+## 9. Keeping this folder current
+
+- When a decision changes, update section 7 here, then the phase file.
+- Tick tasks (`- [ ]` → `- [x]`) as they finish. Add a "Notes" line under a task when the build deviates from the plan.
+- Close a phase's open questions before starting the phase.

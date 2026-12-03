@@ -79,7 +79,7 @@ class EmployeeController extends Controller
                 ->all(),
             // For the Advance quick action: only built for someone who may see salaries.
             'accounts' => $actor->can('view-salaries')
-                ? Account::query()->visibleTo($actor)->where('active', true)->with('office:id,name')->orderBy('office_id')->orderBy('name')->get()
+                ? Account::query()->withoutHistory()->visibleTo($actor)->where('active', true)->with('office:id,name')->orderBy('office_id')->orderBy('name')->get()
                     ->map(fn (Account $account): PaymentAccountData => PaymentAccountData::fromAccount($account))->values()->all()
                 : [],
             'adjustmentTypes' => $actor->can('view-salaries')

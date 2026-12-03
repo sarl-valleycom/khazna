@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Models\User;
 
 class HolidayPolicy extends BasePolicy
@@ -13,11 +14,11 @@ class HolidayPolicy extends BasePolicy
 
     public function create(User $user): bool
     {
-        return $user->isOwner();
+        return $user->hasCapability(Capability::TeamManage);
     }
 
     public function delete(User $user): bool
     {
-        return $user->isOwner();
+        return $user->hasCapability(Capability::TeamManage);
     }
 }

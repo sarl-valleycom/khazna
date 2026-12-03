@@ -89,6 +89,30 @@
         </table>
     @endif
 
+    @if ($earlierPayments->isNotEmpty())
+        <h2>Earlier payments on record</h2>
+        <p class="muted">Payments made before our current system, as recorded from our previous records.</p>
+        <table class="grid">
+            <tr>
+                <th>Date</th>
+                <th>For</th>
+                <th class="right">Amount</th>
+            </tr>
+            @foreach ($earlierPayments as $payment)
+                <tr>
+                    <td><bdi dir="ltr">{{ $payment->paid_on->format('j M Y') }}</bdi></td>
+                    <td><bdi>{{ $payment->due?->description ?: $payment->due?->kind->label() }}</bdi> <bdi dir="ltr">({{ $payment->due?->period?->format('j M Y') }})</bdi></td>
+                    <td class="right"><bdi dir="ltr">{{ $money($payment->amount_cents) }}</bdi></td>
+                </tr>
+            @endforeach
+            <tr>
+                <td class="sumlabel">Total</td>
+                <td class="sum"></td>
+                <td class="sum right"><bdi dir="ltr">{{ $money($earlierCents) }}</bdi></td>
+            </tr>
+        </table>
+    @endif
+
     <h2>Balance</h2>
     <table class="grid">
         <tr>

@@ -95,6 +95,30 @@ class Account extends Model
         return $this->opening_balance_cents + $net;
     }
 
+    /**
+     * Only accounts where money really lives: leaves out "History (before Khazna)".
+     * Every balance, total, report and account picker uses this.
+     *
+     * @param  Builder<Account>  $query
+     */
+    public function scopeWithoutHistory(Builder $query): void
+    {
+        $query->where($query->qualifyColumn('type'), '!=', AccountType::Historical->value);
+    }
+
+    /**
+     * @param  Builder<Account>  $query
+     */
+    public function scopeHistorical(Builder $query): void
+    {
+        $query->where($query->qualifyColumn('type'), AccountType::Historical->value);
+    }
+
+    public function isHistorical(): bool
+    {
+        return $this->type === AccountType::Historical;
+    }
+
     /** @return HasMany<Reconciliation, $this> */
     public function reconciliations(): HasMany
     {

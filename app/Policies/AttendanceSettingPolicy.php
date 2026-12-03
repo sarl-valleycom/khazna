@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Models\User;
 
 class AttendanceSettingPolicy extends BasePolicy
@@ -13,6 +14,6 @@ class AttendanceSettingPolicy extends BasePolicy
 
     public function update(User $user): bool
     {
-        return $user->isOwner();
+        return $user->hasCapability(Capability::TeamManage);
     }
 }

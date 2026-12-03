@@ -50,7 +50,7 @@ class ForecastQuery
         $days = in_array($days, [30, 60, 90], true) ? $days : 30;
         $end = $today->addDays($days - 1);
 
-        $accounts = Account::query()
+        $accounts = Account::query()->withoutHistory()
             ->visibleTo($user)
             ->where('active', true)
             ->with('office:id,name')

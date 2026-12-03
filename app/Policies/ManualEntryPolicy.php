@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Capability;
 use App\Models\ManualEntry;
 use App\Models\User;
 
@@ -9,7 +10,7 @@ class ManualEntryPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isOwner() || $user->isFinance();
+        return $user->hasCapability(Capability::MoneyView);
     }
 
     public function create(User $user): bool

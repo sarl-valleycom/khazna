@@ -38,7 +38,7 @@ class RecordTransfer
 
         return DB::transaction(function () use ($actor, $fromId, $toId, $amountCents, $feeCents, $on, $note): Transfer {
             // Lock in a fixed order so two opposite transfers can never deadlock.
-            $accounts = Account::query()
+            $accounts = Account::query()->withoutHistory()
                 ->visibleTo($actor)
                 ->where('active', true)
                 ->whereIn('id', [$fromId, $toId])
