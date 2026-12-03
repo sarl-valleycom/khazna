@@ -7,6 +7,7 @@ use App\Enums\AttachmentKind;
 use App\Enums\ClientEventType;
 use App\Models\Attachment;
 use App\Models\Client;
+use App\Models\Service;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,8 @@ class StoreAttachment
 {
     public function __construct(private readonly TimelineWriter $timeline) {}
 
-    public function handle(User $actor, Client $client, UploadedFile $file, AttachmentKind $kind): Attachment
+    /** @param  Service|null  $service  A file kept on a service's page rather than the client's. */
+    public function handle(User $actor, Client $client, UploadedFile $file, AttachmentKind $kind, ?Service $service = null): Attachment
     {
         $extension = strtolower($file->getClientOriginalExtension() ?: ($file->extension() ?: 'bin'));
         $path = $file->storeAs('attachments/'.now()->format('Y/m'), Str::random(40).'.'.$extension, Attachment::DISK);
@@ -32,11 +34,12 @@ class StoreAttachment
         }
 
         try {
-            return DB::transaction(function () use ($actor, $client, $file, $kind, $path): Attachment {
+            return DB::transaction(function () use ($actor, $client, $file, $kind, $path, $service): Attachment {
+                $owner = $service ?? $client;
                 $attachment = Attachment::query()->create([
                     'client_id' => $client->id,
-                    'attachable_type' => $client->getMorphClass(),
-                    'attachable_id' => $client->id,
+                    'attachable_type' => $owner->getMorphClass(),
+                    'attachable_id' => $owner->getKey(),
                     'kind' => $kind,
                     'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
                     'path' => $path,
@@ -48,7 +51,7 @@ class StoreAttachment
                 $this->timeline->record(ClientEventType::FileAttached, $client, $attachment, [
                     'name' => $attachment->original_name,
                     'kind' => $kind->value,
-                ], actor: $actor);
+                ], serviceId: $service?->id, actor: $actor);
 
                 return $attachment;
             });

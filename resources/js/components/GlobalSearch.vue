@@ -18,6 +18,15 @@ type Result = {
         lifecycle: string;
         url: string;
     }>;
+    services: Array<{
+        id: number;
+        name: string;
+        reference: string | null;
+        target: string | null;
+        clientName: string;
+        status: string;
+        url: string;
+    }>;
     contacts: Array<{
         id: number;
         name: string;
@@ -28,9 +37,11 @@ type Result = {
     }>;
 };
 
+const empty = (): Result => ({ clients: [], services: [], contacts: [] });
+
 const open = ref(false);
 const query = ref('');
-const results = ref<Result>({ clients: [], contacts: [] });
+const results = ref<Result>(empty());
 const active = ref(0);
 const problem = ref<string | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -38,6 +49,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 function items(): string[] {
     return [
         ...results.value.clients.map((item) => item.url),
+        ...results.value.services.map((item) => item.url),
         ...results.value.contacts.map((item) => item.url),
     ];
 }
@@ -47,18 +59,21 @@ watch(query, (value) => {
     active.value = 0;
 
     if (value.trim().length < 2) {
-        results.value = { clients: [], contacts: [] };
+        results.value = empty();
         return;
     }
 
     timer = setTimeout(async () => {
         try {
             problem.value = null;
-            results.value = await getJson<Result>(
-                `/search?q=${encodeURIComponent(value.trim())}`,
-            );
+            results.value = {
+                ...empty(),
+                ...(await getJson<Partial<Result>>(
+                    `/search?q=${encodeURIComponent(value.trim())}`,
+                )),
+            };
         } catch (exception) {
-            results.value = { clients: [], contacts: [] };
+            results.value = empty();
             // Say why, instead of a misleading "Nothing found".
             problem.value =
                 exception instanceof HttpError && exception.status === 401
@@ -120,8 +135,8 @@ onBeforeUnmount(() => {
         <DialogContent class="gap-0 p-0 sm:max-w-lg">
             <DialogTitle class="sr-only">Search</DialogTitle>
             <DialogDescription class="sr-only"
-                >Find a client or a person by name, code, NIF or
-                phone.</DialogDescription
+                >Find a client, a service or a person by name, code, domain, NIF
+                or phone.</DialogDescription
             >
             <div class="flex items-center gap-2 border-b px-3">
                 <Search class="size-4 text-muted-foreground" />
@@ -129,7 +144,7 @@ onBeforeUnmount(() => {
                     v-model="query"
                     autofocus
                     class="h-11 w-full bg-transparent text-sm outline-none"
-                    placeholder="Client, person, code, NIF or phone"
+                    placeholder="Client, service, person, domain, code or phone"
                     aria-label="Search"
                     @keydown="onInputKey"
                 />
@@ -142,6 +157,7 @@ onBeforeUnmount(() => {
                     v-else-if="
                         query.trim().length >= 2 &&
                         results.clients.length === 0 &&
+                        results.services.length === 0 &&
                         results.contacts.length === 0
                     "
                     class="p-3 text-sm text-muted-foreground"
@@ -175,6 +191,38 @@ onBeforeUnmount(() => {
                         }}</span>
                     </button>
                 </template>
+                <template v-if="results.services.length > 0">
+                    <p
+                        class="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground"
+                    >
+                        Services
+                    </p>
+                    <button
+                        v-for="(service, index) in results.services"
+                        :key="`s${service.id}`"
+                        type="button"
+                        class="flex w-full items-center justify-between gap-3 rounded px-2 py-1.5 text-left text-sm"
+                        :class="
+                            active === results.clients.length + index
+                                ? 'bg-muted'
+                                : 'hover:bg-muted'
+                        "
+                        @click="go(service.url)"
+                    >
+                        <span class="min-w-0 truncate"
+                            >{{ service.name }}
+                            <span
+                                v-if="service.target"
+                                class="font-mono text-xs text-muted-foreground"
+                                >{{ service.target }}</span
+                            ></span
+                        >
+                        <span class="shrink-0 text-xs text-muted-foreground"
+                            >{{ service.clientName }} ·
+                            {{ service.status }}</span
+                        >
+                    </button>
+                </template>
                 <template v-if="results.contacts.length > 0">
                     <p
                         class="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground"
@@ -187,7 +235,10 @@ onBeforeUnmount(() => {
                         type="button"
                         class="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm"
                         :class="
-                            active === results.clients.length + index
+                            active ===
+                            results.clients.length +
+                                results.services.length +
+                                index
                                 ? 'bg-muted'
                                 : 'hover:bg-muted'
                         "

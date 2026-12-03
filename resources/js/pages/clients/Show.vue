@@ -26,6 +26,8 @@ import {
 } from '@lucide/vue';
 import ClientFormDialog from '@/components/clients/ClientFormDialog.vue';
 import ClientTimeline from '@/components/clients/ClientTimeline.vue';
+import ClientServices from '@/components/services/ClientServices.vue';
+import type { ServiceFormOptions } from '@/components/services/types';
 import ContactDialog from '@/components/clients/ContactDialog.vue';
 import InteractionDialog from '@/components/clients/InteractionDialog.vue';
 import LifecycleBadge from '@/components/clients/LifecycleBadge.vue';
@@ -76,7 +78,13 @@ type Props = {
     attachments: App.Data.AttachmentData[];
     pinnedEvents: App.Data.ClientEventData[];
     keyMoments: App.Data.ClientEventData[];
-    facts: { contactsCount: number; lastInteractionAt: string | null };
+    facts: {
+        contactsCount: number;
+        lastInteractionAt: string | null;
+        liveServicesCount: number | null;
+    };
+    services: App.Data.ServiceRowData[] | null;
+    serviceForm: ServiceFormOptions | null;
     billing: Billing | null;
     users: Array<{ id: number; name: string }>;
     eventCategories: Option[];
@@ -106,11 +114,25 @@ watchEffect(() =>
     }),
 );
 
-type Tab = 'overview' | 'timeline' | 'billing' | 'contacts' | 'files';
+type Tab =
+    | 'overview'
+    | 'timeline'
+    | 'services'
+    | 'billing'
+    | 'contacts'
+    | 'files';
 
 const tabs = computed<Array<{ value: Tab; label: string }>>(() => [
     { value: 'overview', label: 'Overview' },
     { value: 'timeline', label: 'Timeline' },
+    ...(props.services
+        ? [
+              {
+                  value: 'services' as Tab,
+                  label: `Services (${props.facts.liveServicesCount ?? 0})`,
+              },
+          ]
+        : []),
     ...(props.billing ? [{ value: 'billing' as Tab, label: 'Billing' }] : []),
     { value: 'contacts', label: `Contacts (${props.facts.contactsCount})` },
     { value: 'files', label: `Files (${props.attachments.length})` },
@@ -631,6 +653,13 @@ const recurring = (contract: App.Data.ContractData) =>
         />
 
         <!-- Billing -->
+        <ClientServices
+            v-if="tab === 'services' && props.services"
+            :client-id="props.client.id"
+            :services="props.services"
+            :form="props.serviceForm"
+        />
+
         <div v-if="tab === 'billing' && props.billing" class="space-y-4">
             <Card>
                 <CardHeader><CardTitle>Contracts</CardTitle></CardHeader>

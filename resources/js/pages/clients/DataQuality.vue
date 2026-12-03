@@ -30,6 +30,22 @@ type Props = {
     withoutContactsCount: number;
     withoutNifCount: number | null;
     duplicates: Array<Array<{ id: number; name: string; code: string | null }>>;
+    legacyServices: Array<{
+        id: number;
+        reference: string | null;
+        name: string;
+        clientId: number;
+        clientName: string;
+    }> | null;
+    canClassify: boolean;
+    unlinkedLines: Array<{
+        id: number;
+        description: string;
+        contractId: number;
+        contractName: string;
+        clientId: number;
+        clientName: string;
+    }> | null;
 };
 
 const props = defineProps<Props>();
@@ -66,7 +82,7 @@ function clearPhone() {
     <div class="flex flex-1 flex-col gap-4 p-4">
         <PageHeader
             title="Data quality"
-            description="What is missing or doubtful in the client data. Each line links to where it is fixed."
+            description="What is missing or doubtful in the client data, services and contracts. Each line links to where it is fixed."
         />
 
         <Card v-if="props.placeholderPhones.length > 0">
@@ -167,6 +183,82 @@ function clearPhone() {
                         }}</span>
                     </Link>
                 </p>
+            </CardContent>
+        </Card>
+
+        <Card v-if="props.legacyServices && props.legacyServices.length > 0">
+            <CardHeader class="flex flex-row items-start justify-between gap-3">
+                <div class="space-y-1.5">
+                    <CardTitle
+                        >{{ props.legacyServices.length }} services from old
+                        contracts to classify</CardTitle
+                    >
+                    <p class="text-sm text-muted-foreground">
+                        Each old contract became a "Legacy subscription". Say
+                        what it really is (a domain, a mailbox plan, an app) so
+                        it can be followed like the others.
+                    </p>
+                </div>
+                <Button v-if="props.canClassify" size="sm" as-child>
+                    <Link href="/services/classify">Classify</Link>
+                </Button>
+            </CardHeader>
+            <CardContent class="p-0">
+                <div class="divide-y text-sm">
+                    <div
+                        v-for="service in props.legacyServices"
+                        :key="service.id"
+                        class="flex items-center justify-between gap-3 px-6 py-2"
+                    >
+                        <Link
+                            :href="`/services/${service.id}`"
+                            class="hover:underline"
+                            >{{ service.name }}
+                            <span class="text-xs text-muted-foreground">{{
+                                service.reference
+                            }}</span></Link
+                        >
+                        <Link
+                            :href="`/clients/${service.clientId}`"
+                            class="text-muted-foreground hover:underline"
+                            >{{ service.clientName }}</Link
+                        >
+                    </div>
+                </div>
+            </CardContent>
+        </Card>
+
+        <Card v-if="props.unlinkedLines && props.unlinkedLines.length > 0">
+            <CardHeader>
+                <CardTitle>Contract lines without a service</CardTitle>
+                <p class="text-sm text-muted-foreground">
+                    Lines of running client contracts that do not say which
+                    service they pay for. Open the contract and pick the service
+                    on each line.
+                </p>
+            </CardHeader>
+            <CardContent class="p-0">
+                <div class="divide-y text-sm">
+                    <div
+                        v-for="line in props.unlinkedLines"
+                        :key="line.id"
+                        class="flex items-center justify-between gap-3 px-6 py-2"
+                    >
+                        <Link
+                            :href="`/contracts/${line.contractId}`"
+                            class="hover:underline"
+                            >{{ line.description }}
+                            <span class="text-xs text-muted-foreground"
+                                >· {{ line.contractName }}</span
+                            ></Link
+                        >
+                        <Link
+                            :href="`/clients/${line.clientId}`"
+                            class="text-muted-foreground hover:underline"
+                            >{{ line.clientName }}</Link
+                        >
+                    </div>
+                </div>
             </CardContent>
         </Card>
     </div>

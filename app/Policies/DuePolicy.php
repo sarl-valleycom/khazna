@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Enums\Capability;
 use App\Enums\Direction;
+use App\Enums\DueKind;
 use App\Models\Due;
 use App\Models\User;
 
@@ -47,6 +48,19 @@ class DuePolicy
     public function settleBeforeKhazna(User $user, Due $due): bool
     {
         return $this->recordHistory($user) && $this->pay($user, $due);
+    }
+
+    /**
+     * Changing what is owed on an open due of a recurring contract, with a reason (BIL-04):
+     * the people who answer for the books. A project's dues follow its milestones instead.
+     */
+    public function adjust(User $user, Due $due): bool
+    {
+        return $user->hasCapability(Capability::BillingManage)
+            && $this->canSee($user, $due)
+            && $due->status->isOpen()
+            && $due->contract_id !== null
+            && $due->kind !== DueKind::Project;
     }
 
     /** A reminder asks a client to pay us, so it only exists for money coming in. */

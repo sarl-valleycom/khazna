@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Contracts;
 use App\Actions\Contracts\ChangeContractStatus;
 use App\Actions\Contracts\CreateContract;
 use App\Actions\Contracts\UpdateContract;
+use App\Actions\Services\EndContractServices;
 use App\Data\ContractClientOptionData;
 use App\Data\ContractData;
 use App\Data\ContractFiltersData;
 use App\Data\ContractInput;
+use App\Data\ContractLineData;
 use App\Data\DueRowData;
 use App\Data\MilestoneData;
 use App\Enums\Capability;
@@ -22,14 +24,17 @@ use App\Http\Requests\Contracts\ContractStatusRequest;
 use App\Models\Category;
 use App\Models\Client;
 use App\Models\Contract;
+use App\Models\ContractItem;
 use App\Models\Due;
 use App\Models\Milestone;
+use App\Models\Service;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Queries\ContractIndexQuery;
 use App\Queries\PaymentAccountOptionsQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -67,6 +72,7 @@ class ContractController extends Controller
             'types' => $this->types($actor),
             'suppliers' => $this->suppliers($actor),
             'categories' => $this->categories($actor),
+            'cancelServices' => (object) $this->cancelServices($actor, array_values($contracts->getCollection()->map(fn (Contract $contract): int => $contract->id)->all())),
         ]);
     }
 
@@ -92,6 +98,7 @@ class ContractController extends Controller
             ->get();
 
         $paymentOptions = app(PaymentAccountOptionsQuery::class)->handle($actor, $contract->client_id === null ? [] : [$contract->client_id]);
+        $lines = $contract->items()->current()->with('service:id,name,reference')->orderBy('id')->get();
 
         return Inertia::render('contracts/Show', [
             'contract' => ContractData::fromContract($contract, $actor),
@@ -107,6 +114,8 @@ class ContractController extends Controller
                     ->values()
                     ->all()
                 : [],
+            'lines' => $lines->map(fn (ContractItem $item): ContractLineData => ContractLineData::fromItem($item))->values()->all(),
+            'cancelServices' => $this->cancelServices($actor, [$contract->id])[$contract->id] ?? [],
             'clients' => $this->clients($actor),
             'cycles' => $this->cycles(),
             'types' => $this->types($actor),
@@ -151,19 +160,39 @@ class ContractController extends Controller
         return to_route('contracts.show', $contract, 303)->with('success', __('Contract updated.'));
     }
 
-    public function status(ContractStatusRequest $request, Contract $contract, ChangeContractStatus $change): RedirectResponse
+    /**
+     * Pause, resume or cancel. Canceling proposes ending the services only this contract
+     * bills (architecture 6); they end in the same transaction when the person confirms.
+     */
+    public function status(ContractStatusRequest $request, Contract $contract, ChangeContractStatus $change, EndContractServices $services): RedirectResponse
     {
         $this->authorize('changeStatus', $contract);
 
+        $actor = $request->user();
+
+        if (! $actor instanceof User) {
+            abort(403);
+        }
+
         $validated = $request->validated();
+        $target = ContractStatus::from($validated['status']);
+        $reason = $validated['reason'] ?? null;
 
-        $change->handle(
-            $contract,
-            ContractStatus::from($validated['status']),
-            $validated['reason'] ?? null,
-        );
+        $outcome = DB::transaction(function () use ($change, $services, $actor, $contract, $target, $reason, $validated): array {
+            $change->handle($contract, $target, $reason);
 
-        return back(303)->with('success', __('Contract status updated.'));
+            return $target === ContractStatus::Canceled && $contract->client_id !== null
+                ? $services->handle($actor, $contract, $reason, (bool) ($validated['end_services'] ?? false))
+                : ['ended' => [], 'kept' => []];
+        });
+
+        $messages = array_filter([
+            __('Contract status updated.'),
+            $outcome['ended'] !== [] ? trans_choice('{1} Its service :names was ended.|[2,*] Its services were ended: :names.', count($outcome['ended']), ['names' => implode(', ', $outcome['ended'])]) : null,
+            $outcome['kept'] !== [] ? trans_choice('{1} :names is still live: end it on its page once it stops.|[2,*] Still live: :names. End them on their pages once they stop.', count($outcome['kept']), ['names' => implode(', ', $outcome['kept'])]) : null,
+        ]);
+
+        return back(303)->with('success', implode(' ', $messages));
     }
 
     public function attachment(Contract $contract): StreamedResponse
@@ -251,6 +280,25 @@ class ContractController extends Controller
             ->map(fn (Category $category): array => ['id' => $category->id, 'name' => $category->name])
             ->values()
             ->all();
+    }
+
+    /**
+     * For each contract, the live services only it bills, offered for ending when it is
+     * canceled. Only for people who manage services.
+     *
+     * @param  list<int>  $contractIds
+     * @return array<int, list<array{id: int, name: string}>>
+     */
+    private function cancelServices(User $actor, array $contractIds): array
+    {
+        if (! $actor->hasCapability(Capability::ServicesManage)) {
+            return [];
+        }
+
+        return array_map(
+            fn (array $services): array => array_map(fn (Service $service): array => ['id' => $service->id, 'name' => $service->name], $services),
+            app(EndContractServices::class)->candidates($contractIds),
+        );
     }
 
     /**

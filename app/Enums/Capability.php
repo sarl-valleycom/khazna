@@ -22,6 +22,16 @@ enum Capability: string
     /** Notes, interactions, follow-ups and past events on a client's timeline. */
     case NotesManage = 'notes.manage';
 
+    // Services
+    /** Every client's services, their status, details and history, without amounts. */
+    case ServicesView = 'services.view';
+    /** Add a service to a client. */
+    case ServicesCreate = 'services.create';
+    /** Edit services, move them through their statuses and assign them. */
+    case ServicesManage = 'services.manage';
+    /** The service catalog and the classification of services brought over from old contracts. */
+    case CatalogManage = 'catalog.manage';
+
     // Billing
     /** Contracts, dues, payments, balances and every amount, including billing events on the timeline. */
     case BillingView = 'billing.view';
@@ -40,6 +50,10 @@ enum Capability: string
     case AttendanceView = 'attendance.view';
     /** Employees, attendance changes and attendance codes. */
     case TeamManage = 'team.manage';
+
+    // Insights
+    /** What services cost us: supplier lines linked to services, and later margins. */
+    case InsightsMargin = 'insights.margin';
 
     // Administration
     case UsersManage = 'users.manage';

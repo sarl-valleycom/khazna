@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dues;
 
+use App\Actions\Dues\AdjustDueAmount;
 use App\Actions\Dues\CancelDue;
 use App\Actions\Dues\CreateManualDue;
 use App\Actions\Dues\PostponeDue;
@@ -16,6 +17,7 @@ use App\Models\Client;
 use App\Models\Due;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 class DueController extends Controller
 {
@@ -75,5 +77,20 @@ class DueController extends Controller
         $cancel->handle($due, (string) $request->validated('reason'));
 
         return back(303)->with('success', __('Due canceled.'));
+    }
+
+    /** Change what an open due asks for, with a reason (BIL-04). */
+    public function adjust(Request $request, Due $due, AdjustDueAmount $adjust): RedirectResponse
+    {
+        $this->authorize('adjust', $due);
+
+        $validated = $request->validate([
+            'amount_cents' => ['required', 'integer', 'min:1', 'max:99999999999999'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $adjust->handle($due, (int) $validated['amount_cents'], $validated['reason']);
+
+        return back(303)->with('success', __('Due adjusted.'));
     }
 }

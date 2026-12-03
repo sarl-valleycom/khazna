@@ -4,12 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\Contact;
+use App\Models\Service;
+use App\Support\Hostname;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
-/** The Ctrl+K search: clients by name, code, legal name or NIF, and people by name or phone. */
+/**
+ * The Ctrl+K search: clients by name, code, legal name or NIF, people by name or phone, and
+ * services by name, reference, domain or identifier (a package name finds its app).
+ */
 class SearchController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
@@ -20,7 +26,7 @@ class SearchController extends Controller
         $q = is_string($q) ? trim($q) : '';
 
         if (mb_strlen($q) < 2) {
-            return response()->json(['clients' => [], 'contacts' => []]);
+            return response()->json(['clients' => [], 'contacts' => [], 'services' => []]);
         }
 
         $term = '%'.addcslashes($q, '\\%_').'%';
@@ -55,7 +61,18 @@ class SearchController extends Controller
             ->limit(8)
             ->get();
 
+        $services = $request->user()?->can('viewAny', Service::class) ? $this->services($q, $term) : collect();
+
         return response()->json([
+            'services' => $services->map(fn (Service $service): array => [
+                'id' => $service->id,
+                'name' => $service->name,
+                'reference' => $service->reference,
+                'target' => $service->hostname ?? $service->identifier,
+                'clientName' => $service->client->name ?? '',
+                'status' => $service->status->label(),
+                'url' => '/services/'.$service->id,
+            ])->values()->all(),
             'clients' => $clients->map(fn (Client $client): array => [
                 'id' => $client->id,
                 'name' => $client->name,
@@ -72,5 +89,30 @@ class SearchController extends Controller
                 'url' => '/clients/'.$contact->client_id.'?tab=contacts',
             ])->values()->all(),
         ]);
+    }
+
+    /**
+     * Live services first: an ended one still answers, below the ones running.
+     *
+     * @return Collection<int, Service>
+     */
+    private function services(string $q, string $term): Collection
+    {
+        $host = Hostname::normalize($q);
+        $hostTerm = $host === null ? $term : '%'.addcslashes($host, '\\%_').'%';
+
+        return Service::query()
+            ->whereHas('client')
+            ->where(function (Builder $query) use ($term, $hostTerm): void {
+                $query->where('name', 'like', $term)
+                    ->orWhere('reference', 'like', $term)
+                    ->orWhere('hostname', 'like', $hostTerm)
+                    ->orWhere('identifier', 'like', $term);
+            })
+            ->with('client:id,name')
+            ->orderByRaw("CASE WHEN status = 'ended' THEN 1 ELSE 0 END")
+            ->orderBy('name')
+            ->limit(8)
+            ->get();
     }
 }

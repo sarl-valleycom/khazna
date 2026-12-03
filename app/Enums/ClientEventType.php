@@ -48,6 +48,19 @@ enum ClientEventType: string
     case PastPaymentsImported = 'history.payments_imported';
     case MilestoneDelivered = 'milestone.delivered';
     case MilestoneRequested = 'milestone.requested';
+    case DueAdjusted = 'due.adjusted';
+
+    // Services
+    case ServiceOrdered = 'service.ordered';
+    case ServiceStarted = 'service.started';
+    case ServiceActivated = 'service.activated';
+    case ServiceSuspended = 'service.suspended';
+    case ServiceResumed = 'service.resumed';
+    case ServiceEnded = 'service.ended';
+    case ServiceReactivated = 'service.reactivated';
+    case ServiceReplaced = 'service.replaced';
+    case ServiceChanged = 'service.changed';
+    case ServiceAssigned = 'service.assigned';
 
     public function category(): EventCategory
     {
@@ -56,10 +69,12 @@ enum ClientEventType: string
             self::ContactAdded, self::ContactUpdated, self::ContactLeft, self::FileAttached => EventCategory::Relationship,
             self::NoteAdded, self::DecisionRecorded, self::WarningAdded => EventCategory::Internal,
             self::InteractionLogged, self::FollowUpCompleted, self::ReminderSent => EventCategory::Communication,
-            self::MilestoneDelivered => EventCategory::Service,
+            self::MilestoneDelivered, self::ServiceOrdered, self::ServiceStarted, self::ServiceActivated,
+            self::ServiceSuspended, self::ServiceResumed, self::ServiceEnded, self::ServiceReactivated,
+            self::ServiceReplaced, self::ServiceChanged, self::ServiceAssigned => EventCategory::Service,
             self::ContractCreated, self::ContractAmended, self::ContractStatusChanged, self::DueCreated,
             self::DuePostponed, self::DueCanceled, self::DueOverdue, self::PaymentRecorded,
-            self::PaymentReversed, self::PastPaymentsImported, self::MilestoneRequested => EventCategory::Billing,
+            self::PaymentReversed, self::PastPaymentsImported, self::MilestoneRequested, self::DueAdjusted => EventCategory::Billing,
         };
     }
 
@@ -76,10 +91,12 @@ enum ClientEventType: string
     public function importance(): int
     {
         return match ($this) {
-            self::ClientLifecycleChanged, self::HistoryMilestone, self::DecisionRecorded => 3,
+            self::ClientLifecycleChanged, self::HistoryMilestone, self::DecisionRecorded,
+            self::ServiceActivated, self::ServiceEnded, self::ServiceReactivated, self::ServiceReplaced => 3,
             self::ClientAdded, self::ContactLeft, self::WarningAdded, self::InteractionLogged,
             self::ContractCreated, self::ContractAmended, self::ContractStatusChanged, self::DueOverdue,
-            self::PaymentRecorded, self::PaymentReversed, self::MilestoneDelivered => 2,
+            self::PaymentRecorded, self::PaymentReversed, self::MilestoneDelivered,
+            self::ServiceOrdered, self::ServiceSuspended, self::ServiceResumed => 2,
             default => 1,
         };
     }
@@ -113,6 +130,17 @@ enum ClientEventType: string
             self::PastPaymentsImported => 'Past payments',
             self::MilestoneDelivered => 'Delivered',
             self::MilestoneRequested => 'Milestone payment requested',
+            self::DueAdjusted => 'Due adjusted',
+            self::ServiceOrdered => 'Service added',
+            self::ServiceStarted => 'Work started',
+            self::ServiceActivated => 'Service live',
+            self::ServiceSuspended => 'Service suspended',
+            self::ServiceResumed => 'Service resumed',
+            self::ServiceEnded => 'Service ended',
+            self::ServiceReactivated => 'Service reactivated',
+            self::ServiceReplaced => 'Service replaced',
+            self::ServiceChanged => 'Service changed',
+            self::ServiceAssigned => 'Service assigned',
         };
     }
 
@@ -136,14 +164,14 @@ enum ClientEventType: string
             self::ContactUpdated => 'Contact updated: '.self::text($p['name'] ?? ''),
             self::ContactLeft => self::text($p['name'] ?? 'A contact').' left the company',
             self::FileAttached => 'File added: '.self::text($p['name'] ?? ''),
-            self::NoteAdded => 'Note: '.self::text($p['excerpt'] ?? ''),
+            self::NoteAdded => (($p['runbook'] ?? false) ? 'Runbook' : 'Note').(isset($p['service']) ? ' on '.self::text($p['service']) : '').': '.self::text($p['excerpt'] ?? ''),
             self::DecisionRecorded => 'Decision: '.self::text($p['excerpt'] ?? ''),
             self::WarningAdded => 'Warning: '.self::text($p['excerpt'] ?? ''),
             self::InteractionLogged => self::interaction($p),
             self::FollowUpCompleted => 'Follow-up done: '.self::text($p['summary'] ?? ''),
             self::ReminderSent => 'Payment reminder sent by '.self::text($p['channel'] ?? 'WhatsApp').' for the due of '.self::date($p['due_on'] ?? null).' ('.self::money($p['amount_cents'] ?? null).')',
             self::ContractCreated => 'Contract created: '.self::text($p['type'] ?? '').', '.self::money($p['amount_cents'] ?? null).' '.self::text($p['cycle'] ?? '').' from '.self::date($p['starts_on'] ?? null),
-            self::ContractAmended => 'Contract changed: '.self::changes($p['changes'] ?? []),
+            self::ContractAmended => 'Contract changed: '.self::amendment($p),
             self::ContractStatusChanged => 'Contract '.self::text($p['to'] ?? 'changed').self::reason($p['reason'] ?? null),
             self::DueCreated => 'Due of '.self::money($p['amount_cents'] ?? null).' '.(isset($p['due_on']) ? 'for '.self::date($p['due_on']) : 'on delivery'),
             self::DuePostponed => 'Due of '.self::date($p['from'] ?? null).' postponed to '.self::date($p['to'] ?? null).self::reason($p['reason'] ?? null),
@@ -158,6 +186,23 @@ enum ClientEventType: string
             self::PastPaymentsImported => self::text((string) ($p['count'] ?? 0)).' past payments recorded, '.self::date($p['from'] ?? null).' to '.self::date($p['to'] ?? null).': '.self::money($p['total_cents'] ?? null),
             self::MilestoneDelivered => 'Delivered: '.self::text($p['label'] ?? ''),
             self::MilestoneRequested => 'Payment requested for milestone "'.self::text($p['label'] ?? '').'" ('.self::money($p['amount_cents'] ?? null).')',
+            self::DueAdjusted => 'Due of '.self::date($p['due_on'] ?? null).' adjusted from '.self::money($p['from_cents'] ?? null).' to '.self::money($p['to_cents'] ?? null).self::reason($p['reason'] ?? null),
+            self::ServiceOrdered => match (true) {
+                ($p['split_from'] ?? null) !== null => 'Service recorded from an older subscription: '.self::service($p),
+                ($p['status'] ?? null) === 'active' => 'Service added, already live: '.self::service($p),
+                default => 'Service ordered: '.self::service($p),
+            },
+            self::ServiceStarted => 'Work started on '.self::service($p),
+            self::ServiceActivated => self::service($p).' went live',
+            self::ServiceSuspended => self::service($p).' suspended'.self::reason($p['reason'] ?? null),
+            self::ServiceResumed => self::service($p).' resumed',
+            self::ServiceEnded => self::service($p).' ended: '.self::text(ServiceEndReason::tryFrom((string) ($p['end_reason'] ?? ''))?->label() ?? 'no reason given').self::reason($p['reason'] ?? null),
+            self::ServiceReactivated => self::service($p).' reactivated'.self::reason($p['reason'] ?? null),
+            self::ServiceReplaced => self::service($p).' replaced by '.self::text($p['successor'] ?? 'a new service'),
+            self::ServiceChanged => self::service($p).' changed: '.self::changes($p['changes'] ?? []),
+            self::ServiceAssigned => ($p['to'] ?? null) !== null
+                ? self::service($p).' assigned to '.self::text($p['to'])
+                : self::service($p).' no longer assigned',
         };
 
         return mb_strimwidth($text, 0, 255, '…');
@@ -177,6 +222,38 @@ enum ClientEventType: string
         $who = isset($p['contact']) && $p['contact'] !== '' ? ($inbound ? ' from ' : ' with ').$p['contact'] : '';
 
         return $channel.($inbound ? ' (inbound)' : '').$who.': '.self::text($p['summary'] ?? '');
+    }
+
+    /** @param  array<string, mixed>  $p */
+    private static function service(array $p): string
+    {
+        return self::text($p['name'] ?? 'A service');
+    }
+
+    /**
+     * The fields that changed, then the lines added, removed or changed.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private static function amendment(array $p): string
+    {
+        $parts = [];
+
+        if (is_array($p['changes'] ?? null) && $p['changes'] !== []) {
+            $parts[] = self::changes($p['changes']);
+        }
+
+        $lines = is_array($p['lines'] ?? null) ? $p['lines'] : [];
+
+        foreach (['added' => 'added', 'removed' => 'removed', 'changed' => 'changed'] as $key => $verb) {
+            $labels = array_values(array_filter(is_array($lines[$key] ?? null) ? $lines[$key] : [], 'is_string'));
+
+            if ($labels !== []) {
+                $parts[] = $verb.' '.implode(', ', array_map(self::text(...), $labels));
+            }
+        }
+
+        return $parts === [] ? 'details' : implode('; ', $parts);
     }
 
     /** @param  array<int, string>|mixed  $fields */

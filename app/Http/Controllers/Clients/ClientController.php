@@ -17,6 +17,7 @@ use App\Data\DueRowData;
 use App\Data\InteractionData;
 use App\Data\NoteData;
 use App\Data\PaymentRowData;
+use App\Data\ServiceRowData;
 use App\Data\TagData;
 use App\Enums\AttachmentKind;
 use App\Enums\ClientKind;
@@ -41,12 +42,15 @@ use App\Models\Due;
 use App\Models\Interaction;
 use App\Models\Note;
 use App\Models\Payment;
+use App\Models\Service;
 use App\Models\Tag;
 use App\Models\User;
 use App\Queries\ClientIndexQuery;
 use App\Queries\ClientTimelineQuery;
 use App\Queries\PaymentAccountOptionsQuery;
+use App\Queries\ServiceFormOptions;
 use App\Support\Money;
+use App\Support\PaidThrough;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -83,7 +87,7 @@ class ClientController extends Controller
         ]);
     }
 
-    public function show(Request $request, Client $client, ClientTimelineQuery $timeline): Response
+    public function show(Request $request, Client $client, ClientTimelineQuery $timeline, ServiceFormOptions $serviceOptions): Response
     {
         $this->authorize('view', $client);
 
@@ -100,6 +104,10 @@ class ClientController extends Controller
         $lastInteraction = $client->interactions()->max('occurred_at');
 
         $billingProps = $billing ? $this->billing($client, $actor) : null;
+        $services = $actor->can('viewAny', Service::class)
+            ? $client->services()->with(['client:id,name', 'assignee:id,name', 'supplier:id,name'])->orderBy('name')->get()
+            : null;
+        $paidThrough = $services === null ? [] : PaidThrough::forServices($services->map(fn (Service $service): int => $service->id)->all());
 
         return Inertia::render('clients/Show', [
             'client' => ClientShowData::fromClient($client, $actor),
@@ -118,7 +126,11 @@ class ClientController extends Controller
             'facts' => [
                 'contactsCount' => $contacts->whereNull('left_on')->count(),
                 'lastInteractionAt' => $lastInteraction === null ? null : CarbonImmutable::parse((string) $lastInteraction, 'UTC')->toIso8601String(),
+                'liveServicesCount' => $services?->filter(fn (Service $service): bool => $service->status->isLive())->count(),
             ],
+            // Null when the viewer does not see services: the tab is not shown.
+            'services' => $services?->map(fn (Service $service): ServiceRowData => ServiceRowData::fromService($service, $paidThrough[$service->id] ?? null))->values()->all(),
+            'serviceForm' => $actor->can('create', Service::class) ? $serviceOptions->handle($actor, $client) : null,
             'billing' => $billingProps,
             'users' => User::query()->where('active', true)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->all(),

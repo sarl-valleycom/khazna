@@ -26,6 +26,8 @@ class ContractStatusRequest extends FormRequest
                 'max:1000',
                 Rule::requiredIf(fn (): bool => in_array($this->input('status'), [ContractStatus::Paused->value, ContractStatus::Canceled->value], true)),
             ],
+            // On canceling: also end the services only this contract bills (proposed, checked by default).
+            'end_services' => ['sometimes', 'boolean'],
         ];
     }
 }

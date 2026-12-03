@@ -7,12 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import ContractFormDialog from '@/components/contracts/ContractFormDialog.vue';
 import ContractStatusActions from '@/components/contracts/ContractStatusActions.vue';
 import MilestonesCard from '@/components/contracts/MilestonesCard.vue';
+import AdjustDueDialog from '@/components/dues/AdjustDueDialog.vue';
 import DueRow from '@/components/dues/DueRow.vue';
 import EmptyState from '@/components/kit/EmptyState.vue';
 import MoneyText from '@/components/kit/MoneyText.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
 import StatusBadge from '@/components/kit/StatusBadge.vue';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Contracts', href: '/contracts' }] },
@@ -27,6 +28,8 @@ type Props = {
     suppliers: Array<{ id: number; name: string }>;
     categories: Array<{ id: number; name: string }>;
     milestones: App.Data.MilestoneData[];
+    lines: App.Data.ContractLineData[];
+    cancelServices: { id: number; name: string }[];
 };
 
 const props = defineProps<Props>();
@@ -34,8 +37,28 @@ const page = usePage();
 
 const dialogOpen = ref(false);
 const title = computed(
-    () => `${props.contract.typeLabel} · ${props.contract.partyName}`,
+    () => `${props.contract.displayName} · ${props.contract.partyName}`,
 );
+
+// Dues generated before the lines changed keep their old amount: offer to align each (BIL-03).
+const differing = computed(() =>
+    props.contract.cycle === 'once'
+        ? []
+        : props.dues.filter(
+              (due) =>
+                  due.abilities.adjust &&
+                  due.amountDueCents !== props.contract.amountCents,
+          ),
+);
+const adjusting = ref<App.Data.DueRowData | null>(null);
+const adjustOpen = ref(false);
+
+function adjust(due: App.Data.DueRowData) {
+    adjusting.value = due;
+    adjustOpen.value = true;
+}
+
+const symbol = computed(() => page.props.settings.currencySymbol);
 
 // The static layout breadcrumb only names the section; add the record being viewed.
 watchEffect(() =>
@@ -114,6 +137,7 @@ watchEffect(() =>
                         v-if="props.contract.abilities.changeStatus"
                         :contract-id="props.contract.id"
                         :status="props.contract.status"
+                        :services="props.cancelServices"
                     />
                 </CardContent>
             </Card>
@@ -203,6 +227,91 @@ watchEffect(() =>
             </Card>
         </div>
 
+        <Card v-if="props.lines.length > 0">
+            <CardHeader>
+                <CardTitle>Lines</CardTitle>
+            </CardHeader>
+            <CardContent class="p-0">
+                <div class="divide-y text-sm">
+                    <div
+                        v-for="line in props.lines"
+                        :key="line.id"
+                        class="flex items-center justify-between gap-3 px-6 py-2.5"
+                    >
+                        <div class="min-w-0">
+                            <Link
+                                v-if="line.serviceId"
+                                :href="`/services/${line.serviceId}`"
+                                class="font-medium hover:underline"
+                                >{{ line.description }}</Link
+                            >
+                            <p v-else class="font-medium">
+                                {{ line.description }}
+                            </p>
+                            <p class="text-xs text-muted-foreground">
+                                <template v-if="line.serviceId"
+                                    >{{ line.serviceReference }} ·
+                                </template>
+                                <template v-else>No service · </template>
+                                {{ line.quantity }} ×
+                                {{ formatMoney(line.unitAmountCents, symbol) }}
+                            </p>
+                        </div>
+                        <span
+                            class="shrink-0 tabular-nums"
+                            :class="
+                                line.amountCents < 0
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : ''
+                            "
+                            >{{ formatMoney(line.amountCents, symbol) }}</span
+                        >
+                    </div>
+                    <div
+                        class="flex items-center justify-between gap-3 bg-muted/30 px-6 py-2.5 font-medium"
+                    >
+                        <span>Total</span>
+                        <span class="tabular-nums">{{
+                            formatMoney(props.contract.amountCents, symbol)
+                        }}</span>
+                    </div>
+                </div>
+            </CardContent>
+        </Card>
+
+        <Card
+            v-if="differing.length > 0"
+            class="border-amber-300/60 bg-amber-50/40 dark:bg-amber-500/5"
+        >
+            <CardHeader>
+                <CardTitle>Open dues at another amount</CardTitle>
+                <p class="text-sm text-muted-foreground">
+                    These were generated before the contract changed and still
+                    ask for their old amount. Adjust each one that should follow
+                    the new amount of
+                    {{ formatMoney(props.contract.amountCents, symbol) }}.
+                </p>
+            </CardHeader>
+            <CardContent class="p-0">
+                <div class="divide-y text-sm">
+                    <div
+                        v-for="due in differing"
+                        :key="due.id"
+                        class="flex items-center justify-between gap-3 px-6 py-2.5"
+                    >
+                        <span
+                            >{{ due.dueOn ? formatDate(due.dueOn) : 'No date' }}
+                            ·
+                            {{ formatMoney(due.amountDueCents, symbol) }}</span
+                        >
+                        <Button size="sm" variant="outline" @click="adjust(due)"
+                            >Adjust</Button
+                        >
+                    </div>
+                </div>
+            </CardContent>
+        </Card>
+
         <MilestonesCard
             v-if="props.milestones.length > 0"
             :contract-id="props.contract.id"
@@ -242,5 +351,13 @@ watchEffect(() =>
         :suppliers="props.suppliers"
         :categories="props.categories"
         :contract="props.contract"
+        :lines="props.lines"
+    />
+
+    <AdjustDueDialog
+        v-if="adjusting"
+        v-model:open="adjustOpen"
+        :due="adjusting"
+        :suggested-cents="props.contract.amountCents"
     />
 </template>

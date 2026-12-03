@@ -23,6 +23,7 @@ const variant = computed(() => {
         case 'partial':
         case 'warning':
         case 'paused':
+        case 'suspended':
         case 'open':
             return 'warning';
         case 'overdue':
@@ -34,6 +35,7 @@ const variant = computed(() => {
             return 'danger';
         case 'draft':
         case 'inactive':
+        case 'ended':
             return 'neutral';
         default:
             return 'outline';

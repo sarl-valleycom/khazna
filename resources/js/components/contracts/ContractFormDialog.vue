@@ -15,9 +15,13 @@ import DateInput from '@/components/kit/DateInput.vue';
 import FileInput from '@/components/kit/FileInput.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
 import MoneyInput from '@/components/kit/MoneyInput.vue';
+import ContractLines, {
+    type ContractLine,
+} from '@/components/contracts/ContractLines.vue';
 import MilestoneRows, {
     type MilestoneRow,
 } from '@/components/contracts/MilestoneRows.vue';
+import { Input } from '@/components/ui/input';
 import { useClearErrorsOnEdit } from '@/composables/useClearErrorsOnEdit';
 import { toCalendarDate } from '@/lib/format';
 
@@ -28,10 +32,16 @@ type Props = {
     suppliers?: Array<{ id: number; name: string }>;
     categories?: Array<{ id: number; name: string }>;
     contract?: App.Data.ContractData | null;
+    /**
+     * The contract's current lines, to edit them. Left out (a list page), an edit changes
+     * the amount only, as before lines existed.
+     */
+    lines?: App.Data.ContractLineData[] | null;
 };
 
 const props = withDefaults(defineProps<Props>(), {
     contract: null,
+    lines: null,
     types: () => [{ value: 'saas_renewal', label: 'SaaS renewal' }],
     suppliers: () => [],
     categories: () => [],
@@ -40,8 +50,18 @@ const props = withDefaults(defineProps<Props>(), {
 const open = defineModel<boolean>('open', { default: false });
 const page = usePage();
 
+const blankLine = (): ContractLine => ({
+    id: null,
+    service_id: null,
+    description: '',
+    quantity: 1,
+    unit_amount_cents: null,
+});
+
 const form = useForm({
     type: 'saas_renewal',
+    title: '',
+    lines: [blankLine()] as ContractLine[],
     client_id: null as number | null,
     supplier_id: null as number | null,
     category_id: null as number | null,
@@ -66,6 +86,19 @@ useClearErrorsOnEdit(form);
 const editing = computed(() => props.contract !== null);
 const isCost = computed(() => form.type === 'recurring_cost');
 const isProject = computed(() => form.type === 'custom_project');
+// A new project is priced by its amount and milestones; everything else by its lines.
+const usesLines = computed(() =>
+    editing.value ? props.lines !== null : !isProject.value,
+);
+const knownServices = computed(() =>
+    (props.lines ?? [])
+        .filter((line) => line.serviceId !== null)
+        .map((line) => ({
+            id: Number(line.serviceId),
+            name: line.serviceName ?? line.description,
+        })),
+);
+
 const canRecordHistory = computed(
     () => page.props.auth.user?.abilities['record-history'] === true,
 );
@@ -101,6 +134,23 @@ watch(open, (value) => {
 
     if (props.contract) {
         form.type = props.contract.type;
+        form.title = props.contract.title ?? '';
+        form.lines =
+            props.lines && props.lines.length > 0
+                ? props.lines.map((line) => ({
+                      id: line.id,
+                      service_id: line.serviceId,
+                      description: line.description,
+                      quantity: line.quantity,
+                      unit_amount_cents: line.unitAmountCents,
+                  }))
+                : [
+                      {
+                          ...blankLine(),
+                          description: props.contract.displayName,
+                          unit_amount_cents: props.contract.amountCents,
+                      },
+                  ];
         form.client_id = props.contract.clientId;
         form.supplier_id = props.contract.supplierId;
         form.category_id = props.contract.categoryId;
@@ -144,9 +194,37 @@ watch(
     },
 );
 
+// One plain line is just an amount: sent as such, the contract gets a line named after it.
+function linesOrAmount(lines: ContractLine[]): Record<string, unknown> {
+    const plain =
+        lines.length === 1 &&
+        lines[0].service_id === null &&
+        lines[0].description.trim() === '';
+
+    if (plain) {
+        return {
+            amount_cents:
+                lines[0].unit_amount_cents === null
+                    ? null
+                    : lines[0].unit_amount_cents *
+                      Math.max(1, lines[0].quantity),
+        };
+    }
+
+    return {
+        lines: lines.map((line) => ({
+            ...line,
+            quantity: Math.max(1, line.quantity || 1),
+        })),
+    };
+}
+
 function submit() {
     if (props.contract) {
-        form.patch(`/contracts/${props.contract.id}`, {
+        form.transform(({ lines, amount_cents, ...data }) => ({
+            ...data,
+            ...(usesLines.value ? { lines } : { amount_cents }),
+        })).patch(`/contracts/${props.contract.id}`, {
             preserveScroll: true,
             onSuccess: () => (open.value = false),
         });
@@ -166,8 +244,10 @@ function submit() {
                 ...project
             } = data;
 
+            const { lines: _lines, ...withoutLines } = project;
+
             return {
-                ...project,
+                ...withoutLines,
                 milestones: data.milestones.map((row) => ({
                     ...row,
                     due_on: row.trigger === 'date' ? row.due_on : null,
@@ -181,8 +261,11 @@ function submit() {
             current_period,
             paid_before_cents,
             paid_before_on,
-            ...rest
+            lines,
+            amount_cents: _amount,
+            ...others
         } = data;
+        const rest = { ...others, ...linesOrAmount(lines) };
 
         if (!existing) {
             return rest;
@@ -305,7 +388,7 @@ function submit() {
                 <InputError :message="form.errors.supplier_id" />
             </div>
 
-            <div class="space-y-2">
+            <div v-if="!usesLines" class="space-y-2">
                 <Label for="contract-amount">Amount</Label>
                 <MoneyInput
                     id="contract-amount"
@@ -344,6 +427,40 @@ function submit() {
             </p>
             <InputError :message="form.errors.category_id" />
         </div>
+
+        <div class="space-y-2">
+            <Label for="contract-title">Name (optional)</Label>
+            <Input
+                id="contract-title"
+                v-model="form.title"
+                :placeholder="
+                    props.types.find((type) => type.value === form.type)
+                        ?.label ?? 'Contract'
+                "
+            />
+            <p class="text-xs text-muted-foreground">
+                How the contract is called on the client's page, for example
+                "Website and hosting".
+            </p>
+            <InputError :message="form.errors.title" />
+        </div>
+
+        <ContractLines
+            v-if="usesLines"
+            v-model="form.lines"
+            :client-id="isCost ? null : form.client_id"
+            :symbol="page.props.settings.currencySymbol"
+            :errors="form.errors"
+            :known="knownServices"
+        />
+        <p
+            v-if="usesLines && editing && isProject"
+            class="text-xs text-muted-foreground"
+        >
+            A project's total stays as it is here: lines can be reworded or
+            linked to services. Its amount changes by rebalancing the
+            milestones.
+        </p>
 
         <div class="grid gap-4 sm:grid-cols-2">
             <div v-if="!isProject" class="space-y-2">
@@ -526,8 +643,9 @@ function submit() {
             v-if="editing"
             class="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
         >
-            Changing the amount only affects dues generated afterwards. Existing
-            dues keep their amount unless edited explicitly.
+            Changing the lines only affects dues generated afterwards. Dues
+            already generated keep their amount; the contract page offers to
+            adjust each open one.
         </div>
     </FormDialog>
 </template>

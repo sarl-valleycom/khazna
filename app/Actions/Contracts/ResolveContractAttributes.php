@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 class ResolveContractAttributes
 {
     /**
-     * @return array{type: ContractType, direction: Direction, client_id: int|null, supplier_id: int|null, category_id: int|null, amount_cents: int, cycle: string, starts_on: string, ends_on: string|null, auto_renew: bool, notes: string|null}
+     * @return array{type: ContractType, title: string|null, direction: Direction, client_id: int|null, supplier_id: int|null, category_id: int|null, amount_cents: int, cycle: string, starts_on: string, ends_on: string|null, auto_renew: bool, notes: string|null}
      */
     public function handle(User $actor, ContractInput $input, ?Contract $contract = null): array
     {
@@ -64,6 +64,7 @@ class ResolveContractAttributes
 
         return [
             'type' => $input->type,
+            'title' => $input->title,
             'direction' => $isCost ? Direction::Out : Direction::In,
             'client_id' => $client?->id,
             'supplier_id' => $isCost ? $input->supplierId : null,

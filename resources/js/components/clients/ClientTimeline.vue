@@ -26,9 +26,11 @@ type Props = {
     clientId: number;
     categories: Array<{ value: string; label: string }>;
     pinned: App.Data.ClientEventData[];
+    /** Only the events about this service (the service page's Timeline tab). */
+    serviceId?: number | null;
 };
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { serviceId: null });
 
 const events = ref<App.Data.ClientEventData[]>([]);
 const nextCursor = ref<string | null>(null);
@@ -62,6 +64,10 @@ function url(cursor: string | null): string {
 
     if (search.value.trim() !== '') {
         params.set('q', search.value.trim());
+    }
+
+    if (props.serviceId) {
+        params.set('service', String(props.serviceId));
     }
 
     if (cursor) {
@@ -286,7 +292,11 @@ function redact() {
         <EmptyState
             v-if="!loading && events.length === 0 && !error"
             title="Nothing here yet"
-            description="Everything that happens with this client, from contracts to calls, appears here as it happens."
+            :description="
+                props.serviceId
+                    ? 'Everything that happens to this service, from its order to its end, appears here as it happens.'
+                    : 'Everything that happens with this client, from contracts to calls, appears here as it happens.'
+            "
         />
 
         <div v-for="group in groups" :key="group.year" class="space-y-3">

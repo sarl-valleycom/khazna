@@ -10,7 +10,7 @@ enum Role: string
     case Owner = 'owner';
     case Finance = 'finance';
     case AccountManager = 'account_manager';
-    /** Support and developers: clients, their people and their story, never an amount. */
+    /** Support and developers: clients, their services, people and story, never an amount. */
     case Technical = 'technical';
 
     public function label(): string
@@ -38,6 +38,7 @@ enum Role: string
                 Capability::ClientsImport,
                 Capability::ClientsLegal,
                 Capability::NotesManage,
+                Capability::ServicesView,
                 Capability::BillingView,
                 Capability::BillingManage,
                 Capability::CostsManage,
@@ -48,11 +49,16 @@ enum Role: string
                 Capability::ClientsView,
                 Capability::ClientsManage,
                 Capability::NotesManage,
+                Capability::ServicesView,
+                Capability::ServicesCreate,
                 Capability::BillingView,
             ],
             self::Technical => [
                 Capability::ClientsView,
                 Capability::NotesManage,
+                Capability::ServicesView,
+                Capability::ServicesCreate,
+                Capability::ServicesManage,
             ],
         };
     }

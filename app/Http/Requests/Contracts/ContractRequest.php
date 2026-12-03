@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Contracts;
 
+use App\Data\ContractInput;
 use App\Enums\CategoryKind;
 use App\Enums\ContractType;
 use App\Enums\CurrentPeriodStatus;
@@ -11,6 +12,7 @@ use App\Models\Contract;
 use App\Support\AlgerianDate;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class ContractRequest extends FormRequest
 {
@@ -44,6 +46,8 @@ class ContractRequest extends FormRequest
             'ends_on.after_or_equal' => __('The end date must be on or after the start date, and an existing subscription must still run today.'),
             'paid_before_cents.required_if' => __('Enter the part of the current period that was paid before Khazna.'),
             'paid_before_cents.lt' => __('A partly paid period was paid less than the full amount. For the full amount choose "Paid before Khazna".'),
+            'amount_cents.required_without' => __('Enter the amount, or add the contract\'s lines.'),
+            'lines.*.quantity.min' => __('The quantity is at least 1.'),
             'paid_before_on.before_or_equal' => __('A payment made before Khazna cannot be dated in the future.'),
         ];
     }
@@ -88,7 +92,15 @@ class ContractRequest extends FormRequest
                 'integer',
                 Rule::exists('categories', 'id')->where('kind', CategoryKind::Cost->value)->where('active', true),
             ],
-            'amount_cents' => ['required', 'integer', 'min:1', 'max:99999999999999'],
+            // Lines say what is billed; the amount is their total. A bare amount still works: it is one line.
+            'title' => ['nullable', 'string', 'max:255'],
+            'amount_cents' => ['required_without:lines', 'nullable', 'integer', 'min:1', 'max:99999999999999'],
+            'lines' => ['sometimes', 'array', 'min:1', 'max:50'],
+            'lines.*.id' => ['nullable', 'integer'],
+            'lines.*.service_id' => ['nullable', 'integer'],
+            'lines.*.description' => ['nullable', 'string', 'max:255'],
+            'lines.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+            'lines.*.unit_amount_cents' => ['required', 'integer', 'min:-99999999999999', 'max:99999999999999'],
             // A project is a single agreement paid in milestones, so its cycle is always "once".
             'cycle' => [
                 $isProject ? 'sometimes' : 'required',
@@ -105,7 +117,7 @@ class ContractRequest extends FormRequest
                 'required_if:current_period,'.CurrentPeriodStatus::PartlyPaid->value,
                 'integer',
                 'min:1',
-                'lt:amount_cents',
+                ...($this->has('lines') ? [] : ['lt:amount_cents']),
             ],
             'paid_before_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$today],
             'auto_renew' => [$isProject ? 'sometimes' : 'required', 'boolean'],
@@ -121,5 +133,30 @@ class ContractRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:5000'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'],
         ];
+    }
+
+    /**
+     * With lines, the amount is their total: a partly paid period is checked against it here,
+     * since the plain "lt:amount_cents" rule has no amount to compare with.
+     *
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $lines = $this->input('lines');
+            $paid = $this->input('paid_before_cents');
+
+            if (! is_array($lines) || ! is_numeric($paid) || $validator->errors()->hasAny(['lines', 'lines.*', 'paid_before_cents'])) {
+                return;
+            }
+
+            /** @var list<array{quantity: int|string, unit_amount_cents: int|string}> $rows */
+            $rows = array_values(array_filter($lines, 'is_array'));
+
+            if ((int) $paid >= ContractInput::linesTotal($rows)) {
+                $validator->errors()->add('paid_before_cents', __('A partly paid period was paid less than the full amount. For the full amount choose "Paid before Khazna".'));
+            }
+        }];
     }
 }

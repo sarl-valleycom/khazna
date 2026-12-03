@@ -10,9 +10,14 @@ type Props = {
     clientId: number;
     kinds: Array<{ value: string; label: string }>;
     initialKind?: string;
+    /** Where the note is saved; a service page saves it on the service. */
+    action?: string | null;
 };
 
-const props = withDefaults(defineProps<Props>(), { initialKind: 'note' });
+const props = withDefaults(defineProps<Props>(), {
+    initialKind: 'note',
+    action: null,
+});
 const open = defineModel<boolean>('open', { default: false });
 
 // Inertia keeps the last saved values as defaults: always start from a blank form.
@@ -34,10 +39,12 @@ const hints: Record<string, string> = {
         'Something agreed with the client or decided about them. It becomes a key moment.',
     warning:
         'Shown as a banner at the top of the client page until removed. For example: "Always call the manager, not the accountant".',
+    runbook:
+        'How this service is set up: where it runs, how to deploy it, what to check when it breaks. Never a password or a key.',
 };
 
 function submit() {
-    form.post(`/clients/${props.clientId}/notes`, {
+    form.post(props.action ?? `/clients/${props.clientId}/notes`, {
         preserveScroll: true,
         onSuccess: () => (open.value = false),
     });
