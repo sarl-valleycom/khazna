@@ -2,6 +2,8 @@ export class HttpError extends Error {
     constructor(
         public status: number,
         message: string,
+        /** The whole JSON answer, for endpoints that say more than a message (a code, a link). */
+        public data: Record<string, unknown> = {},
     ) {
         super(message);
     }
@@ -44,6 +46,7 @@ export async function postJson<T>(url: string, payload?: unknown): Promise<T> {
         throw new HttpError(
             response.status,
             first ?? body.message ?? 'Something went wrong. Please try again.',
+            body as Record<string, unknown>,
         );
     }
 

@@ -14,6 +14,7 @@ import {
     Clock,
     FileSpreadsheet,
     FileText,
+    KeyRound,
     Landmark,
     LayoutGrid,
     Palette,
@@ -209,6 +210,12 @@ const mainNavItems = computed<NavItem[]>(() => [
         href: '/audit-log',
         icon: ShieldCheck,
         ability: 'audit.view',
+    },
+    {
+        title: 'Vault access log',
+        href: '/vault/access-log',
+        icon: KeyRound,
+        ability: 'vault.audit',
     },
     ...(import.meta.env.DEV
         ? [

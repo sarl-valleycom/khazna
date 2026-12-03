@@ -36,6 +36,7 @@ const columns: DataTableColumn[] = [
     { key: 'roleLabel', label: 'Role' },
     { key: 'officeName', label: 'Office' },
     { key: 'active', label: 'Status' },
+    { key: 'vault', label: 'Vault' },
     { key: 'actions', label: '', align: 'right' },
 ];
 
@@ -47,6 +48,7 @@ const form = useForm({
     role: 'account_manager',
     office_id: null as number | null,
     active: true,
+    vault_access: false,
     password: '',
     password_confirmation: '',
 });
@@ -57,6 +59,7 @@ function openCreate() {
     form.clearErrors();
     form.role = 'account_manager';
     form.active = true;
+    form.vault_access = false;
     dialogOpen.value = true;
 }
 
@@ -68,6 +71,7 @@ function openEdit(user: App.Data.UserRowData) {
     form.role = user.role;
     form.office_id = user.officeId;
     form.active = user.active;
+    form.vault_access = user.vaultAccess;
     form.password = '';
     form.password_confirmation = '';
     dialogOpen.value = true;
@@ -173,6 +177,18 @@ function resetPassword(user: App.Data.UserRowData) {
             <template #cell="{ row, column }">
                 <template v-if="column.key === 'active'">
                     <StatusBadge :status="row.active ? 'active' : 'inactive'" />
+                </template>
+                <template v-else-if="column.key === 'vault'">
+                    <template v-if="row.canUseVault">
+                        <StatusBadge
+                            :status="row.twoFactor ? 'active' : 'warning'"
+                            :labels="{
+                                active: row.vaultAccess ? 'Access' : 'Owner',
+                                warning: 'No 2FA',
+                            }"
+                        />
+                    </template>
+                    <span v-else class="text-muted-foreground">—</span>
                 </template>
                 <template v-else-if="column.key === 'actions'">
                     <div class="flex justify-end gap-2">
@@ -301,6 +317,21 @@ function resetPassword(user: App.Data.UserRowData) {
         <div class="flex items-center gap-2">
             <Checkbox id="user-active" v-model="form.active" />
             <Label for="user-active">Active</Label>
+        </div>
+        <div v-if="form.role !== 'owner'" class="flex items-start gap-2">
+            <Checkbox
+                id="user-vault-access"
+                v-model="form.vault_access"
+                class="mt-0.5"
+            />
+            <div>
+                <Label for="user-vault-access">Vault access</Label>
+                <p class="text-xs text-muted-foreground">
+                    Sees client credentials and may reveal a secret, after
+                    two-factor authentication and a password check. Taking it
+                    away sends you the list of secrets they saw.
+                </p>
+            </div>
         </div>
     </FormDialog>
 

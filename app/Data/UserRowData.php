@@ -2,6 +2,7 @@
 
 namespace App\Data;
 
+use App\Enums\Capability;
 use App\Enums\Role;
 use App\Models\User;
 use Spatie\LaravelData\Data;
@@ -20,6 +21,10 @@ class UserRowData extends Data
         public ?string $officeName,
         public bool $active,
         public bool $isSelf,
+        /** vault.use by the flag; the owner has it by role (08.3). */
+        public bool $vaultAccess,
+        public bool $canUseVault,
+        public bool $twoFactor,
     ) {}
 
     public static function fromUser(User $user, ?User $viewer = null): self
@@ -34,6 +39,9 @@ class UserRowData extends Data
             officeName: $user->office?->name,
             active: $user->active,
             isSelf: $viewer?->id === $user->id,
+            vaultAccess: $user->vault_access,
+            canUseVault: $user->hasCapability(Capability::VaultUse),
+            twoFactor: $user->hasEnabledTwoFactorAuthentication(),
         );
     }
 }

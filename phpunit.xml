@@ -21,6 +21,10 @@
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
+        <!-- A test-only vault key, never used anywhere else. -->
+        <env name="VAULT_KEY" value="THtN2NibdSzH3NQ39Pm1FoQT/SIDTgqPBc+zldiJ0kw="/>
+        <env name="VAULT_KEY_VERSION" value="1"/>
+        <env name="VAULT_PREVIOUS_KEYS" value=""/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="mysql"/>

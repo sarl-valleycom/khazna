@@ -43,6 +43,12 @@ Schedule::command('deadlines:refresh')
     ->timezone('Africa/Algiers')
     ->withoutOverlapping(60);
 
+// Secrets due to be changed (VLT-13), before the morning digest.
+Schedule::command('vault:rotation-due')
+    ->dailyAt('02:15')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping(60);
+
 // A run killed mid-check (deploy, restart) must not hold the lock for a day: 5 minutes.
 Schedule::command('monitors:run')
     ->everyMinute()

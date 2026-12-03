@@ -34,4 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A vault secret typed into a form that fails validation is never put back into the
+        // session as old input (VLT-17). Passwords are already left out by Laravel.
+        $exceptions->dontFlash('secret');
     })->create();

@@ -29,11 +29,14 @@ type Props = {
     deadlinePrompts?: Array<{ kind: string; label: string }>;
     /** A reason to start from, e.g. a suspension for non-payment (SUS-01). */
     initialReason?: string;
+    /** Its credentials, counted only for someone with vault access (VLT-15). */
+    credentialsCount?: number;
 };
 
 const props = withDefaults(defineProps<Props>(), {
     deadlinePrompts: () => [],
     initialReason: '',
+    credentialsCount: 0,
 });
 const open = defineModel<boolean>('open', { default: false });
 const today = toCalendarDate(new Date());
@@ -45,6 +48,7 @@ const form = useForm({
     end_reason: null as string | null,
     cancel_contract: true,
     deadlines: {} as Record<string, string | null>,
+    credentials: 'keep' as 'keep' | 'remove',
 });
 
 useClearErrorsOnEdit(form);
@@ -98,6 +102,9 @@ function submit() {
             ? {
                   end_reason: data.end_reason,
                   cancel_contract: data.cancel_contract,
+                  ...(props.credentialsCount > 0
+                      ? { credentials: data.credentials }
+                      : {}),
               }
             : {}),
         ...(goingLive.value ? { deadlines: data.deadlines } : {}),
@@ -246,6 +253,50 @@ function submit() {
                     keep their amount and can be adjusted on the contract.
                 </p>
             </template>
+
+            <fieldset
+                v-if="props.credentialsCount > 0"
+                class="space-y-2 rounded-lg border bg-muted/30 p-3"
+            >
+                <legend class="px-1 text-sm font-medium">
+                    {{
+                        props.credentialsCount === 1
+                            ? 'Its credential'
+                            : `Its ${props.credentialsCount} credentials`
+                    }}
+                </legend>
+                <label class="flex items-start gap-2 text-sm">
+                    <input
+                        v-model="form.credentials"
+                        type="radio"
+                        value="keep"
+                        class="mt-1"
+                    />
+                    <span
+                        >Keep them to hand over to the client
+                        <span class="block text-xs text-muted-foreground"
+                            >Each one is revealed for the handover, sent through
+                            the channel agreed with the client, then
+                            removed.</span
+                        ></span
+                    >
+                </label>
+                <label class="flex items-start gap-2 text-sm">
+                    <input
+                        v-model="form.credentials"
+                        type="radio"
+                        value="remove"
+                        class="mt-1"
+                    />
+                    <span
+                        >Remove them now
+                        <span class="block text-xs text-muted-foreground"
+                            >They leave the vault; who saw them stays in the
+                            access log.</span
+                        ></span
+                    >
+                </label>
+            </fieldset>
         </template>
     </FormDialog>
 </template>

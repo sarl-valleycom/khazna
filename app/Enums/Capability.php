@@ -55,6 +55,12 @@ enum Capability: string
     /** What services cost us: supplier lines linked to services, and later margins. */
     case InsightsMargin = 'insights.margin';
 
+    // Vault (08)
+    /** Client credentials: see them, add, edit, remove, and reveal a secret after 2FA and a password confirmation. */
+    case VaultUse = 'vault.use';
+    /** The vault access log and the offboarding reports. */
+    case VaultAudit = 'vault.audit';
+
     // Administration
     case UsersManage = 'users.manage';
     case OfficesManage = 'offices.manage';

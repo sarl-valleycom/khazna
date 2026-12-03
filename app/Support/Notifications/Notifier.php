@@ -76,7 +76,10 @@ class Notifier
 
         return User::query()
             ->where('active', true)
-            ->whereIn('role', array_map(fn (Role $role): string => $role->value, $roles))
+            ->where(fn ($query) => $query
+                ->whereIn('role', array_map(fn (Role $role): string => $role->value, $roles))
+                // Vault access is given per person, not by role (08.3).
+                ->when($capability === Capability::VaultUse, fn ($query) => $query->orWhere('vault_access', true)))
             ->orderBy('id')
             ->get();
     }

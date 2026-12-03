@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Services;
 
+use App\Actions\Credentials\RemoveCredential;
 use App\Actions\Monitors\EnsureDefaultMonitors;
 use App\Actions\Services\AssignService;
 use App\Actions\Services\ChangeServiceStatus;
@@ -17,6 +18,7 @@ use App\Data\ServiceFiltersData;
 use App\Data\ServiceRowData;
 use App\Data\ServiceShowData;
 use App\Enums\AttachmentKind;
+use App\Enums\Capability;
 use App\Enums\Cycle;
 use App\Enums\DeadlineKind;
 use App\Enums\EventCategory;
@@ -48,9 +50,11 @@ use App\Support\AlgerianDate;
 use App\Support\Deadlines\DefaultDeadlines;
 use App\Support\Deadlines\Mismatch;
 use App\Support\PaidThrough;
+use App\Support\Vault\VaultPanel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -95,6 +99,7 @@ class ServiceController extends Controller
         MonitorHistoryQuery $monitors,
         EnsureDefaultMonitors $defaultMonitors,
         SuspensionQuery $suspensions,
+        VaultPanel $vault,
     ): Response {
         $this->authorize('view', $service);
 
@@ -186,6 +191,8 @@ class ServiceController extends Controller
             'suspendReason' => $canManage && $service->status === ServiceStatus::Active && $request->query('suspend') === 'non_payment'
                 ? $suspensions->reasonFor($service)
                 : null,
+            // The Credentials tab (VLT-05): never a secret, only a count without vault access.
+            'vault' => $vault->forService($actor, $service),
         ]);
     }
 
@@ -247,24 +254,35 @@ class ServiceController extends Controller
     }
 
     /** Start, go live, suspend, resume, end or reactivate (SVC-05). */
-    public function status(ServiceStatusRequest $request, Service $service, ChangeServiceStatus $change): RedirectResponse
+    public function status(ServiceStatusRequest $request, Service $service, ChangeServiceStatus $change, RemoveCredential $removeCredentials): RedirectResponse
     {
         $this->authorize('update', $service);
 
+        $actor = $this->actor($request);
         $validated = $request->validated();
-        $outcome = $change->handle(
-            $this->actor($request),
-            $service,
-            ServiceTransition::from($validated['transition']),
-            $validated['effective_on'] ?? null,
-            $validated['reason'] ?? null,
-            isset($validated['end_reason']) ? ServiceEndReason::from($validated['end_reason']) : null,
-            (bool) ($validated['cancel_contract'] ?? true),
-            deadlineDates: $validated['deadlines'] ?? [],
-        );
+        $transition = ServiceTransition::from($validated['transition']);
+        // Its credentials go only when the person chose so and may use the vault (VLT-15).
+        $removeVault = $transition === ServiceTransition::End
+            && ($validated['credentials'] ?? 'keep') === 'remove'
+            && $actor->hasCapability(Capability::VaultUse);
+
+        [$outcome, $removed] = DB::transaction(fn (): array => [
+            $change->handle(
+                $actor,
+                $service,
+                $transition,
+                $validated['effective_on'] ?? null,
+                $validated['reason'] ?? null,
+                isset($validated['end_reason']) ? ServiceEndReason::from($validated['end_reason']) : null,
+                (bool) ($validated['cancel_contract'] ?? true),
+                deadlineDates: $validated['deadlines'] ?? [],
+            ),
+            $removeVault ? $removeCredentials->forService($actor, $service->id) : 0,
+        ]);
 
         $messages = array_filter([
             __('Service updated.'),
+            $removed > 0 ? trans_choice('{1} Its credential was removed.|[2,*] Its :count credentials were removed.', $removed) : null,
             $outcome['canceled'] !== [] ? trans_choice('{1} Its contract was canceled.|[2,*] :count contracts were canceled.', count($outcome['canceled'])) : null,
             $outcome['amended'] !== [] ? __('It no longer appears on its contract; dues generated before today keep their amount and can be adjusted on the contract.') : null,
             $outcome['kept'] !== [] ? __('Its billing was left as it is: check the contract.') : null,

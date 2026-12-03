@@ -5,10 +5,11 @@ namespace App\Actions\Clients;
 use App\Enums\ContractStatus;
 use App\Enums\DueStatus;
 use App\Models\Client;
+use App\Models\Credential;
 use App\Models\Service;
 use Illuminate\Validation\ValidationException;
 
-/** Soft delete only, and only once nothing is running, served or owed. */
+/** Soft delete only, and only once nothing is running, served, owed or held in the vault. */
 class DeleteClient
 {
     public function handle(Client $client): void
@@ -30,6 +31,13 @@ class DeleteClient
         if (Service::query()->where('client_id', $client->id)->live()->exists()) {
             throw ValidationException::withMessages([
                 'client' => __('This client still has live services. End them first.'),
+            ]);
+        }
+
+        // Nor credentials: they would vanish from every list with nobody to hand them over.
+        if (Credential::query()->where('client_id', $client->id)->exists()) {
+            throw ValidationException::withMessages([
+                'client' => __('This client still has credentials in the vault. Hand them over or remove them first.'),
             ]);
         }
 

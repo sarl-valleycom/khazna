@@ -19,6 +19,8 @@ enum NotificationType: string
     case DueOverdue = 'due_overdue';
     case Suspension = 'suspension';
     case ServiceResume = 'service_resume';
+    case RotationDue = 'rotation_due';
+    case VaultOffboarding = 'vault_offboarding';
 
     public function label(): string
     {
@@ -31,6 +33,8 @@ enum NotificationType: string
             self::DueOverdue => 'Overdue dues',
             self::Suspension => 'Suspension proposals',
             self::ServiceResume => 'Services to resume',
+            self::RotationDue => 'Secrets to change',
+            self::VaultOffboarding => 'Vault offboarding',
         };
     }
 
@@ -45,6 +49,8 @@ enum NotificationType: string
             self::DueOverdue => 'A client due passed its date unpaid.',
             self::Suspension => 'A service could be suspended for non-payment.',
             self::ServiceResume => 'A suspended service was paid for and can be resumed.',
+            self::RotationDue => 'A credential\'s secret is due to be changed.',
+            self::VaultOffboarding => 'Someone lost vault access: the secrets they saw, to change.',
         };
     }
 
@@ -56,6 +62,8 @@ enum NotificationType: string
             self::DueOverdue => Capability::BillingManage,
             self::DeadlineSoon, self::DeadlineMissed, self::Monitor, self::ServiceResume => Capability::ServicesView,
             self::FollowUp => Capability::ClientsView,
+            self::RotationDue => Capability::VaultUse,
+            self::VaultOffboarding => Capability::VaultAudit,
         };
     }
 

@@ -19,6 +19,8 @@ class UserStoreRequest extends FormRequest
             'role' => ['required', Rule::enum(Role::class)],
             'office_id' => ['nullable', 'integer', 'exists:offices,id'],
             'active' => ['sometimes', 'boolean'],
+            // vault.use for someone other than the owner (08.3).
+            'vault_access' => ['sometimes', 'boolean'],
             'password' => ['required', 'string', Password::defaults(), 'confirmed'],
         ];
     }
