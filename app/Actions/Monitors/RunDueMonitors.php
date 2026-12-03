@@ -23,10 +23,12 @@ class RunDueMonitors
         $hosts = [];
         $ran = 0;
 
+        // Only the due ones, chosen in SQL, so slow monitors never crowd out frequent ones.
         $candidates = Monitor::query()
             ->active()
-            ->orderByRaw('last_checked_at IS NULL DESC')
-            ->orderBy('last_checked_at')
+            ->where(fn ($query) => $query->whereNull('next_check_at')->orWhere('next_check_at', '<=', $now->utc()))
+            ->orderByRaw('next_check_at IS NULL DESC')
+            ->orderBy('next_check_at')
             ->orderBy('id')
             ->limit($max * 10)
             ->get();
@@ -34,10 +36,6 @@ class RunDueMonitors
         foreach ($candidates as $monitor) {
             if ($ran >= $max || microtime(true) - $started > $budgetSeconds) {
                 break;
-            }
-
-            if ($monitor->last_checked_at !== null && $monitor->last_checked_at->addMinutes($monitor->interval_minutes)->gt($now)) {
-                continue;
             }
 
             if (isset($hosts[$monitor->host()])) {

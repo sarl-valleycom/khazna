@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\DB;
  * the renewal's due is canceled with the reason, the contract stops (no further dues), and
  * the services only this contract pays for are scheduled to end on the last paid day. The
  * nightly job ends them then (REN-07); until that day the client keeps what they paid for.
+ * As when a contract is canceled, a service the person may not manage stays live, and they
+ * are told.
  */
 class DeclineRenewal
 {
@@ -34,8 +36,17 @@ class DeclineRenewal
         private readonly TimelineWriter $timeline,
     ) {}
 
+    /** The day the services end: the last paid day, else the day before the renewal; never before today. */
+    public static function endsOn(?CarbonImmutable $paidThrough, string $renewalOn, ?CarbonImmutable $today = null): CarbonImmutable
+    {
+        $today ??= AlgerianDate::today();
+        $endsOn = $paidThrough ?? CarbonImmutable::parse($renewalOn, 'Africa/Algiers')->subDay();
+
+        return $endsOn->toDateString() < $today->toDateString() ? $today : $endsOn;
+    }
+
     /**
-     * @return array{ends_on: string, services: list<string>} When the services end, and which.
+     * @return array{ends_on: string, services: list<string>, kept: list<string>} When the services end, which, and which stay live.
      */
     public function handle(User $actor, Contract $contract, string $renewalOn, RenewalDeclineReason $reason, ?string $note = null): array
     {
@@ -45,16 +56,14 @@ class DeclineRenewal
             $contract = Contract::query()->lockForUpdate()->findOrFail($contract->id);
             $due = $this->locate->due($contract, $renewalOn);
 
-            // The last day paid for; a contract never paid in Khazna runs to the day before the renewal.
-            $paidThrough = PaidThrough::forContract($contract);
-            $endsOn = $paidThrough ?? CarbonImmutable::parse($renewalOn, 'Africa/Algiers')->subDay();
-            $today = AlgerianDate::today();
+            $endsOn = self::endsOn(PaidThrough::forContract($contract), $renewalOn);
 
-            if ($endsOn->toDateString() < $today->toDateString()) {
-                $endsOn = $today;
-            }
-
-            $services = $this->services->candidates([$contract->id])[$contract->id] ?? [];
+            $candidates = $this->services->candidates([$contract->id])[$contract->id] ?? [];
+            $services = array_values(array_filter($candidates, fn (Service $service): bool => $actor->can('update', $service)));
+            $kept = array_values(array_map(
+                fn (Service $service): string => $service->name,
+                array_filter($candidates, fn (Service $service): bool => ! $actor->can('update', $service)),
+            ));
 
             // First on the timeline: the decision, then what it does to the money.
             $this->timeline->record(ClientEventType::RenewalDeclined, $contract->client_id, $due, array_filter([
@@ -67,7 +76,7 @@ class DeclineRenewal
 
             $due->forceFill([
                 'renewal_state' => RenewalState::Declined,
-                'renewal_state_at' => AlgerianDate::now(),
+                'renewal_state_at' => AlgerianDate::now()->utc(),
                 'renewal_decline_reason' => $reason,
             ])->save();
 
@@ -88,6 +97,7 @@ class DeclineRenewal
             return [
                 'ends_on' => $endsOn->toDateString(),
                 'services' => array_map(fn (Service $service): string => $service->name, $services),
+                'kept' => $kept,
             ];
         });
     }

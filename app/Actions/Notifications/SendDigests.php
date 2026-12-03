@@ -21,7 +21,8 @@ class SendDigests
     public function handle(): int
     {
         $sent = 0;
-        $now = AlgerianDate::now();
+        // UTC, as the timestamps it is compared with and stored beside.
+        $now = AlgerianDate::now()->utc();
 
         User::query()->where('active', true)->whereNotNull('email')->orderBy('id')->each(function (User $user) use ($now, &$sent): void {
             $types = NotificationPreferences::digestTypes($user);

@@ -51,7 +51,7 @@ class SendRenewalReminder
             );
 
             if ($due->renewal_state === null) {
-                $due->forceFill(['renewal_state' => RenewalState::Notified, 'renewal_state_at' => AlgerianDate::now()])->save();
+                $due->forceFill(['renewal_state' => RenewalState::Notified, 'renewal_state_at' => AlgerianDate::now()->utc()])->save();
             }
 
             return $link;

@@ -47,9 +47,12 @@ class HandleDeadline
             }
 
             $team = $deadline->kind === DeadlineKind::StoreMembership && $deadline->service !== null ? TeamMembership::teamId($deadline->service) : null;
-            $all = $team !== null
-                ? TeamMembership::pendingFor($team)->with('service')->lockForUpdate()->orderBy('id')->get()->all()
-                : [$deadline];
+            // The one clicked, and the same membership on the team's other apps.
+            $all = [$deadline];
+
+            if ($team !== null) {
+                $all = [...$all, ...TeamMembership::pendingFor($team)->whereKeyNot($deadline->id)->with('service')->lockForUpdate()->orderBy('id')->get()->all()];
+            }
 
             $created = [];
 

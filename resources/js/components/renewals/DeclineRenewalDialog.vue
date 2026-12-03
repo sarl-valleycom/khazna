@@ -29,7 +29,9 @@ watch(open, (value) => {
     form.clearErrors();
 });
 
-const endsOn = computed(() => props.renewal.paidThrough);
+const names = computed(() =>
+    props.renewal.services.map((service) => service.name).join(', '),
+);
 
 function submit() {
     form.post(`/renewals/${props.renewal.contractId}/decline`, {
@@ -54,18 +56,28 @@ function submit() {
             <ul class="list-disc space-y-1 pl-5 text-muted-foreground">
                 <li>The due of this renewal is canceled with the reason.</li>
                 <li>The contract is canceled: no further dues.</li>
-                <li v-if="props.renewal.services.length > 0">
-                    {{
-                        props.renewal.services
-                            .map((service) => service.name)
-                            .join(', ')
-                    }}
-                    will end
-                    {{
-                        endsOn
-                            ? `on ${formatDate(endsOn)}, the last paid day`
-                            : 'today (nothing was paid)'
+                <li
+                    v-if="
+                        props.renewal.services.length > 0 &&
+                        props.renewal.canEndServices
+                    "
+                >
+                    {{ names }} will end on
+                    {{ formatDate(props.renewal.declineEndsOn)
+                    }}{{
+                        props.renewal.paidThrough &&
+                        props.renewal.paidThrough ===
+                            props.renewal.declineEndsOn
+                            ? ', the last paid day'
+                            : ''
                     }}, unless another contract pays for them.
+                </li>
+                <li
+                    v-else-if="props.renewal.services.length > 0"
+                    class="text-warning"
+                >
+                    {{ names }} stay live: ending them needs someone who manages
+                    services.
                 </li>
             </ul>
 

@@ -3,6 +3,7 @@
 namespace App\Queries;
 
 use App\Enums\DeadlineKind;
+use App\Enums\DeadlineStatus;
 use App\Enums\MonitorKind;
 use App\Enums\ServiceStatus;
 use App\Models\Monitor;
@@ -139,18 +140,20 @@ class DeadlineQuery
             ->whereHas('client')
             ->when($client !== null, fn (Builder $query) => $query->where('client_id', $client))
             ->when($user !== null, fn (Builder $query) => $query->where('assigned_to', $user))
-            ->with(['client:id,name', 'deadlines' => fn ($query) => $query->pending()])
+            ->with(['client:id,name', 'deadlines' => fn ($query) => $query->whereIn('status', [DeadlineStatus::Open->value, DeadlineStatus::Missed->value, DeadlineStatus::Dismissed->value])])
             ->orderBy('name')
             ->get();
 
         $rows = collect();
 
         foreach ($services as $service) {
+            $covered = DefaultDeadlines::coveredKinds($service, $service->deadlines);
+
             foreach (DefaultDeadlines::for($service) as $default) {
                 $kind = $default['kind'];
 
                 if ($default['automatic'] || (($filters['kind'] ?? null) !== null && $filters['kind'] !== $kind->value)
-                    || $service->deadlines->contains(fn (ServiceDeadline $deadline): bool => $deadline->kind === $kind)) {
+                    || in_array($kind, $covered, true)) {
                     continue;
                 }
 

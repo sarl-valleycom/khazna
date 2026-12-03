@@ -15,7 +15,7 @@ class ServicesApplyScheduledEndsCommand extends Command
     {
         $result = $apply->handle();
 
-        $this->info("Services ended: {$result['ended']}.");
+        $this->info("Services ended: {$result['ended']}. Kept because a contract bills them again: {$result['kept']}.");
 
         foreach ($result['failed'] as $problem) {
             $this->warn($problem);

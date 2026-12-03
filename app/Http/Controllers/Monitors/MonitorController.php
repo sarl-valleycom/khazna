@@ -47,6 +47,7 @@ class MonitorController extends Controller
         }
 
         $changedTarget = $monitor->target !== trim($data['target']);
+        $current = is_array($monitor->expected) ? DnsRunner::normalize(array_values(array_map('strval', $monitor->expected))) : [];
 
         $monitor->fill([
             'target' => trim($data['target']),
@@ -55,12 +56,16 @@ class MonitorController extends Controller
         ]);
 
         if ($expected !== null) {
-            $monitor->expected = $expected === [] ? null : $expected;
+            // A new address with the old records left as they were: they belonged to the old
+            // address, so the new one's first good answer is learned instead (no false alarm).
+            $monitor->expected = $expected === [] || ($changedTarget && $expected === $current) ? null : $expected;
         }
 
-        // A new address starts over: its first checks say where it stands.
+        // A new address starts over: its first checks say where it stands, soon.
         if ($changedTarget) {
-            $monitor->forceFill(['status' => MonitorStatus::Unknown, 'consecutive_failures' => 0, 'last_checked_at' => null]);
+            $monitor->forceFill(['status' => MonitorStatus::Unknown, 'consecutive_failures' => 0, 'last_checked_at' => null, 'next_check_at' => null]);
+        } elseif ($monitor->isDirty('interval_minutes')) {
+            $monitor->next_check_at = $monitor->last_checked_at?->addMinutes($monitor->interval_minutes);
         }
 
         $monitor->save();

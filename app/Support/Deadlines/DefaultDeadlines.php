@@ -4,10 +4,12 @@ namespace App\Support\Deadlines;
 
 use App\Enums\DeadlineKind;
 use App\Enums\DeadlineRecurs;
+use App\Enums\DeadlineStatus;
 use App\Enums\EmailProvider;
 use App\Enums\ManagedBy;
 use App\Enums\ServiceKind;
 use App\Models\Service;
+use App\Models\ServiceDeadline;
 use App\Models\Setting;
 use App\Support\AlgerianDate;
 use Carbon\CarbonImmutable;
@@ -70,6 +72,39 @@ final class DefaultDeadlines
         $date = self::onYear($today->year, $month, $day);
 
         return $date->toDateString() >= $today->toDateString() ? $date : self::onYear($today->year + 1, $month, $day);
+    }
+
+    /** The Google Play target API date in a given year. */
+    public static function targetApiDateIn(int $year): CarbonImmutable
+    {
+        [$month, $day] = self::targetApiMonthDay();
+
+        return self::onYear($year, $month, $day);
+    }
+
+    /**
+     * The kinds a service's deadlines already answer for: one still to handle, or one dismissed
+     * since the service last went live ("the client renews it himself"). They are not asked for
+     * again; a service that ended and came back is asked afresh.
+     *
+     * @param  iterable<ServiceDeadline>  $deadlines  All of the service's deadlines.
+     * @return list<DeadlineKind>
+     */
+    public static function coveredKinds(Service $service, iterable $deadlines): array
+    {
+        $since = $service->activated_on?->toDateString();
+        $kinds = [];
+
+        foreach ($deadlines as $deadline) {
+            $dismissedSince = $deadline->status === DeadlineStatus::Dismissed
+                && ($since === null || (string) $deadline->handled_on?->toDateString() >= $since);
+
+            if ($deadline->status->isPending() || $dismissedSince) {
+                $kinds[$deadline->kind->value] = $deadline->kind;
+            }
+        }
+
+        return array_values($kinds);
     }
 
     /** @return array{0: int, 1: int} The month and day of the setting ('MM-DD'), 31 August when unset or invalid. */

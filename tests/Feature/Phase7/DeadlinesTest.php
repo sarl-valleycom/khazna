@@ -180,8 +180,13 @@ test('the nightly refresh marks passed deadlines missed once, tells who answers 
     $this->post("/deadlines/{$deadline->id}/handle", ['next_on' => '2027-12-20'])->assertSessionHasNoErrors();
     expect($deadline->refresh()->status)->toBe(DeadlineStatus::Handled);
 
-    // An Android app without its target API deadline gets one.
-    $target->update(['status' => DeadlineStatus::Dismissed]);
+    // Dismissed for this date ("the client handles it"): it stays dismissed.
+    $target->update(['status' => DeadlineStatus::Dismissed, 'handled_on' => '2026-12-21']);
+    $this->artisan('deadlines:refresh')->assertSuccessful();
+    expect(ServiceDeadline::query()->where('service_id', $android->id)->pending()->count())->toBe(0);
+
+    // An Android app with only last year's deadline gets this year's.
+    $target->update(['due_on' => '2026-08-31', 'status' => DeadlineStatus::Handled]);
     $this->artisan('deadlines:refresh')->assertSuccessful();
     expect(ServiceDeadline::query()->where('service_id', $android->id)->where('status', 'open')->sole()->due_on->toDateString())->toBe('2027-08-31');
 });

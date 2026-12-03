@@ -83,6 +83,7 @@ class RunMonitor
                 'status' => $next,
                 'consecutive_failures' => $failures,
                 'last_checked_at' => $now->utc(),
+                'next_check_at' => $now->utc()->addMinutes($monitor->interval_minutes),
                 'last_value' => $check->value,
             ]);
 
@@ -149,6 +150,18 @@ class RunMonitor
             ->first();
 
         if ($deadline === null) {
+            // This certificate's deadline was already handled or dismissed: it stays settled.
+            $settled = ServiceDeadline::query()
+                ->where('service_id', $service->id)
+                ->where('kind', DeadlineKind::SslExpiry->value)
+                ->whereIn('status', [DeadlineStatus::Handled->value, DeadlineStatus::Dismissed->value])
+                ->whereDate('due_on', $expiresOn)
+                ->exists();
+
+            if ($settled) {
+                return;
+            }
+
             ServiceDeadline::query()->create([
                 'service_id' => $service->id,
                 'kind' => DeadlineKind::SslExpiry,

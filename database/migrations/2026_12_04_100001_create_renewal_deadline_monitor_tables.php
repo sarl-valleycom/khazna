@@ -52,11 +52,13 @@ return new class extends Migration
             $table->string('status', 10)->default('unknown');
             $table->unsignedSmallInteger('consecutive_failures')->default(0);
             $table->timestamp('last_checked_at')->nullable();
+            // When it is next due: the dispatcher picks due monitors in SQL, soonest first.
+            $table->timestamp('next_check_at')->nullable();
             $table->timestamp('last_changed_at')->nullable();
             $table->json('last_value')->nullable();
             $table->timestamps();
 
-            $table->index(['enabled', 'last_checked_at']);
+            $table->index(['enabled', 'next_check_at']);
             $table->index(['service_id', 'kind']);
             $table->index('status');
         });

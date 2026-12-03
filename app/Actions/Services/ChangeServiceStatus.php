@@ -5,10 +5,12 @@ namespace App\Actions\Services;
 use App\Actions\Clients\RefreshClientLifecycle;
 use App\Actions\Timeline\TimelineWriter;
 use App\Enums\ClientEventType;
+use App\Enums\DeadlineStatus;
 use App\Enums\ServiceEndReason;
 use App\Enums\ServiceStatus;
 use App\Enums\ServiceTransition;
 use App\Models\Service;
+use App\Models\ServiceDeadline;
 use App\Models\ServiceStatusChange;
 use App\Models\User;
 use App\Support\AlgerianDate;
@@ -123,6 +125,18 @@ class ChangeServiceStatus
             });
             $service->status = $to;
             $service->save();
+
+            // An ended service has nothing left to renew at a provider: its pending deadlines
+            // close, so they are never reported missed, and a reactivation asks for new dates.
+            if ($transition === ServiceTransition::End) {
+                ServiceDeadline::query()->where('service_id', $service->id)->pending()->get()
+                    ->each(fn (ServiceDeadline $deadline): bool => $deadline->forceFill([
+                        'status' => DeadlineStatus::Closed,
+                        'handled_on' => $date->toDateString(),
+                        'handled_by' => $actor?->id,
+                        'handled_note' => __('Closed: the service ended.'),
+                    ])->save());
+            }
 
             $this->history->handle($service, $from, $to, $date, $actor, $reason, $endReason);
 

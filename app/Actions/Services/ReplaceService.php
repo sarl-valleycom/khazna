@@ -32,11 +32,12 @@ class ReplaceService
 
     /**
      * @param  array<string, mixed>  $attributes  The successor's, from ServiceAttributes.
+     * @param  array<string, string|null>  $deadlineDates  The successor's provider dates, by deadline kind.
      */
-    public function handle(User $actor, Service $old, ServiceType $type, array $attributes, ServiceStatus $status, ?string $since, bool $moveBilling = true): Service
+    public function handle(User $actor, Service $old, ServiceType $type, array $attributes, ServiceStatus $status, ?string $since, bool $moveBilling = true, array $deadlineDates = []): Service
     {
-        return DB::transaction(function () use ($actor, $old, $type, $attributes, $status, $since, $moveBilling): Service {
-            $successor = $this->create->handle($actor, $old->clientOrFail(), $type, $attributes, $status, $since, eventPayload: ['replaces' => $old->name]);
+        return DB::transaction(function () use ($actor, $old, $type, $attributes, $status, $since, $moveBilling, $deadlineDates): Service {
+            $successor = $this->create->handle($actor, $old->clientOrFail(), $type, $attributes, $status, $since, eventPayload: ['replaces' => $old->name], deadlineDates: $deadlineDates);
 
             if ($moveBilling) {
                 $this->moveLines($actor, $old, $successor);

@@ -627,6 +627,8 @@ declare namespace App {
             toContact: boolean;
             paidThrough: string | null;
             canDecline: boolean;
+            declineEndsOn: string;
+            canEndServices: boolean;
         };
         export type SalaryHistoryData = {
             id: number;
@@ -1028,7 +1030,7 @@ declare namespace App {
         export type DeadlineRecurs = "none" | "yearly";
         export type DeadlineSource = "manual" | "monitor";
         export type DeadlineStatus =
-            "open" | "handled" | "missed" | "dismissed";
+            "open" | "handled" | "missed" | "dismissed" | "closed";
         export type Direction = "in" | "out";
         export type DueKind =
             "saas" | "project" | "salary" | "expense" | "other";

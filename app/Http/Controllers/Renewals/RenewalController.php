@@ -116,12 +116,18 @@ class RenewalController extends Controller
 
         $result = $decline->handle($actor, $contract, $data['renewal_on'], RenewalDeclineReason::from($data['reason']), $data['note'] ?? null);
 
-        return back()->with('success', $result['services'] === []
+        $messages = [$result['services'] === []
             ? __('Renewal declined. The contract is canceled.')
             : __('Renewal declined. :services will end on :date.', [
                 'services' => implode(', ', $result['services']),
                 'date' => AlgerianDate::toAlgiers($result['ends_on'])->format('d M Y'),
-            ]));
+            ])];
+
+        if ($result['kept'] !== []) {
+            $messages[] = __(':services stay live: ending them needs someone who manages services.', ['services' => implode(', ', $result['kept'])]);
+        }
+
+        return back()->with('success', implode(' ', $messages));
     }
 
     private function authorizeRenewal(User $actor, Contract $contract): void

@@ -172,7 +172,7 @@ class ServiceController extends Controller
             'deadlinePrompts' => array_values(array_map(
                 fn (array $default): array => ['kind' => $default['kind']->value, 'label' => $default['kind']->dateLabel()],
                 array_filter(DefaultDeadlines::for($service), fn (array $default): bool => ! $default['automatic']
-                    && ! $pending->contains(fn (ServiceDeadline $deadline): bool => $deadline->kind === $default['kind'])),
+                    && ! in_array($default['kind'], DefaultDeadlines::coveredKinds($service, $deadlines), true)),
             )),
             'deadlineKinds' => array_map(fn (DeadlineKind $kind): array => ['value' => $kind->value, 'label' => $kind->label()], DeadlineKind::cases()),
             'mismatches' => Mismatch::find([$service->id])->map(fn (Mismatch $mismatch): string => $mismatch->message())->values()->all(),
@@ -292,6 +292,7 @@ class ServiceController extends Controller
             ServiceStatus::from($validated['status']),
             $validated['since'] ?? null,
             (bool) ($validated['move_billing'] ?? true),
+            $validated['deadlines'] ?? [],
         );
 
         return to_route('services.show', $successor, 303)->with('success', __('Service replaced.'));

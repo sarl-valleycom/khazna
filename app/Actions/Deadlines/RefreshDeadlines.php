@@ -65,12 +65,13 @@ class RefreshDeadlines
                         'label' => $deadline->label,
                         'name' => $service?->name,
                         'due_on' => $deadline->due_on->toDateString(),
-                    ], occurredAt: $deadline->due_on->addDay()->startOfDay(), precision: DatePrecision::Day, serviceId: $deadline->service_id, dedupeKey: 'deadline.missed:'.$deadline->id);
+                    ], occurredAt: $deadline->due_on->addDay()->startOfDay(), precision: DatePrecision::Day, serviceId: $deadline->service_id, dedupeKey: 'deadline.missed:'.$deadline->id.':'.$deadline->due_on->toDateString());
 
                     $this->notifier->send(
                         [$deadline->responsibleId(), ...$this->notifier->owners()],
                         NotificationType::DeadlineMissed,
-                        'deadline:'.$deadline->id.':missed',
+                        // The date is in the key: a deadline moved to a new date is told about again.
+                        'deadline:'.$deadline->id.':'.$deadline->due_on->toDateString().':missed',
                         route('services.show', $deadline->service_id, false),
                         __(':label of :service was missed', ['label' => $deadline->label, 'service' => $service->name ?? '']),
                         __('It was due on :date and nobody marked it handled.', ['date' => $deadline->due_on->format('d M Y')]),
@@ -93,6 +94,10 @@ class RefreshDeadlines
             ->where('status', ServiceStatus::Active->value)
             ->whereHas('client')
             ->whereDoesntHave('deadlines', fn ($query) => $query->where('kind', DeadlineKind::StoreTargetApi->value)->pending())
+            // Handled or dismissed for this date ("the client handles it"): settled until the next one.
+            ->whereDoesntHave('deadlines', fn ($query) => $query->where('kind', DeadlineKind::StoreTargetApi->value)
+                ->whereIn('status', [DeadlineStatus::Handled->value, DeadlineStatus::Dismissed->value])
+                ->whereDate('due_on', '>=', $date->toDateString()))
             ->orderBy('id')
             ->get()
             ->each(function (Service $service) use ($date, &$created): void {
@@ -131,7 +136,7 @@ class RefreshDeadlines
                 $sent += $this->notifier->send(
                     $responsible !== null ? [$responsible] : $this->notifier->owners(),
                     NotificationType::DeadlineSoon,
-                    'deadline:'.$deadline->id.':'.$stage,
+                    'deadline:'.$deadline->id.':'.$deadline->due_on->toDateString().':'.$stage,
                     route('services.show', $deadline->service_id, false),
                     __(':label of :service on :date', ['label' => $deadline->label, 'service' => $deadline->service->name ?? '', 'date' => $deadline->due_on->format('d M Y')]),
                     $days === 0 ? __('Today.') : trans_choice('{1} Tomorrow.|[2,*] In :count days.', $days),

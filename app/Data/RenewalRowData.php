@@ -2,6 +2,8 @@
 
 namespace App\Data;
 
+use App\Actions\Renewals\DeclineRenewal;
+use App\Enums\Capability;
 use App\Enums\RenewalState;
 use App\Models\User;
 use App\Support\Renewals\Renewal;
@@ -35,6 +37,8 @@ class RenewalRowData extends Data
         public bool $toContact,
         public ?string $paidThrough,
         public bool $canDecline,
+        public string $declineEndsOn,
+        public bool $canEndServices,
     ) {}
 
     public static function fromRenewal(Renewal $renewal, User $viewer, CarbonImmutable $today): self
@@ -60,6 +64,8 @@ class RenewalRowData extends Data
             toContact: $renewal->toContact,
             paidThrough: $renewal->paidThrough?->toDateString(),
             canDecline: $viewer->can('changeStatus', $contract),
+            declineEndsOn: DeclineRenewal::endsOn($renewal->paidThrough, $renewal->renewalOn->toDateString(), $today)->toDateString(),
+            canEndServices: $viewer->hasCapability(Capability::ServicesManage),
         );
     }
 }

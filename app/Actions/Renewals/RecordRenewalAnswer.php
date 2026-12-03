@@ -34,7 +34,7 @@ class RecordRenewalAnswer
         return DB::transaction(function () use ($actor, $contract, $renewalOn, $state, $note): Due {
             $due = $this->locate->due($contract, $renewalOn);
 
-            $due->forceFill(['renewal_state' => $state, 'renewal_state_at' => AlgerianDate::now()])->save();
+            $due->forceFill(['renewal_state' => $state, 'renewal_state_at' => AlgerianDate::now()->utc()])->save();
 
             $this->timeline->record(
                 $state === RenewalState::Confirmed ? ClientEventType::RenewalConfirmed : ClientEventType::RenewalNotified,

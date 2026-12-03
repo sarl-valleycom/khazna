@@ -26,13 +26,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property MonitorStatus $status
  * @property int $consecutive_failures
  * @property CarbonImmutable|null $last_checked_at
+ * @property CarbonImmutable|null $next_check_at
  * @property CarbonImmutable|null $last_changed_at
  * @property array<string, mixed>|null $last_value
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Service|null $service
  */
-#[Fillable(['service_id', 'kind', 'target', 'expected', 'interval_minutes', 'enabled', 'status', 'consecutive_failures', 'last_checked_at', 'last_changed_at', 'last_value'])]
+#[Fillable(['service_id', 'kind', 'target', 'expected', 'interval_minutes', 'enabled', 'status', 'consecutive_failures', 'last_checked_at', 'next_check_at', 'last_changed_at', 'last_value'])]
 class Monitor extends Model
 {
     use Auditable;
@@ -48,6 +49,7 @@ class Monitor extends Model
             'status' => MonitorStatus::class,
             'consecutive_failures' => 'integer',
             'last_checked_at' => 'immutable_datetime',
+            'next_check_at' => 'immutable_datetime',
             'last_changed_at' => 'immutable_datetime',
             'last_value' => 'array',
             'created_at' => 'immutable_datetime',
@@ -93,6 +95,6 @@ class Monitor extends Model
      */
     protected function auditExcludedAttributes(): array
     {
-        return ['status', 'consecutive_failures', 'last_checked_at', 'last_changed_at', 'last_value'];
+        return ['status', 'consecutive_failures', 'last_checked_at', 'next_check_at', 'last_changed_at', 'last_value'];
     }
 }

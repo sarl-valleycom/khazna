@@ -31,7 +31,8 @@ Notes (07.1):
 - The renewals page is `/renewals` (`billing.view`). Its tabs are Overdue, This month, Next month, Up to 90 days (everything after next month within the 90-day horizon) and Declined. `/renewals?contact=1` lists only the renewals to contact today.
 - Contact on a renewal means a WhatsApp reminder sent from it, or **Mark notified** or **Client confirmed**. A call logged on the client page is not tied to a renewal, so it does not count: after such a call, use Mark notified. A confirmed renewal is not chased before its date, only after it.
 - REN-05 deviation: messages are kept per phase of the ladder (before the date, on the day, after it) and per language, not per step. That is 6 messages instead of 26 across the three ladders, and they still fit when the steps change. A language other than `fr` or `ar` gets the French message.
-- Declining needs the right to change the contract's status, because it cancels the contract. A due that already has payments cannot be declined. The services end on the paid-through date; with nothing paid, on the day before the renewal; never before today.
+- Declining needs the right to change the contract's status, because it cancels the contract. A due that already has payments cannot be declined. The services end on the paid-through date; with nothing paid, on the day before the renewal; never before today. As when a contract is canceled, a service the person may not manage stays live, and they are told.
+- A client who changes their mind keeps the service: the nightly job skips a service that a running contract bills again (a new contract, or the old one active again) and drops its scheduled end.
 - REN-06: the rate is paid ÷ (paid + declined + still open after their date), over subscription dues dated this month. A due canceled for another reason (the contract was ended) is not a renewal.
 - `renewal.paid` is written for payments recorded now, not for history entered as paid before Khazna.
 
@@ -48,7 +49,10 @@ Notes (07.2):
 - Defaults per kind: domain → registry expiry; hosting → hosting plan expiry; email → licence renewal for Google Workspace, Microsoft 365 and Zoho only; Android app → Google Play target API (automatic, from the setting); iOS app → Apple membership, only when the Apple team is ours (its 10-character team id is in the service details). All yearly.
 - A date left empty at activation is listed under the deadlines page's **Missing** tab, with a link that opens the service on the date to enter.
 - The next yearly instance is created when a deadline is handled. The nightly job gives every live Android app its target API deadline if it has none, and also announces deadlines 30 and 7 days ahead (NTF-02).
-- A missed deadline stays on the deadlines page under Overdue until it is handled or dismissed.
+- A missed deadline stays on the deadlines page under Overdue until it is handled or dismissed. Moved to a new date, it is announced and reported missed again for that date.
+- A dismissed deadline stays settled: the nightly job and the certificate monitor do not bring it back for the same date, and a kind dismissed since the service went live is not listed as missing.
+- Ending a service closes its pending deadlines (status `closed`), so they are never reported missed. A service live again is asked for its dates afresh. Replacing a service gives the successor the dates typed into the replace form.
+- Changing the Google Play date keeps each open deadline in its own year; a date already past in that year moves to the next.
 
 ## 07.3 Monitors
 
@@ -69,7 +73,9 @@ Notes (07.3):
 - Defaults per kind: domain → `dns_a`, plus `rdap_expiry` except for `.dz`; hosting → `http`; email → `dns_mx`; website and web app → `http` and `ssl`; iOS app → `app_store_version`. "Add the usual monitors" on the service page creates any that are missing.
 - A DNS monitor with no expected value learns it from its first good check; the value can be edited.
 - RDAP never changes a deadline by itself: the date the registry gives is offered in the **Handled** dialog, and a person confirms it.
-- The dispatcher also stops after 50 seconds, so one slow minute never overlaps the next. Checking intervals run from 1 minute to 1 day.
+- The dispatcher picks the due monitors in SQL (`next_check_at`), soonest first, and stops after 50 seconds, so one slow minute never overlaps the next. Checking intervals run from 1 minute to 1 day. A run killed mid-check holds its lock for 5 minutes at most.
+- A DNS monitor moved to a new address forgets the old expected records (unless new ones are typed) and learns the new address's first good answer, so moving it is never reported as "moved away".
+- A failed read of the IANA RDAP list is retried after 10 minutes instead of being kept for a day.
 - Results are pruned every Sunday at 03:00. The quiet period is a setting (default 7 days); events are still written during it, only the notifications wait.
 
 ## 07.4 Notifications

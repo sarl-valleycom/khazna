@@ -11,6 +11,8 @@ enum DeadlineStatus: string
     case Handled = 'handled';
     case Missed = 'missed';
     case Dismissed = 'dismissed';
+    /** The service ended: nothing left to watch. A service live again gets new deadlines. */
+    case Closed = 'closed';
 
     public function label(): string
     {
@@ -19,6 +21,7 @@ enum DeadlineStatus: string
             self::Handled => 'Handled',
             self::Missed => 'Missed',
             self::Dismissed => 'Dismissed',
+            self::Closed => 'Closed',
         };
     }
 
