@@ -75,6 +75,11 @@ enum ClientEventType: string
     case MonitorRecovered = 'monitor.recovered';
     case MonitorMovedAway = 'monitor.moved_away';
 
+    // Vault (08): seen only by people with vault access. Reveals are in the access log, not here.
+    case CredentialAdded = 'credential.added';
+    case CredentialRotated = 'credential.rotated';
+    case CredentialRemoved = 'credential.removed';
+
     public function category(): EventCategory
     {
         return match ($this) {
@@ -91,7 +96,8 @@ enum ClientEventType: string
             self::RenewalPaid => EventCategory::Billing,
             self::RenewalNotified, self::RenewalConfirmed, self::RenewalDeclined => EventCategory::Commercial,
             self::DeadlineHandled, self::DeadlineMissed, self::MonitorDown, self::MonitorRecovered,
-            self::MonitorMovedAway => EventCategory::Technical,
+            self::MonitorMovedAway, self::CredentialAdded, self::CredentialRotated,
+            self::CredentialRemoved => EventCategory::Technical,
         };
     }
 
@@ -103,6 +109,7 @@ enum ClientEventType: string
     {
         return match (true) {
             $this === self::RenewalPaid => EventAudience::General,
+            in_array($this, [self::CredentialAdded, self::CredentialRotated, self::CredentialRemoved], true) => EventAudience::Vault,
             $this->category() === EventCategory::Billing, $this === self::ReminderSent => EventAudience::Billing,
             default => EventAudience::General,
         };
@@ -173,6 +180,9 @@ enum ClientEventType: string
             self::MonitorDown => 'Monitor down',
             self::MonitorRecovered => 'Monitor recovered',
             self::MonitorMovedAway => 'Moved away',
+            self::CredentialAdded => 'Credential added',
+            self::CredentialRotated => 'Secret changed',
+            self::CredentialRemoved => 'Credential removed',
         };
     }
 
@@ -251,6 +261,9 @@ enum ClientEventType: string
             self::MonitorMovedAway => self::service($p).': '.(($p['kind'] ?? null) === 'dns_mx' ? 'email (MX) now points to ' : 'the address now points to ')
                 .self::text(implode(', ', array_map('strval', is_array($p['found'] ?? null) ? $p['found'] : [])) ?: 'nothing')
                 .(($p['kind'] ?? null) === 'dns_mx' ? '. The client may have moved their email elsewhere' : '. The site may have moved elsewhere'),
+            self::CredentialAdded => 'Credential added: '.self::credential($p),
+            self::CredentialRotated => 'Secret changed: '.self::credential($p),
+            self::CredentialRemoved => 'Credential removed: '.self::credential($p).(($p['handover'] ?? false) ? ' (handed over to the client)' : '').self::reason($p['note'] ?? null),
         };
 
         return mb_strimwidth($text, 0, 255, '…');
@@ -270,6 +283,20 @@ enum ClientEventType: string
         $who = isset($p['contact']) && $p['contact'] !== '' ? ($inbound ? ' from ' : ' with ').$p['contact'] : '';
 
         return $channel.($inbound ? ' (inbound)' : '').$who.': '.self::text($p['summary'] ?? '');
+    }
+
+    /**
+     * "cPanel (Login) on Atlas hosting": what it is and where, never its secret.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private static function credential(array $p): string
+    {
+        $kind = CredentialKind::tryFrom((string) ($p['kind'] ?? ''))?->label();
+
+        return self::text($p['label'] ?? 'credential')
+            .($kind !== null ? ' ('.$kind.')' : '')
+            .(isset($p['service']) ? ' on '.self::text($p['service']) : '');
     }
 
     /** @param  array<string, mixed>  $p */

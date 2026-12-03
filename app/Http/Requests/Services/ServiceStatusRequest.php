@@ -35,6 +35,8 @@ class ServiceStatusRequest extends FormRequest
             // "Replaced" belongs to the replace action, which names the successor.
             'end_reason' => ['nullable', 'required_if:transition,end', Rule::enum(ServiceEndReason::class)->except(ServiceEndReason::Replaced)],
             'cancel_contract' => ['sometimes', 'boolean'],
+            // Its credentials, when it ends (VLT-15): kept to hand over to the client, or removed.
+            'credentials' => ['nullable', 'in:keep,remove'],
             // The provider dates asked when it goes live (DL-01), keyed by deadline kind.
             'deadlines' => ['sometimes', 'array:'.implode(',', DeadlineKind::values())],
             'deadlines.*' => ['nullable', 'date_format:Y-m-d'],

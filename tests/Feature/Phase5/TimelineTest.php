@@ -269,12 +269,19 @@ test('every action that changes a client relationship writes to the timeline, or
         'Deadlines/TeamMembership.php' => 'finds the deadlines of an Apple team',
         'Monitors/EnsureDefaultMonitors.php' => 'sets up checks; only a change of status is an event (MON-03)',
         'Monitors/RunDueMonitors.php' => 'through RunMonitor, which writes the status changes',
+        'Credentials/UpdateCredential.php' => 'a credential\'s details are audited; only its secret changing is an event (VLT-06)',
+        'Credentials/RevealCredential.php' => 'reveals go to the vault access log, never the timeline (VLT-10)',
+        'Credentials/RevealRefused.php' => 'the answer to a refused reveal',
+        'Credentials/CredentialInput.php' => 'reads the form',
+        'Credentials/CredentialEvent.php' => 'the payload the writers use',
+        'Credentials/NotifyRotationsDue.php' => 'a notification; nothing happened with the client',
+        'Credentials/ReportVaultOffboarding.php' => 'about a person of ours, not a client',
     ];
 
     $base = app_path('Actions');
     $missing = [];
 
-    foreach (['Clients', 'Contacts', 'Contracts', 'Dues', 'Payments', 'Milestones', 'Notes', 'Interactions', 'History', 'Attachments', 'Timeline', 'Services', 'Renewals', 'Deadlines', 'Monitors'] as $folder) {
+    foreach (['Clients', 'Contacts', 'Contracts', 'Dues', 'Payments', 'Milestones', 'Notes', 'Interactions', 'History', 'Attachments', 'Timeline', 'Services', 'Renewals', 'Deadlines', 'Monitors', 'Credentials'] as $folder) {
         foreach (glob("{$base}/{$folder}/*.php") ?: [] as $file) {
             $relative = $folder.'/'.basename($file);
 

@@ -40,6 +40,11 @@ class CashReportQuery
             ->when($accountId !== null, fn ($query) => $query->whereKey($accountId))
             ->get();
 
+        // The entry's month, "2026-12": MySQL in production, SQLite on a developer's machine.
+        $month = (new AccountEntry)->getConnection()->getDriverName() === 'sqlite'
+            ? "strftime('%Y-%m', account_entries.entry_date)"
+            : "DATE_FORMAT(account_entries.entry_date, '%Y-%m')";
+
         $entries = AccountEntry::query()
             ->join('accounts', 'accounts.id', '=', 'account_entries.account_id')
             ->leftJoin('categories', 'categories.id', '=', 'account_entries.category_id')
@@ -51,7 +56,7 @@ class CashReportQuery
             ->whereDate('account_entries.entry_date', '>=', $from->toDateString())
             ->whereDate('account_entries.entry_date', '<=', $to->toDateString())
             ->selectRaw("
-                DATE_FORMAT(account_entries.entry_date, '%Y-%m') AS month,
+                {$month} AS month,
                 accounts.office_id AS office_id,
                 CASE
                     WHEN account_entries.direction = 'in' AND account_entries.is_reversal = 0 THEN 'in'

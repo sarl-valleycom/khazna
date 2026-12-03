@@ -60,6 +60,7 @@ class UserController extends Controller
             'role' => $validated['role'],
             'office_id' => $validated['office_id'] ?? null,
             'active' => $validated['active'] ?? true,
+            'vault_access' => $validated['vault_access'] ?? false,
             'password' => $validated['password'],
         ]);
 
@@ -102,6 +103,7 @@ class UserController extends Controller
             'role' => $nextRole,
             'office_id' => $validated['office_id'] ?? null,
             'active' => $validated['active'],
+            'vault_access' => $validated['vault_access'] ?? $user->vault_access,
         ]);
 
         return to_route('users.index', [], 303)->with('success', __('User updated.'));

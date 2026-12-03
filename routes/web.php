@@ -65,6 +65,9 @@ use App\Http\Controllers\Services\SuspensionController;
 use App\Http\Controllers\Suppliers\SupplierController;
 use App\Http\Controllers\Today\TodayController;
 use App\Http\Controllers\Triage\TriageController;
+use App\Http\Controllers\Vault\AccessLogController as VaultAccessLogController;
+use App\Http\Controllers\Vault\CredentialController;
+use App\Http\Controllers\Vault\OffboardingController;
 use App\Http\Controllers\Work\WorkController;
 use App\Http\Middleware\EnsureDevToolsEnabled;
 use Illuminate\Support\Facades\Route;
@@ -160,6 +163,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('deadlines/{deadline}/handle', [DeadlineController::class, 'handle'])->whereNumber('deadline')->name('deadlines.handle');
     Route::post('deadlines/{deadline}/dismiss', [DeadlineController::class, 'dismiss'])->whereNumber('deadline')->name('deadlines.dismiss');
     Route::post('services/{service}/attachments', [ServiceNoteController::class, 'attach'])->whereNumber('service')->name('services.attachments.store');
+
+    // Credentials vault (08). A secret leaves the server only through reveal, as JSON.
+    Route::post('clients/{client}/credentials', [CredentialController::class, 'store'])->whereNumber('client')->name('credentials.store');
+    Route::patch('credentials/{credential}', [CredentialController::class, 'update'])->whereNumber('credential')->name('credentials.update');
+    Route::put('credentials/{credential}/secret', [CredentialController::class, 'secret'])->whereNumber('credential')->name('credentials.secret');
+    Route::delete('credentials/{credential}', [CredentialController::class, 'destroy'])->whereNumber('credential')->name('credentials.destroy');
+    Route::post('credentials/{credential}/reveal', [CredentialController::class, 'reveal'])->whereNumber('credential')->name('credentials.reveal');
+    Route::get('vault/access-log', VaultAccessLogController::class)->name('vault.access-log');
+    Route::get('vault/offboarding/{user}', OffboardingController::class)->whereNumber('user')->name('vault.offboarding');
 
     Route::get('catalog', [CatalogController::class, 'index'])->name('catalog.index');
     Route::post('catalog', [CatalogController::class, 'store'])->name('catalog.store');

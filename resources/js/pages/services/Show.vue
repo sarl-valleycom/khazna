@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import ClientTimeline from '@/components/clients/ClientTimeline.vue';
+import CredentialsPanel from '@/components/credentials/CredentialsPanel.vue';
 import AddDeadlineDialog from '@/components/deadlines/AddDeadlineDialog.vue';
 import DeadlineItem from '@/components/deadlines/DeadlineItem.vue';
 import MonitorCard from '@/components/monitors/MonitorCard.vue';
@@ -72,6 +73,7 @@ type Props = {
     canAddMonitors: boolean;
     scheduledEnd: { on: string; reasonLabel: string | null } | null;
     suspendReason: string | null;
+    vault: App.Data.VaultPanelData;
 };
 
 const props = defineProps<Props>();
@@ -92,7 +94,13 @@ watchEffect(() =>
     }),
 );
 
-type Tab = 'overview' | 'monitors' | 'timeline' | 'notes' | 'files';
+type Tab =
+    | 'overview'
+    | 'monitors'
+    | 'timeline'
+    | 'notes'
+    | 'files'
+    | 'credentials';
 
 const tabs = computed<Array<{ value: Tab; label: string }>>(() => [
     { value: 'overview', label: 'Overview' },
@@ -103,6 +111,7 @@ const tabs = computed<Array<{ value: Tab; label: string }>>(() => [
         label: `Notes (${props.notes.length + props.runbooks.length})`,
     },
     { value: 'files', label: `Files (${props.attachments.length})` },
+    { value: 'credentials', label: `Credentials (${props.vault.count})` },
 ]);
 
 const tab = ref<Tab>(
@@ -984,6 +993,14 @@ const canReplace = computed(
                 </CardContent>
             </Card>
         </div>
+
+        <CredentialsPanel
+            v-if="tab === 'credentials'"
+            :vault="props.vault"
+            :client-id="props.service.clientId"
+            :service-id="props.service.id"
+            :service-ended="props.service.status === 'ended'"
+        />
     </div>
 
     <AddDeadlineDialog
@@ -1005,6 +1022,7 @@ const canReplace = computed(
         :shared-contracts="sharedContracts"
         :can-see-money="props.canSeeMoney"
         :deadline-prompts="props.deadlinePrompts"
+        :credentials-count="props.vault.canUse ? props.vault.count : 0"
         :initial-reason="
             transition?.value === 'suspend' ? (props.suspendReason ?? '') : ''
         "

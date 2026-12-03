@@ -51,6 +51,7 @@ use App\Queries\PaymentAccountOptionsQuery;
 use App\Queries\ServiceFormOptions;
 use App\Support\Money;
 use App\Support\PaidThrough;
+use App\Support\Vault\VaultPanel;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -87,7 +88,7 @@ class ClientController extends Controller
         ]);
     }
 
-    public function show(Request $request, Client $client, ClientTimelineQuery $timeline, ServiceFormOptions $serviceOptions): Response
+    public function show(Request $request, Client $client, ClientTimelineQuery $timeline, ServiceFormOptions $serviceOptions, VaultPanel $vault): Response
     {
         $this->authorize('view', $client);
 
@@ -142,6 +143,8 @@ class ClientController extends Controller
             'outcomes' => self::options(InteractionOutcome::cases()),
             'noteKinds' => self::options([NoteKind::Note, NoteKind::Decision, NoteKind::Warning]),
             'attachmentKinds' => self::options(AttachmentKind::cases()),
+            // The Credentials tab (VLT-05): never a secret, only a count without vault access.
+            'vault' => $vault->forClient($actor, $client),
             ...$this->formOptions($actor),
         ]);
     }

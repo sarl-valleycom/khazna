@@ -10,6 +10,7 @@ use App\Enums\Direction;
 use App\Enums\DueStatus;
 use App\Enums\RenewalDeclineReason;
 use App\Http\Controllers\Controller;
+use App\Models\Credential;
 use App\Models\Due;
 use App\Models\Interaction;
 use App\Models\Monitor;
@@ -21,6 +22,7 @@ use App\Support\AlgerianDate;
 use App\Support\Deadlines\Mismatch;
 use App\Support\Renewals\Renewal;
 use App\Support\Today\MonitorRows;
+use App\Support\Vault\VaultRows;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -135,6 +137,18 @@ class TodayController extends Controller
                     'canSuspend' => $canManageServices,
                 ])->values()->all(),
             ];
+        }
+
+        if ($actor->hasCapability(Capability::VaultUse)) {
+            // Secrets due to be changed (VLT-13), and credentials of services that ended, to
+            // hand over or remove (VLT-15).
+            foreach (['rotations' => VaultRows::rotationDue($today), 'handovers' => VaultRows::ofEndedServices()] as $key => $query) {
+                $sections[$key] = [
+                    'count' => (clone $query)->count(),
+                    'rows' => $query->with(['client:id,name', 'service:id,name'])->orderBy('client_id')->orderBy('label')->limit(self::ROWS)->get()
+                        ->map(fn (Credential $credential): array => VaultRows::row($credential))->values()->all(),
+                ];
+            }
         }
 
         return Inertia::render('today/Index', [

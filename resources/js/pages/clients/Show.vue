@@ -26,6 +26,7 @@ import {
 } from '@lucide/vue';
 import ClientFormDialog from '@/components/clients/ClientFormDialog.vue';
 import ClientTimeline from '@/components/clients/ClientTimeline.vue';
+import CredentialsPanel from '@/components/credentials/CredentialsPanel.vue';
 import ClientServices from '@/components/services/ClientServices.vue';
 import type { ServiceFormOptions } from '@/components/services/types';
 import ContactDialog from '@/components/clients/ContactDialog.vue';
@@ -99,6 +100,7 @@ type Props = {
     wilayas: string[];
     clientOptions: App.Data.ClientOptionData[];
     canEditLegal: boolean;
+    vault: App.Data.VaultPanelData;
 };
 
 const props = defineProps<Props>();
@@ -120,7 +122,8 @@ type Tab =
     | 'services'
     | 'billing'
     | 'contacts'
-    | 'files';
+    | 'files'
+    | 'credentials';
 
 const tabs = computed<Array<{ value: Tab; label: string }>>(() => [
     { value: 'overview', label: 'Overview' },
@@ -136,6 +139,7 @@ const tabs = computed<Array<{ value: Tab; label: string }>>(() => [
     ...(props.billing ? [{ value: 'billing' as Tab, label: 'Billing' }] : []),
     { value: 'contacts', label: `Contacts (${props.facts.contactsCount})` },
     { value: 'files', label: `Files (${props.attachments.length})` },
+    { value: 'credentials', label: `Credentials (${props.vault.count})` },
 ]);
 
 function initialTab(): Tab {
@@ -1011,6 +1015,13 @@ const recurring = (contract: App.Data.ContractData) =>
                 </CardContent>
             </Card>
         </div>
+
+        <!-- Credentials (08) -->
+        <CredentialsPanel
+            v-if="tab === 'credentials'"
+            :vault="props.vault"
+            :client-id="props.client.id"
+        />
     </div>
 
     <ClientFormDialog

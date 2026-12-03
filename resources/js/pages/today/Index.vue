@@ -16,6 +16,17 @@ defineOptions({
 
 type Section<T> = { count: number; rows: T[] };
 
+type VaultRow = {
+    id: number;
+    label: string;
+    clientId: number;
+    clientName: string;
+    serviceId: number | null;
+    serviceName: string | null;
+    dueOn: string | null;
+    url: string;
+};
+
 type MonitorRow = {
     id: number;
     serviceId: number;
@@ -57,6 +68,8 @@ type Props = {
             days: number;
             canSuspend: boolean;
         }>;
+        rotations?: Section<VaultRow>;
+        handovers?: Section<VaultRow>;
     };
     declineReasons: Array<{ value: string; label: string }>;
     today: string;
@@ -440,6 +453,80 @@ const longDate = computed(() =>
                                 >Suspend…</Link
                             >
                         </Button>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card
+                v-if="
+                    props.sections.rotations &&
+                    props.sections.rotations.count > 0
+                "
+            >
+                <CardHeader>
+                    <CardTitle
+                        >Secrets to change ({{
+                            props.sections.rotations.count
+                        }})</CardTitle
+                    >
+                </CardHeader>
+                <CardContent class="divide-y p-0">
+                    <div
+                        v-for="row in props.sections.rotations.rows"
+                        :key="row.id"
+                        class="px-4 py-3 text-sm"
+                    >
+                        <Link
+                            :href="row.url"
+                            class="font-medium hover:underline"
+                            >{{ row.label }}</Link
+                        >
+                        <span class="text-muted-foreground">
+                            · {{ row.clientName
+                            }}{{
+                                row.serviceName ? `, ${row.serviceName}` : ''
+                            }}</span
+                        >
+                        <p class="text-xs text-destructive">
+                            Due {{ row.dueOn ? formatDate(row.dueOn) : '' }}
+                        </p>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card
+                v-if="
+                    props.sections.handovers &&
+                    props.sections.handovers.count > 0
+                "
+            >
+                <CardHeader>
+                    <CardTitle
+                        >Credentials of ended services ({{
+                            props.sections.handovers.count
+                        }})</CardTitle
+                    >
+                </CardHeader>
+                <CardContent class="divide-y p-0">
+                    <div
+                        v-for="row in props.sections.handovers.rows"
+                        :key="row.id"
+                        class="px-4 py-3 text-sm"
+                    >
+                        <Link
+                            :href="row.url"
+                            class="font-medium hover:underline"
+                            >{{ row.label }}</Link
+                        >
+                        <span class="text-muted-foreground">
+                            · {{ row.clientName
+                            }}{{
+                                row.serviceName ? `, ${row.serviceName}` : ''
+                            }}</span
+                        >
+                        <p class="text-xs text-muted-foreground">
+                            Hand it over to the client, or remove it.
+                        </p>
                     </div>
                 </CardContent>
             </Card>

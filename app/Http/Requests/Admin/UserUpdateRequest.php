@@ -21,6 +21,9 @@ class UserUpdateRequest extends FormRequest
             'role' => ['required', Rule::enum(Role::class)],
             'office_id' => ['nullable', 'integer', 'exists:offices,id'],
             'active' => ['required', 'boolean'],
+            // vault.use for someone other than the owner (08.3). Losing it sends the
+            // vault auditors the list of secrets this person saw (VLT-14).
+            'vault_access' => ['sometimes', 'boolean'],
         ];
     }
 }

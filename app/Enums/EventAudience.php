@@ -32,7 +32,8 @@ enum EventAudience: string
         return match ($this) {
             self::General => true,
             self::Billing => $user->hasCapability(Capability::BillingView),
-            self::Vault, self::Owner => $user->isOwner(),
+            self::Vault => $user->hasCapability(Capability::VaultUse),
+            self::Owner => $user->isOwner(),
         };
     }
 

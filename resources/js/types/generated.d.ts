@@ -341,6 +341,27 @@ declare namespace App {
             status: App.Enums.CorrectionStatus;
             statusLabel: string;
         };
+        export type CredentialData = {
+            id: number;
+            label: string;
+            kind: App.Enums.CredentialKind;
+            kindLabel: string;
+            multiline: boolean;
+            url: string | null;
+            username: string | null;
+            owner: App.Enums.CredentialOwner;
+            ownerLabel: string;
+            sensitivity: App.Enums.CredentialSensitivity;
+            serviceId: number | null;
+            serviceName: string | null;
+            rotateEveryDays: number | null;
+            rotatedAt: string | null;
+            rotationDueOn: string | null;
+            rotationDue: boolean;
+            expiresOn: string | null;
+            expired: boolean;
+            createdBy: string | null;
+        };
         export type CurrentPeriodRowData = {
             contractId: number;
             partyName: string;
@@ -869,6 +890,34 @@ declare namespace App {
             officeName: string | null;
             active: boolean;
             isSelf: boolean;
+            vaultAccess: boolean;
+            canUseVault: boolean;
+            twoFactor: boolean;
+        };
+        export type VaultPanelData = {
+            configured: boolean;
+            canUse: boolean;
+            count: number;
+            credentials: App.Data.CredentialData[] | null;
+            services: {
+                id: number;
+                name: string;
+            }[];
+            kinds: {
+                value: string;
+                label: string;
+                multiline: boolean;
+            }[];
+            owners: {
+                value: string;
+                label: string;
+            }[];
+            sensitivities: {
+                value: string;
+                label: string;
+            }[];
+            showSeconds: number;
+            suggestedRotationDays: number;
         };
         export type WorkDashboardData = {
             name: string;
@@ -954,6 +1003,8 @@ declare namespace App {
             | "attendance.view"
             | "team.manage"
             | "insights.margin"
+            | "vault.use"
+            | "vault.audit"
             | "users.manage"
             | "offices.manage"
             | "settings.manage"
@@ -1005,7 +1056,10 @@ declare namespace App {
             | "deadline.missed"
             | "monitor.down"
             | "monitor.recovered"
-            | "monitor.moved_away";
+            | "monitor.moved_away"
+            | "credential.added"
+            | "credential.rotated"
+            | "credential.removed";
         export type ClientKind = "company" | "individual";
         export type ClientLifecycle = "prospect" | "active" | "former";
         export type ClientSource =
@@ -1014,6 +1068,23 @@ declare namespace App {
         export type ContractType =
             "saas_renewal" | "custom_project" | "recurring_cost";
         export type CorrectionStatus = "pending" | "approved" | "rejected";
+        export type CredentialAction =
+            | "created"
+            | "revealed"
+            | "updated"
+            | "rotated"
+            | "deleted"
+            | "denied";
+        export type CredentialKind =
+            | "login"
+            | "ssh_key"
+            | "api_key"
+            | "recovery_codes"
+            | "auth_code"
+            | "certificate"
+            | "secure_note";
+        export type CredentialOwner = "us" | "client";
+        export type CredentialSensitivity = "normal" | "high";
         export type CurrentPeriodStatus =
             "paid_before_khazna" | "partly_paid" | "unpaid";
         export type Cycle = "monthly" | "quarterly" | "yearly" | "once";
@@ -1088,7 +1159,9 @@ declare namespace App {
             | "follow_up"
             | "due_overdue"
             | "suspension"
-            | "service_resume";
+            | "service_resume"
+            | "rotation_due"
+            | "vault_offboarding";
         export type PaymentMethod =
             | "cash"
             | "ccp"
@@ -1104,6 +1177,14 @@ declare namespace App {
             | "unhappy"
             | "other";
         export type RenewalState = "notified" | "confirmed" | "declined";
+        export type RevealDenial =
+            | "not_configured"
+            | "no_access"
+            | "two_factor"
+            | "password"
+            | "reason"
+            | "rate_limit"
+            | "error";
         export type Role =
             "owner" | "finance" | "account_manager" | "technical";
         export type ServiceEndReason =
