@@ -37,7 +37,8 @@ class RevealCredential
 
         $denial = match (true) {
             ! $this->cipher->configured() => RevealDenial::NotConfigured,
-            ! $user->hasCapability(Capability::VaultUse) => RevealDenial::NoAccess,
+            // A deleted client's credentials are listed nowhere: nobody reveals them either.
+            ! $user->hasCapability(Capability::VaultUse), ! $credential->client()->exists() => RevealDenial::NoAccess,
             ! $user->hasEnabledTwoFactorAuthentication() => RevealDenial::TwoFactor,
             ! self::passwordRecentlyConfirmed($session) => RevealDenial::Password,
             $credential->sensitivity === CredentialSensitivity::High && $reason === null => RevealDenial::Reason,

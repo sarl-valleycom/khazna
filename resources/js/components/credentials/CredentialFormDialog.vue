@@ -48,6 +48,9 @@ const multiline = computed(
         false,
 );
 
+// True while the dialog loads a credential's values: they are not a choice the person made.
+let filling = false;
+
 watch(open, (value) => {
     form.clearErrors();
 
@@ -59,6 +62,7 @@ watch(open, (value) => {
     }
 
     const credential = props.credential;
+    filling = true;
     form.defaults({
         label: credential?.label ?? '',
         kind: credential?.kind ?? 'login',
@@ -72,16 +76,20 @@ watch(open, (value) => {
         secret: '',
     });
     form.reset();
+    filling = false;
 });
 
-// A high sensitivity credential gets the suggested rotation, unless one is set.
+// Choosing high sensitivity suggests a rotation, unless one is set. Only when the person
+// chooses it: opening a high credential saved with "never" must not change it (synchronous,
+// so the values loaded above are seen while `filling` is still true).
 watch(
     () => form.sensitivity,
     (level) => {
-        if (level === 'high' && form.rotate_every_days === '') {
+        if (!filling && level === 'high' && form.rotate_every_days === '') {
             form.rotate_every_days = String(props.vault.suggestedRotationDays);
         }
     },
+    { flush: 'sync' },
 );
 
 // Not inline: a "//" in a template attribute trips vue-tsc.

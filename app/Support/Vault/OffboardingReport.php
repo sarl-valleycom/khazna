@@ -12,42 +12,57 @@ use App\Support\AlgerianDate;
 use Carbon\CarbonImmutable;
 
 /**
- * Every credential a person revealed in the last 12 months (VLT-14), as a rotation checklist:
- * one line per credential, done once its secret changed after their last reveal, or once it
- * was removed.
+ * Every secret a person knew in the last 12 months (VLT-14), as a rotation checklist: the
+ * ones they revealed, and the ones they typed in themselves (added or changed). One line per
+ * credential, done once someone else changed its secret after the last time they saw or set
+ * it, or once it was removed. A change they made themselves does not count: they know the
+ * new value.
  */
 final class OffboardingReport
 {
     /**
-     * @return list<array{id: int, label: string, kind: string, clientId: int, client: string|null, serviceId: int|null, service: string|null, reveals: int, lastRevealedAt: string, rotatedAt: string|null, removed: bool, done: bool}>
+     * @return list<array{id: int, label: string, kind: string, clientId: int, client: string|null, serviceId: int|null, service: string|null, reveals: int, typed: int, lastKnownAt: string, rotatedAt: string|null, removed: bool, done: bool}>
      */
     public static function for(User $user, ?CarbonImmutable $now = null): array
     {
         $since = ($now ?? AlgerianDate::now())->utc()->subMonths(12);
+        $revealed = CredentialAction::Revealed->value;
 
-        $reveals = CredentialAccessLog::query()
+        $known = CredentialAccessLog::query()
             ->where('user_id', $user->id)
-            ->where('action', CredentialAction::Revealed->value)
+            ->whereIn('action', [$revealed, CredentialAction::Created->value, CredentialAction::Rotated->value])
             ->where('created_at', '>=', $since)
-            ->selectRaw('credential_id, COUNT(*) AS reveals, MAX(created_at) AS last_revealed_at')
+            ->selectRaw(
+                'credential_id, SUM(CASE WHEN action = ? THEN 1 ELSE 0 END) AS reveals, SUM(CASE WHEN action = ? THEN 0 ELSE 1 END) AS typed, MAX(id) AS last_id, MAX(created_at) AS last_at',
+                [$revealed, $revealed],
+            )
             ->groupBy('credential_id')
             ->get()
             ->keyBy('credential_id');
 
-        if ($reveals->isEmpty()) {
+        if ($known->isEmpty()) {
             return [];
         }
 
+        // The last change of secret by anyone else; log ids order rows written in the same second.
+        $changedByOthers = CredentialAccessLog::query()
+            ->whereIn('credential_id', $known->keys()->all())
+            ->where('action', CredentialAction::Rotated->value)
+            ->where('user_id', '<>', $user->id)
+            ->selectRaw('credential_id, MAX(id) AS last_change_id')
+            ->groupBy('credential_id')
+            ->pluck('last_change_id', 'credential_id');
+
         return array_values(Credential::withTrashed()
-            ->whereKey($reveals->keys()->all())
+            ->whereKey($known->keys()->all())
             ->with(['client' => fn ($query) => $query->withTrashed()->select(['id', 'name']), 'service:id,name'])
             ->orderBy('client_id')
             ->orderBy('label')
             ->get()
-            ->map(function (Credential $credential) use ($reveals): array {
-                $row = $reveals->get($credential->id);
-                $last = CarbonImmutable::parse((string) $row?->getAttribute('last_revealed_at'), 'UTC');
-                $rotatedAfter = $credential->rotated_at !== null && $credential->rotated_at->greaterThan($last);
+            ->map(function (Credential $credential) use ($known, $changedByOthers): array {
+                $row = $known->get($credential->id);
+                $lastKnownId = (int) $row?->getAttribute('last_id');
+                $changed = (int) ($changedByOthers->get($credential->id) ?? 0) > $lastKnownId;
                 $removed = $credential->deleted_at !== null;
 
                 return [
@@ -59,10 +74,11 @@ final class OffboardingReport
                     'serviceId' => $credential->service_id,
                     'service' => $credential->service?->name,
                     'reveals' => (int) $row?->getAttribute('reveals'),
-                    'lastRevealedAt' => $last->toIso8601String(),
+                    'typed' => (int) $row?->getAttribute('typed'),
+                    'lastKnownAt' => CarbonImmutable::parse((string) $row?->getAttribute('last_at'), 'UTC')->toIso8601String(),
                     'rotatedAt' => $credential->rotated_at?->toIso8601String(),
                     'removed' => $removed,
-                    'done' => $rotatedAfter || $removed,
+                    'done' => $changed || $removed,
                 ];
             })
             ->all());

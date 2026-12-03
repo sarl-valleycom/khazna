@@ -28,7 +28,8 @@ class AccessLogController extends Controller
         $from = $this->date($request->query('from'));
         $to = $this->date($request->query('to'));
         $page = max(1, $request->integer('page', 1));
-        $perPage = 50;
+        // The table's own choice of 10, 25 or 50 rows; 10 when none is given, as it assumes.
+        $perPage = in_array($request->integer('per_page', 10), [10, 25, 50], true) ? $request->integer('per_page', 10) : 10;
 
         $query = CredentialAccessLog::query()
             ->with(['user:id,name', 'credential' => fn ($query) => $query->select(['id', 'client_id', 'service_id', 'label', 'kind', 'deleted_at'])

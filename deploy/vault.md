@@ -42,8 +42,9 @@ works normally.
   confirmed in the last 15 minutes. The Users list shows "No 2FA" for anyone with vault
   access who has not set it up yet.
 - Taking vault access away, or deactivating the person, emails the owner the list of
-  secrets they revealed in the last 12 months (`/vault/offboarding/<user id>`): change each
-  one at the provider, then use **Change secret** in Khazna.
+  secrets they revealed, added or changed in the last 12 months
+  (`/vault/offboarding/<user id>`): change each one at the provider, then use **Change
+  secret** in Khazna. Only a change made by someone else ticks a line off.
 - Every reveal and every refusal is in **Vault access log** (owner).
 
 ## 3. Rotating the key (VLT-03)

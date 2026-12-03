@@ -48,6 +48,8 @@ const handover = ref(false);
 const secretOpen = ref(false);
 const removeOpen = ref(false);
 const removeHandedOver = ref(false);
+// Credentials shown to hand over in this visit: only their removal is pre-marked as a handover.
+const handedOver = ref<number[]>([]);
 
 function add() {
     editing.value = null;
@@ -70,9 +72,15 @@ function changeSecret(credential: App.Data.CredentialData) {
     secretOpen.value = true;
 }
 
-function remove(credential: App.Data.CredentialData, handedOver = false) {
+function revealed(credential: App.Data.CredentialData) {
+    if (handover.value && !handedOver.value.includes(credential.id)) {
+        handedOver.value = [...handedOver.value, credential.id];
+    }
+}
+
+function remove(credential: App.Data.CredentialData) {
     selected.value = credential;
-    removeHandedOver.value = handedOver;
+    removeHandedOver.value = handedOver.value.includes(credential.id);
     removeOpen.value = true;
 }
 
@@ -252,9 +260,7 @@ function plural(count: number): string {
                                     variant="ghost"
                                     class="text-destructive"
                                     :aria-label="`Remove ${credential.label}`"
-                                    @click="
-                                        remove(credential, props.serviceEnded)
-                                    "
+                                    @click="remove(credential)"
                                     ><Trash2 class="size-4"
                                 /></Button>
                             </div>
@@ -283,6 +289,7 @@ function plural(count: number): string {
             v-model:open="revealOpen"
             :credential="selected"
             :handover="handover"
+            @revealed="selected && revealed(selected)"
         />
         <ChangeSecretDialog
             v-if="selected"

@@ -8,13 +8,13 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * VLT-14: the credentials someone revealed in the last 12 months, sent when they lose vault
- * access, so their secrets get changed. Labels and clients only, never a secret.
+ * VLT-14: the secrets someone knew in the last 12 months (revealed, added or changed), sent
+ * when they lose vault access, so those secrets get changed. Labels and clients only, never a secret.
  */
 class VaultOffboardingReport extends Mailable
 {
     /**
-     * @param  list<array{label: string, kind: string, client: string|null, service: string|null, reveals: int, lastRevealedAt: string, done: bool}>  $rows
+     * @param  list<array{label: string, kind: string, client: string|null, service: string|null, reveals: int, typed: int, lastKnownAt: string, done: bool}>  $rows
      */
     public function __construct(
         public readonly User $recipient,

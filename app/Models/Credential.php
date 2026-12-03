@@ -118,16 +118,34 @@ class Credential extends Model
     {
         // Counted from the last change of secret, or from when it was stored. Rotation
         // days are whole Algiers days: compare the stored instant with that day's end.
-        // MySQL in production, SQLite on a developer's machine.
-        $dueAt = $query->getModel()->getConnection()->getDriverName() === 'sqlite'
-            ? "datetime(COALESCE(rotated_at, created_at), '+' || rotate_every_days || ' days')"
-            : 'DATE_ADD(COALESCE(rotated_at, created_at), INTERVAL rotate_every_days DAY)';
-
         $query->whereNotNull('rotate_every_days')
             ->whereRaw(
-                "{$dueAt} <= ?",
+                self::rotationDueAt($query).' <= ?',
                 [AlgerianDate::endOfDayUtc($on->toDateString())->toDateTimeString()],
             );
+    }
+
+    /**
+     * The most overdue first.
+     *
+     * @param  Builder<Credential>  $query
+     */
+    public function scopeOrderByRotationDue(Builder $query): void
+    {
+        $query->orderByRaw(self::rotationDueAt($query))->orderBy('id');
+    }
+
+    /**
+     * When the secret is due to change, in SQL: MySQL in production, SQLite on a developer's machine.
+     *
+     * @param  Builder<Credential>  $query
+     * @return literal-string
+     */
+    private static function rotationDueAt(Builder $query): string
+    {
+        return $query->getModel()->getConnection()->getDriverName() === 'sqlite'
+            ? "datetime(COALESCE(rotated_at, created_at), '+' || rotate_every_days || ' days')"
+            : 'DATE_ADD(COALESCE(rotated_at, created_at), INTERVAL rotate_every_days DAY)';
     }
 
     /** The day the secret should next be changed, if it has a rotation period. */

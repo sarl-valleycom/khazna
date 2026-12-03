@@ -66,8 +66,9 @@ Notes (08.3):
 
 Notes (08.4):
 - Rotation: a credential is due on the Algiers day `rotate_every_days` after its last change of secret (or its creation). `vault:rotation-due` runs at 02:15 and notifies people with `vault.use`, once per credential and due date; the Today page has a "Secrets to change" section. Choosing high sensitivity suggests 180 days.
-- Offboarding: losing vault access means being deactivated, losing the flag, or leaving the owner role without the flag. The report goes to people with `vault.audit` by email and in the bell, and the checklist is `/vault/offboarding/<user id>`: a line is done once the secret changed after the person's last reveal, or the credential was removed. Nothing is sent when they revealed nothing in the last 12 months.
+- Offboarding: losing vault access means being deactivated, losing the flag, or leaving the owner role without the flag. The report goes to people with `vault.audit` by email and in the bell, and the checklist is `/vault/offboarding/<user id>`: it lists the secrets they revealed **and the ones they typed in themselves** (added or changed). A line is done once **someone else** changed the secret after the last time the person saw or set it, or the credential was removed; a change they made themselves does not count, since they know the new value. Nothing is sent when there is no such secret. A mail server that fails is reported and does not undo the change to the user; the bell still has the checklist.
 - Ending a service asks, to someone with vault access, whether to keep its credentials for the handover or remove them now. Kept ones are listed on the Today page ("Credentials of ended services") and the service's Credentials tab offers **Hand over** (a reveal with the reason "handover") then **Remove**, marked as handed over. A service ended by someone without vault access, or by the nightly job, keeps its credentials.
+- A client is not deleted while the vault still holds its credentials (hand them over or remove them first), and a credential whose client is deleted is not revealed (`no_access`).
 
 ## 08.5 Safety tests
 

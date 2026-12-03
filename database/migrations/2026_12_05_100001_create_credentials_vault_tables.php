@@ -27,8 +27,9 @@ return new class extends Migration
             $table->string('url', 500)->nullable();
             $table->string('username')->nullable();
             // {"id": <this row>, "v": <secret>}, encrypted. Null only for the instant between
-            // the row's insert and its encryption, inside one transaction.
-            $table->text('secret_ciphertext')->nullable();
+            // the row's insert and its encryption, inside one transaction. Medium: a 16000
+            // character multibyte note grows to about 80 KB once encrypted, past TEXT's 64 KB.
+            $table->mediumText('secret_ciphertext')->nullable();
             $table->unsignedSmallInteger('key_version')->nullable();
             $table->string('owner', 10)->default('us');
             $table->string('sensitivity', 10)->default('normal');

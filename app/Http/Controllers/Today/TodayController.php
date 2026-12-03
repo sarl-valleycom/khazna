@@ -140,12 +140,25 @@ class TodayController extends Controller
         }
 
         if ($actor->hasCapability(Capability::VaultUse)) {
-            // Secrets due to be changed (VLT-13), and credentials of services that ended, to
-            // hand over or remove (VLT-15).
-            foreach (['rotations' => VaultRows::rotationDue($today), 'handovers' => VaultRows::ofEndedServices()] as $key => $query) {
+            // Secrets due to be changed, the most overdue first (VLT-13), and credentials of
+            // services that ended, by client, to hand over or remove (VLT-15).
+            $lists = [
+                'rotations' => VaultRows::rotationDue($today),
+                'handovers' => VaultRows::ofEndedServices(),
+            ];
+
+            foreach ($lists as $key => $query) {
+                $ordered = (clone $query)->with(['client:id,name', 'service:id,name']);
+
+                if ($key === 'rotations') {
+                    $ordered->orderByRotationDue();
+                } else {
+                    $ordered->orderBy('client_id')->orderBy('label');
+                }
+
                 $sections[$key] = [
-                    'count' => (clone $query)->count(),
-                    'rows' => $query->with(['client:id,name', 'service:id,name'])->orderBy('client_id')->orderBy('label')->limit(self::ROWS)->get()
+                    'count' => $query->count(),
+                    'rows' => $ordered->limit(self::ROWS)->get()
                         ->map(fn (Credential $credential): array => VaultRows::row($credential))->values()->all(),
                 ];
             }

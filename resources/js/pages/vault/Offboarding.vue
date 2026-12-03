@@ -14,8 +14,9 @@ defineOptions({
 });
 
 /**
- * VLT-14: every credential this person revealed in the last 12 months. A line is done once
- * its secret changed after their last reveal, or once it was removed.
+ * VLT-14: every secret this person knew in the last 12 months: revealed, or typed in by them
+ * (added or changed). A line is done once someone else changed the secret after the last
+ * time they saw or set it, or once it was removed.
  */
 type Row = {
     id: number;
@@ -26,7 +27,8 @@ type Row = {
     serviceId: number | null;
     service: string | null;
     reveals: number;
-    lastRevealedAt: string;
+    typed: number;
+    lastKnownAt: string;
     rotatedAt: string | null;
     removed: boolean;
     done: boolean;
@@ -38,6 +40,24 @@ type Props = {
 
 const props = defineProps<Props>();
 const left = computed(() => props.rows.filter((row) => !row.done).length);
+
+function known(row: Row): string {
+    const parts: string[] = [];
+
+    if (row.reveals > 0) {
+        parts.push(
+            row.reveals === 1
+                ? 'Revealed once'
+                : `Revealed ${row.reveals} times`,
+        );
+    }
+
+    if (row.typed > 0) {
+        parts.push(parts.length ? 'set by them' : 'Set by them');
+    }
+
+    return parts.join(', ');
+}
 
 function where(row: Row): string {
     return row.serviceId !== null
@@ -54,8 +74,8 @@ function where(row: Row): string {
             :title="`Secrets ${props.person.name} saw`"
             :description="
                 props.person.hasAccess
-                    ? `${props.person.name} still has vault access. These are the credentials they revealed in the last 12 months.`
-                    : `${props.person.name} no longer has vault access. Change each secret they revealed in the last 12 months, or remove the credential.`
+                    ? `${props.person.name} still has vault access. These are the secrets they saw or set in the last 12 months.`
+                    : `${props.person.name} no longer has vault access. Change each secret they saw or set in the last 12 months, or remove the credential.`
             "
         />
 
@@ -98,13 +118,8 @@ function where(row: Row): string {
                                 }}{{ row.service ? `, ${row.service}` : '' }}
                             </span>
                             <p class="text-xs text-muted-foreground">
-                                Revealed
-                                {{
-                                    row.reveals === 1
-                                        ? 'once'
-                                        : `${row.reveals} times`
-                                }}, last
-                                {{ formatDateTime(row.lastRevealedAt) }}.
+                                {{ known(row) }}, last
+                                {{ formatDateTime(row.lastKnownAt) }}.
                                 <template v-if="row.removed">Removed.</template>
                                 <template v-else-if="row.done && row.rotatedAt"
                                     >Changed on
@@ -118,7 +133,7 @@ function where(row: Row): string {
             <CardContent v-else class="p-0">
                 <EmptyState
                     title="Nothing to change"
-                    description="They revealed no secret in the last 12 months."
+                    description="They saw or set no secret in the last 12 months."
                 />
             </CardContent>
         </Card>

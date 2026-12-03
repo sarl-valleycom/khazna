@@ -10,11 +10,12 @@ use App\Support\AlgerianDate;
 use App\Support\Notifications\Notifier;
 use App\Support\Vault\OffboardingReport;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 /**
  * Someone lost vault access, by deactivation or by losing the flag (VLT-14): the people with
- * vault.audit get the list of every credential they revealed in the last 12 months, by email
- * and in the bell, as a rotation checklist. Nothing to report when they revealed nothing.
+ * vault.audit get the list of every secret they saw or set in the last 12 months, in the bell
+ * and by email, as a rotation checklist. Nothing to report when there is none.
  */
 class ReportVaultOffboarding
 {
@@ -49,8 +50,14 @@ class ReportVaultOffboarding
             $body,
         );
 
+        // The bell already holds the checklist. A mail server that is down must not undo the
+        // change to the user, nor keep the report from the other auditors.
         foreach ($auditors as $auditor) {
-            Mail::to($auditor)->send(new VaultOffboardingReport($auditor, $user, $rows, url($url)));
+            try {
+                Mail::to($auditor)->send(new VaultOffboardingReport($auditor, $user, $rows, url($url)));
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
 
         return count($rows);

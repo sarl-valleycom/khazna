@@ -32,6 +32,7 @@ type Step = 'reason' | 'password' | 'twoFactor' | 'loading' | 'shown' | 'error';
 
 const props = withDefaults(defineProps<Props>(), { handover: false });
 const open = defineModel<boolean>('open', { default: false });
+const emit = defineEmits<{ revealed: [] }>();
 
 const step = ref<Step>('loading');
 const reason = ref('');
@@ -45,6 +46,9 @@ const link = ref<string | null>(null);
 const value = ref<string | null>(null);
 const secondsLeft = ref(0);
 let timer: ReturnType<typeof setInterval> | null = null;
+// Bumped each time the dialog opens, closes or changes credential: an answer to an older
+// request is dropped, so one credential's secret never shows under another's name.
+let generation = 0;
 
 const needsReason = computed(
     () => props.credential.sensitivity === 'high' || props.handover,
@@ -61,8 +65,9 @@ function clear() {
 }
 
 watch(
-    open,
-    (isOpen) => {
+    [open, () => props.credential.id],
+    ([isOpen]) => {
+        generation += 1;
         clear();
         reasonError.value = null;
         passwordError.value = null;
@@ -87,6 +92,7 @@ watch(
 onBeforeUnmount(clear);
 
 async function reveal() {
+    const request = generation;
     step.value = 'loading';
     reasonError.value = null;
 
@@ -96,8 +102,16 @@ async function reveal() {
             { reason: reason.value.trim() || null },
         );
 
+        if (request !== generation || !open.value) {
+            return;
+        }
+
         show(answer.value, answer.showSeconds);
     } catch (error) {
+        if (request !== generation || !open.value) {
+            return;
+        }
+
         if (!(error instanceof HttpError)) {
             step.value = 'error';
             message.value = 'Something went wrong. Please try again.';
@@ -127,9 +141,12 @@ async function reveal() {
 }
 
 function show(secret: string, seconds: number) {
+    // Never two countdowns: an old one would keep closing the dialog.
+    clear();
     value.value = secret;
     secondsLeft.value = seconds;
     step.value = 'shown';
+    emit('revealed');
     timer = setInterval(() => {
         secondsLeft.value -= 1;
 
@@ -149,14 +166,22 @@ async function confirmPassword() {
         return;
     }
 
+    const request = generation;
     confirming.value = true;
     passwordError.value = null;
 
     try {
         await postJson('/user/confirm-password', { password: password.value });
         password.value = '';
-        await reveal();
+
+        if (request === generation && open.value) {
+            await reveal();
+        }
     } catch (error) {
+        if (request !== generation) {
+            return;
+        }
+
         passwordError.value =
             error instanceof HttpError
                 ? error.message
