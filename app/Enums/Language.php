@@ -11,6 +11,8 @@ enum Language: string
     case French = 'fr';
     case Arabic = 'ar';
     case English = 'en';
+    /** Tumzabt, spoken in the M'zab valley (Ghardaïa). ISO 639-3: it has no two-letter code. */
+    case Mozabite = 'mzb';
 
     public function label(): string
     {
@@ -18,6 +20,7 @@ enum Language: string
             self::French => 'French',
             self::Arabic => 'Arabic',
             self::English => 'English',
+            self::Mozabite => 'Mozabite (Tumzabt)',
         };
     }
 

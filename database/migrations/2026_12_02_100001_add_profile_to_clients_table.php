@@ -27,7 +27,7 @@ return new class extends Migration
             $table->string('wilaya', 64)->nullable()->after('address');
             $table->string('city')->nullable()->after('wilaya');
             $table->string('website')->nullable()->after('city');
-            $table->string('preferred_language', 2)->default('fr')->after('website');
+            $table->string('preferred_language', 5)->default('fr')->after('website');
             $table->string('nif', 32)->nullable()->after('preferred_language');
             $table->string('nis', 32)->nullable()->after('nif');
             $table->string('rc', 32)->nullable()->after('nis');

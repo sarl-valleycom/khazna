@@ -81,7 +81,7 @@ Types: `id` and foreign keys are `bigint unsigned`. Money is `bigint` centimes w
 | `industry` | varchar, nullable | Free text with suggestions from existing values |
 | `wilaya`, `city` | varchar, nullable | Wilaya from a seeded list |
 | `website` | varchar, nullable | |
-| `preferred_language` | varchar(2) | `fr`, `ar` or `en`. Default `fr`. Drives the language of messages and PDFs |
+| `preferred_language` | varchar(5) | `fr`, `ar`, `en` or `mzb` (Mozabite, Tumzabt). Default `fr`. Drives the language of messages and PDFs |
 | `phone` | **now nullable** | Company main line. Personal numbers move to `contacts` |
 | `nif`, `nis`, `rc`, `ai`, `rib` | varchar(32), nullable | Algerian identifiers. Stored normalized (no spaces). Visible to `clients.legal` only |
 | `notes` | existing | Shown as "About this client" |
@@ -107,7 +107,7 @@ Types: `id` and foreign keys are `bigint unsigned`. Money is `bigint` centimes w
 | `phone` | varchar(20), nullable | Normalized with `Phone` |
 | `phone_is_whatsapp` | boolean | |
 | `email` | varchar, nullable | |
-| `preferred_language` | varchar(2), nullable | Falls back to the client's |
+| `preferred_language` | varchar(5), nullable | Falls back to the client's |
 | `notes` | text, nullable | |
 | `left_on` | date, nullable | The person left the company. Kept, never deleted |
 

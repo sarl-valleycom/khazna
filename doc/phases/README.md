@@ -200,7 +200,7 @@ Each has a default that the plan assumes. Change the default here first, then in
 | 10 | Where do attachments and backups live, given the host's file limit? | Backups go off-site from day one (05.0). Attachments start on the private local disk behind `Storage::disk('private')`, and move to an S3-compatible bucket by configuration when they pass about 2,000 files |
 | 11 | Costs in USD or EUR (Apple, Google Workspace, hosting abroad) | Record the DZD amount actually paid, and keep the original amount and currency as information |
 | 12 | Client code format | `C-0001`, assigned in creation order |
-| 13 | Interface language | English (as decided for 00–04). Client-facing messages and PDFs in Arabic or French per client preference |
+| 13 | Interface language | English (as decided for 00–04). Client-facing messages and PDFs in Arabic, French, English or Mozabite (Tumzabt) per client preference |
 
 ---
 

@@ -22,7 +22,7 @@ return new class extends Migration
             $table->string('phone', 20)->nullable();
             $table->boolean('phone_is_whatsapp')->default(false);
             $table->string('email')->nullable();
-            $table->string('preferred_language', 2)->nullable();
+            $table->string('preferred_language', 5)->nullable();
             $table->text('notes')->nullable();
             $table->date('left_on')->nullable();
             $table->timestamps();

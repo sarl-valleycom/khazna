@@ -803,7 +803,7 @@ declare namespace App {
         export type InteractionDirection = "inbound" | "outbound";
         export type InteractionOutcome =
             "positive" | "neutral" | "negative" | "no_answer";
-        export type Language = "fr" | "ar" | "en";
+        export type Language = "fr" | "ar" | "en" | "mzb";
         export type LeaveStatus = "pending" | "approved" | "rejected";
         export type LeaveType = "paid" | "unpaid" | "sick";
         export type MilestoneTrigger = "date" | "delivery";

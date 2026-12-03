@@ -3,6 +3,7 @@
 use App\Actions\Dues\BuildDueReminder;
 use App\Enums\ClientLifecycle;
 use App\Enums\ContractStatus;
+use App\Enums\Language;
 use App\Enums\Role;
 use App\Models\Client;
 use App\Models\ClientEvent;
@@ -187,4 +188,20 @@ test('global search finds clients and people, and nothing for a guest', function
     $this->getJson('/search?q=soda')->assertJsonPath('clients.0.name', 'Sodacom');
     $this->getJson('/search?q=0550309')->assertJsonPath('contacts.0.name', 'Hakim')->assertJsonPath('contacts.0.clientName', 'Sodacom');
     $this->getJson('/search?q=s')->assertExactJson(['clients' => [], 'contacts' => []]);
+});
+
+test('messages can be in Mozabite (Tumzabt) for a client and for one of its people', function () {
+    $this->actingAsRole(Role::Owner);
+
+    $this->post('/clients', ['name' => 'Ghardaia client', 'preferred_language' => 'mzb'])->assertSessionHasNoErrors();
+    $client = Client::query()->sole();
+
+    $this->post("/clients/{$client->id}/contacts", ['name' => 'Bakir', 'preferred_language' => 'mzb'])->assertSessionHasNoErrors();
+
+    expect($client->fresh()->preferred_language)->toBe(Language::Mozabite)
+        ->and(Contact::query()->sole()->preferred_language)->toBe(Language::Mozabite)
+        ->and(Language::Mozabite->label())->toBe('Mozabite (Tumzabt)');
+
+    $this->get("/clients/{$client->id}")->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('languages', fn ($languages) => collect($languages)->contains('value', 'mzb')));
 });
