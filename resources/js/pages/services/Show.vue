@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue';
+import { computed, onMounted, ref, watchEffect } from 'vue';
 import { Head, Link, router, setLayoutProps, useForm } from '@inertiajs/vue3';
 import {
     ArrowRight,
@@ -14,6 +14,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import ClientTimeline from '@/components/clients/ClientTimeline.vue';
+import AddDeadlineDialog from '@/components/deadlines/AddDeadlineDialog.vue';
+import DeadlineItem from '@/components/deadlines/DeadlineItem.vue';
+import MonitorCard from '@/components/monitors/MonitorCard.vue';
 import NoteDialog from '@/components/clients/NoteDialog.vue';
 import EmptyState from '@/components/kit/EmptyState.vue';
 import FileInput from '@/components/kit/FileInput.vue';
@@ -61,6 +64,14 @@ type Props = {
     eventCategories: Option[];
     users: Array<{ id: number; name: string }>;
     form: ServiceFormOptions | null;
+    deadlines: App.Data.ServiceDeadlineData[];
+    deadlinePrompts: Array<{ kind: string; label: string }>;
+    deadlineKinds: Option[];
+    mismatches: string[];
+    monitors: App.Data.ServiceMonitorData[];
+    canAddMonitors: boolean;
+    scheduledEnd: { on: string; reasonLabel: string | null } | null;
+    suspendReason: string | null;
 };
 
 const props = defineProps<Props>();
@@ -81,10 +92,11 @@ watchEffect(() =>
     }),
 );
 
-type Tab = 'overview' | 'timeline' | 'notes' | 'files';
+type Tab = 'overview' | 'monitors' | 'timeline' | 'notes' | 'files';
 
 const tabs = computed<Array<{ value: Tab; label: string }>>(() => [
     { value: 'overview', label: 'Overview' },
+    { value: 'monitors', label: `Monitors (${props.monitors.length})` },
     { value: 'timeline', label: 'Timeline' },
     {
         value: 'notes',
@@ -122,6 +134,50 @@ const noteKind = ref('runbook');
 function openTransition(value: Transition) {
     transition.value = value;
     statusOpen.value = true;
+}
+
+const deadlineOpen = ref(false);
+const deadlineKind = ref<string | null>(null);
+const pendingDeadlines = computed(() =>
+    props.deadlines.filter(
+        (deadline) =>
+            deadline.status === 'open' || deadline.status === 'missed',
+    ),
+);
+const pastDeadlines = computed(() =>
+    props.deadlines.filter(
+        (deadline) =>
+            deadline.status !== 'open' && deadline.status !== 'missed',
+    ),
+);
+
+function addDeadline(kind: string | null = null) {
+    deadlineKind.value = kind;
+    deadlineOpen.value = true;
+}
+
+// Links from other pages: "enter the registry expiry date", "suspend for non-payment".
+onMounted(() => {
+    const params = new URLSearchParams(window.location.search);
+    const kind = params.get('deadline');
+
+    if (kind && props.service.abilities.update) {
+        addDeadline(kind);
+    }
+
+    const suspend = props.transitions.find((item) => item.value === 'suspend');
+
+    if (props.suspendReason && suspend) {
+        openTransition(suspend);
+    }
+});
+
+function addMonitors() {
+    router.post(
+        `/services/${props.service.id}/monitors`,
+        {},
+        { preserveScroll: true },
+    );
 }
 
 function addNote(kind: string) {
@@ -326,6 +382,25 @@ const canReplace = computed(
                 <Link href="/services/classify">Classify</Link>
             </Button>
         </div>
+
+        <p
+            v-if="props.scheduledEnd"
+            class="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-sm dark:bg-amber-500/5"
+        >
+            Ends on {{ formatDate(props.scheduledEnd.on)
+            }}<template v-if="props.scheduledEnd.reasonLabel">
+                ({{ props.scheduledEnd.reasonLabel.toLowerCase() }})</template
+            >: the client declined the renewal. It stays live until then.
+        </p>
+
+        <p
+            v-for="mismatch in props.mismatches"
+            :key="mismatch"
+            class="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm"
+            role="alert"
+        >
+            {{ mismatch }}
+        </p>
 
         <p
             v-if="props.service.replacedBy"
@@ -536,6 +611,78 @@ const canReplace = computed(
 
             <div class="space-y-4">
                 <Card>
+                    <CardHeader
+                        class="flex flex-row items-center justify-between gap-2 space-y-0"
+                    >
+                        <CardTitle>Deadlines</CardTitle>
+                        <Button
+                            v-if="props.service.abilities.update"
+                            size="sm"
+                            variant="ghost"
+                            @click="addDeadline()"
+                        >
+                            <Plus class="mr-1 size-4" /> Add
+                        </Button>
+                    </CardHeader>
+                    <CardContent class="p-0">
+                        <div
+                            v-if="props.deadlinePrompts.length > 0"
+                            class="border-b px-4 pb-3 text-sm text-muted-foreground"
+                        >
+                            <p
+                                v-for="prompt in props.deadlinePrompts"
+                                :key="prompt.kind"
+                            >
+                                No {{ prompt.label.toLowerCase() }} yet.
+                                <button
+                                    v-if="props.service.abilities.update"
+                                    type="button"
+                                    class="text-primary hover:underline"
+                                    @click="addDeadline(prompt.kind)"
+                                >
+                                    Enter it
+                                </button>
+                            </p>
+                        </div>
+                        <div
+                            v-if="pendingDeadlines.length > 0"
+                            class="divide-y"
+                        >
+                            <DeadlineItem
+                                v-for="deadline in pendingDeadlines"
+                                :key="deadline.id"
+                                :deadline="deadline"
+                                :show-service="false"
+                            />
+                        </div>
+                        <p
+                            v-else-if="props.deadlinePrompts.length === 0"
+                            class="px-4 pb-4 text-sm text-muted-foreground"
+                        >
+                            No deadline at a provider.
+                        </p>
+                        <details
+                            v-if="pastDeadlines.length > 0"
+                            class="border-t px-4 py-2 text-sm"
+                        >
+                            <summary
+                                class="cursor-pointer text-muted-foreground"
+                            >
+                                Handled ({{ pastDeadlines.length }})
+                            </summary>
+                            <div class="divide-y">
+                                <DeadlineItem
+                                    v-for="deadline in pastDeadlines"
+                                    :key="deadline.id"
+                                    :deadline="deadline"
+                                    :show-service="false"
+                                />
+                            </div>
+                        </details>
+                    </CardContent>
+                </Card>
+
+                <Card>
                     <CardHeader>
                         <CardTitle>Key dates</CardTitle>
                     </CardHeader>
@@ -613,6 +760,39 @@ const canReplace = computed(
                     </CardContent>
                 </Card>
             </div>
+        </div>
+
+        <div v-if="tab === 'monitors'" class="space-y-4">
+            <div
+                v-if="props.canAddMonitors"
+                class="flex flex-col gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between"
+            >
+                <p>
+                    This service is missing some of the usual checks for its
+                    kind.
+                </p>
+                <Button size="sm" variant="outline" @click="addMonitors">
+                    Add the usual monitors
+                </Button>
+            </div>
+            <div
+                v-if="props.monitors.length > 0"
+                class="grid gap-4 md:grid-cols-2"
+            >
+                <MonitorCard
+                    v-for="monitor in props.monitors"
+                    :key="monitor.id"
+                    :monitor="monitor"
+                />
+            </div>
+            <Card v-else>
+                <CardContent class="p-0">
+                    <EmptyState
+                        title="No monitor"
+                        description="Websites, hosting, email and domains get their checks when they go live."
+                    />
+                </CardContent>
+            </Card>
         </div>
 
         <ClientTimeline
@@ -806,6 +986,15 @@ const canReplace = computed(
         </div>
     </div>
 
+    <AddDeadlineDialog
+        v-if="props.service.abilities.update"
+        v-model:open="deadlineOpen"
+        :service-id="props.service.id"
+        :kinds="props.deadlineKinds"
+        :users="props.users"
+        :initial-kind="deadlineKind"
+    />
+
     <ServiceStatusDialog
         v-model:open="statusOpen"
         :service-id="props.service.id"
@@ -815,6 +1004,10 @@ const canReplace = computed(
         :sole-contracts="soleContracts"
         :shared-contracts="sharedContracts"
         :can-see-money="props.canSeeMoney"
+        :deadline-prompts="props.deadlinePrompts"
+        :initial-reason="
+            transition?.value === 'suspend' ? (props.suspendReason ?? '') : ''
+        "
     />
 
     <ServiceFormDialog

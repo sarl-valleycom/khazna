@@ -25,9 +25,16 @@ type Props = {
     sharedContracts: Array<{ name: string }>;
     /** Whether the viewer sees billing at all: without it, billing is left as it is. */
     canSeeMoney: boolean;
+    /** The provider dates to ask when it goes live (DL-01). */
+    deadlinePrompts?: Array<{ kind: string; label: string }>;
+    /** A reason to start from, e.g. a suspension for non-payment (SUS-01). */
+    initialReason?: string;
 };
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    deadlinePrompts: () => [],
+    initialReason: '',
+});
 const open = defineModel<boolean>('open', { default: false });
 const today = toCalendarDate(new Date());
 
@@ -37,6 +44,7 @@ const form = useForm({
     reason: '',
     end_reason: null as string | null,
     cancel_contract: true,
+    deadlines: {} as Record<string, string | null>,
 });
 
 useClearErrorsOnEdit(form);
@@ -50,9 +58,15 @@ watch(open, (value) => {
     form.clearErrors();
     form.transition = props.transition.value;
     form.effective_on = toCalendarDate(new Date());
+    form.reason = props.initialReason;
 });
 
 const ending = computed(() => props.transition?.value === 'end');
+const goingLive = computed(
+    () =>
+        props.transition?.value === 'activate' ||
+        props.transition?.value === 'reactivate',
+);
 
 const verbs: Record<string, string> = {
     start: 'Work started on',
@@ -86,6 +100,7 @@ function submit() {
                   cancel_contract: data.cancel_contract,
               }
             : {}),
+        ...(goingLive.value ? { deadlines: data.deadlines } : {}),
     })).post(`/services/${props.serviceId}/status`, {
         preserveScroll: true,
         onSuccess: () => (open.value = false),
@@ -133,6 +148,35 @@ function submit() {
                     </option>
                 </select>
                 <InputError :message="form.errors.end_reason" />
+            </div>
+        </div>
+
+        <div
+            v-if="goingLive && props.deadlinePrompts.length > 0"
+            class="grid gap-4 sm:grid-cols-2"
+        >
+            <div
+                v-for="prompt in props.deadlinePrompts"
+                :key="prompt.kind"
+                class="space-y-2"
+            >
+                <Label :for="`status-deadline-${prompt.kind}`">
+                    {{ prompt.label }}
+                    <span class="font-normal text-muted-foreground"
+                        >(if known)</span
+                    >
+                </Label>
+                <DateInput
+                    :id="`status-deadline-${prompt.kind}`"
+                    v-model="form.deadlines[prompt.kind]"
+                />
+                <InputError
+                    :message="
+                        (form.errors as Record<string, string>)[
+                            `deadlines.${prompt.kind}`
+                        ]
+                    "
+                />
             </div>
         </div>
 

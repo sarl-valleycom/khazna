@@ -3,11 +3,13 @@
 namespace App\Support\Metrics;
 
 use App\Enums\ContractStatus;
+use App\Enums\ContractType;
 use App\Enums\Cycle;
 use App\Enums\Direction;
 use App\Enums\DueStatus;
 use App\Enums\EmployeeStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\RenewalState;
 use App\Models\Account;
 use App\Models\Contract;
 use App\Models\Due;
@@ -117,6 +119,43 @@ class DashboardMetrics extends Metrics
         return [
             'count' => (int) (clone $query)->distinct()->count('contract_id'),
             'cents' => $this->remaining($query),
+        ];
+    }
+
+    /**
+     * Renewals this month (REN-06): the subscription dues dated this month, by outcome. The
+     * rate is the paid ones over those that came due: paid, declined, or open past their date.
+     * A due canceled for another reason (the contract was ended) is no renewal.
+     *
+     * @return array{paid: int, declined: int, open: int, rate: int|null}
+     */
+    public function renewalsThisMonth(): array
+    {
+        $start = $this->period->anchor;
+        $today = $this->today->toDateString();
+
+        $dues = Due::query()
+            ->visibleTo($this->user)
+            ->where('direction', Direction::In->value)
+            ->whereNull('milestone_id')
+            ->whereHas('contract', fn (Builder $contract): Builder => $contract
+                ->where('type', ContractType::SaasRenewal->value)
+                ->where('cycle', '!=', Cycle::Once->value))
+            ->whereDate('due_on', '>=', $start->toDateString())
+            ->whereDate('due_on', '<=', $start->endOfMonth()->toDateString())
+            ->get(['id', 'status', 'due_on', 'renewal_state']);
+
+        $paid = $dues->filter(fn (Due $due): bool => $due->status === DueStatus::Paid)->count();
+        $declined = $dues->filter(fn (Due $due): bool => $due->status === DueStatus::Canceled && $due->renewal_state === RenewalState::Declined)->count();
+        $open = $dues->filter(fn (Due $due): bool => in_array($due->status, [DueStatus::Pending, DueStatus::Partial], true));
+        $late = $open->filter(fn (Due $due): bool => $due->due_on !== null && $due->due_on->toDateString() < $today)->count();
+        $cameDue = $paid + $declined + $late;
+
+        return [
+            'paid' => $paid,
+            'declined' => $declined,
+            'open' => $open->count(),
+            'rate' => $cameDue > 0 ? (int) round($paid * 100 / $cameDue) : null,
         ];
     }
 

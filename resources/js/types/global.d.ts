@@ -24,6 +24,13 @@ declare module '@inertiajs/core' {
             settings: App.Data.SettingsData;
             offices: App.Data.OfficeOptionData[];
             sidebarOpen: boolean;
+            /** Sidebar and bell numbers; null for a section the user cannot see. */
+            counts: {
+                renewals: number | null;
+                deadlines: number | null;
+                monitors: number | null;
+                notifications: number;
+            } | null;
             [key: string]: unknown;
         };
     }

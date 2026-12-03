@@ -26,6 +26,7 @@ use App\Http\Controllers\Contracts\ContractController;
 use App\Http\Controllers\Contracts\CurrentPeriodController;
 use App\Http\Controllers\Contracts\MilestoneController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\Deadlines\DeadlineController;
 use App\Http\Controllers\Dev\DevUiController;
 use App\Http\Controllers\Dues\DueController;
 use App\Http\Controllers\Dues\DueReminderController;
@@ -46,17 +47,23 @@ use App\Http\Controllers\Exports\SessionsExportController;
 use App\Http\Controllers\Forecast\ForecastController;
 use App\Http\Controllers\Ledger\ManualEntryController;
 use App\Http\Controllers\Ledger\TransferController;
+use App\Http\Controllers\Monitors\MonitorController;
+use App\Http\Controllers\Monitors\MonitorIndexController;
+use App\Http\Controllers\Notifications\NotificationController;
 use App\Http\Controllers\Payments\PaymentController;
 use App\Http\Controllers\Payroll\AdjustmentController;
 use App\Http\Controllers\Payroll\CloseController;
 use App\Http\Controllers\Reconciliation\ReconciliationController;
+use App\Http\Controllers\Renewals\RenewalController;
 use App\Http\Controllers\Reports\CashReportController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Services\CatalogController;
 use App\Http\Controllers\Services\LegacyServiceController;
 use App\Http\Controllers\Services\ServiceController;
 use App\Http\Controllers\Services\ServiceNoteController;
+use App\Http\Controllers\Services\SuspensionController;
 use App\Http\Controllers\Suppliers\SupplierController;
+use App\Http\Controllers\Today\TodayController;
 use App\Http\Controllers\Triage\TriageController;
 use App\Http\Controllers\Work\WorkController;
 use App\Http\Middleware\EnsureDevToolsEnabled;
@@ -77,9 +84,19 @@ Route::prefix('work')->name('work.')->group(function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('/', TriageController::class)->name('home');
+    Route::get('/', TodayController::class)->name('home');
+
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+    Route::post('notifications/{notification}/read', [NotificationController::class, 'read'])->whereUuid('notification')->name('notifications.read');
+    Route::get('dues', TriageController::class)->name('dues.index');
     Route::get('dues/export', DuesExportController::class)->middleware('can:view-billing')->name('dues.export');
     Route::get('dashboard', DashboardController::class)->middleware('can:view-billing')->name('dashboard');
+
+    Route::get('renewals', [RenewalController::class, 'index'])->middleware('can:view-billing')->name('renewals.index');
+    Route::post('renewals/{contract}/remind', [RenewalController::class, 'remind'])->whereNumber('contract')->name('renewals.remind');
+    Route::post('renewals/{contract}/answer', [RenewalController::class, 'answer'])->whereNumber('contract')->name('renewals.answer');
+    Route::post('renewals/{contract}/decline', [RenewalController::class, 'decline'])->whereNumber('contract')->name('renewals.decline');
 
     Route::get('search', SearchController::class)->name('search');
     Route::get('follow-ups', [ClientInteractionController::class, 'followUps'])->name('follow-ups.index');
@@ -132,6 +149,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('services/{service}/replace', [ServiceController::class, 'replace'])->whereNumber('service')->name('services.replace');
     Route::post('services/{service}/assign', [ServiceController::class, 'assign'])->whereNumber('service')->name('services.assign');
     Route::post('services/{service}/notes', [ServiceNoteController::class, 'store'])->whereNumber('service')->name('services.notes.store');
+    Route::post('services/{service}/deadlines', [DeadlineController::class, 'store'])->whereNumber('service')->name('services.deadlines.store');
+    Route::get('deadlines', [DeadlineController::class, 'index'])->name('deadlines.index');
+    Route::get('monitors', MonitorIndexController::class)->name('monitors.index');
+    Route::get('services/non-payment', SuspensionController::class)->middleware('can:view-billing')->name('services.suspensions');
+    Route::post('services/{service}/monitors', [MonitorController::class, 'defaults'])->whereNumber('service')->name('services.monitors.defaults');
+    Route::patch('monitors/{monitor}', [MonitorController::class, 'update'])->whereNumber('monitor')->name('monitors.update');
+    Route::post('monitors/{monitor}/check', [MonitorController::class, 'check'])->whereNumber('monitor')->middleware('throttle:10,1')->name('monitors.check');
+    Route::patch('deadlines/{deadline}', [DeadlineController::class, 'update'])->whereNumber('deadline')->name('deadlines.update');
+    Route::post('deadlines/{deadline}/handle', [DeadlineController::class, 'handle'])->whereNumber('deadline')->name('deadlines.handle');
+    Route::post('deadlines/{deadline}/dismiss', [DeadlineController::class, 'dismiss'])->whereNumber('deadline')->name('deadlines.dismiss');
     Route::post('services/{service}/attachments', [ServiceNoteController::class, 'attach'])->whereNumber('service')->name('services.attachments.store');
 
     Route::get('catalog', [CatalogController::class, 'index'])->name('catalog.index');

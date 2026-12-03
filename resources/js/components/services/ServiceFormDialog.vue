@@ -47,6 +47,7 @@ const form = useForm({
     details: {} as ServiceDetailsValues,
     status: 'active',
     since: null as string | null,
+    deadlines: {} as Record<string, string | null>,
     sync_billing: true,
     move_billing: true,
     billing: {
@@ -254,7 +255,12 @@ function submit() {
             };
         }
 
-        const fresh = { ...base, status: data.status, since: data.since };
+        const fresh = {
+            ...base,
+            status: data.status,
+            since: data.since,
+            deadlines: data.status === 'active' ? data.deadlines : {},
+        };
 
         if (props.mode === 'replace') {
             return { ...fresh, move_billing: data.move_billing };
@@ -477,7 +483,41 @@ const description = computed(() =>
             </div>
         </div>
 
-        <div v-else class="space-y-2">
+        <div
+            v-if="
+                mode !== 'edit' &&
+                form.status === 'active' &&
+                kind &&
+                kind.deadlinePrompts.length > 0
+            "
+            class="grid gap-4 sm:grid-cols-2"
+        >
+            <div
+                v-for="prompt in kind.deadlinePrompts"
+                :key="prompt.kind"
+                class="space-y-2"
+            >
+                <Label :for="`service-deadline-${prompt.kind}`">
+                    {{ prompt.label }}
+                    <span class="font-normal text-muted-foreground"
+                        >(if known)</span
+                    >
+                </Label>
+                <DateInput
+                    :id="`service-deadline-${prompt.kind}`"
+                    v-model="form.deadlines[prompt.kind]"
+                />
+                <InputError
+                    :message="
+                        (form.errors as Record<string, string>)[
+                            `deadlines.${prompt.kind}`
+                        ]
+                    "
+                />
+            </div>
+        </div>
+
+        <div v-if="mode === 'edit'" class="space-y-2">
             <Label for="service-warranty">Under warranty until</Label>
             <DateInput
                 id="service-warranty"

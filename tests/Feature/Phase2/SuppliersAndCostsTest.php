@@ -264,10 +264,10 @@ test('Needs attention lists contracts that end within thirty days until they are
     $canceled = $make(['ends_on' => '2026-04-01', 'status' => ContractStatus::Canceled]);
     $endingCost = costContract(['ends_on' => '2026-04-09', 'starts_on' => '2026-01-20']);
 
-    $tabs = collect($this->actingAs($owner)->get(route('home'))->viewData('page')['props']['tabs'])->keyBy('value');
+    $tabs = collect($this->actingAs($owner)->get(route('dues.index'))->viewData('page')['props']['tabs'])->keyBy('value');
     expect($tabs['attention']['count'])->toBe(2);
 
-    $this->actingAs($owner)->get(route('home', ['tab' => 'attention']))
+    $this->actingAs($owner)->get(route('dues.index', ['tab' => 'attention']))
         ->assertInertia(fn (Assert $page) => $page
             ->has('attention', 2)
             ->where('attention.0.id', $ending->id)
@@ -276,12 +276,12 @@ test('Needs attention lists contracts that end within thirty days until they are
             ->where('attention.1.clientName', $endingCost->supplier->name));
 
     // Money-in only: the cost drops out.
-    $this->actingAs($owner)->get(route('home', ['tab' => 'attention', 'direction' => 'in']))
+    $this->actingAs($owner)->get(route('dues.index', ['tab' => 'attention', 'direction' => 'in']))
         ->assertInertia(fn (Assert $page) => $page->has('attention', 1)->where('attention.0.id', $ending->id));
 
     // Renewing it (moving the end date out) clears the flag.
     $ending->update(['ends_on' => '2026-12-31']);
-    $this->actingAs($owner)->get(route('home', ['tab' => 'attention']))
+    $this->actingAs($owner)->get(route('dues.index', ['tab' => 'attention']))
         ->assertInertia(fn (Assert $page) => $page->has('attention', 1)->where('attention.0.id', $endingCost->id));
 
     expect([$far->id, $canceled->id])->each->not->toBeNull();
@@ -294,7 +294,7 @@ test('outgoing dues show on triage as money to pay with the Pay action for owner
     Due::factory()->forSupplier($supplier)->create(['due_on' => '2026-03-01', 'period' => '2026-03-01', 'amount_due_cents' => 4_500_000]);
 
     foreach ([Role::Owner, Role::Finance] as $role) {
-        $response = $this->actingAs(User::factory()->create(['role' => $role]))->get(route('home'));
+        $response = $this->actingAs(User::factory()->create(['role' => $role]))->get(route('dues.index'));
         $overdue = collect($response->viewData('page')['props']['tabs'])->firstWhere('value', 'overdue');
 
         expect($overdue['payCents'])->toBe(4_500_000)->and($overdue['collectCents'])->toBe(0);
@@ -308,5 +308,5 @@ test('outgoing dues show on triage as money to pay with the Pay action for owner
     }
 
     $manager = User::factory()->accountManager()->forOffice($office->id)->create();
-    $this->actingAs($manager)->get(route('home'))->assertInertia(fn (Assert $page) => $page->has('dues.data', 0));
+    $this->actingAs($manager)->get(route('dues.index'))->assertInertia(fn (Assert $page) => $page->has('dues.data', 0));
 });

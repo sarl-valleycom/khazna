@@ -153,6 +153,18 @@ class Service extends Model
         return $this->belongsTo(self::class, 'replaced_by_service_id');
     }
 
+    /** @return HasMany<ServiceDeadline, $this> */
+    public function deadlines(): HasMany
+    {
+        return $this->hasMany(ServiceDeadline::class);
+    }
+
+    /** @return HasMany<Monitor, $this> */
+    public function monitors(): HasMany
+    {
+        return $this->hasMany(Monitor::class);
+    }
+
     /** @return HasMany<ServiceStatusChange, $this> */
     public function statusChanges(): HasMany
     {

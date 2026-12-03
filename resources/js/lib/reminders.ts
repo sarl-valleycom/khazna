@@ -2,16 +2,20 @@ import { toast } from 'vue-sonner';
 import { postJson } from '@/lib/http';
 
 /**
- * Ask the server to build and log the WhatsApp reminder for a due, then open
- * the wa.me link. The window is opened first, inside the click, so mobile
- * browsers do not treat it as a blocked pop-up.
+ * Ask the server to build and log a WhatsApp message, then open the wa.me
+ * link. The window is opened first, inside the click, so mobile browsers do
+ * not treat it as a blocked pop-up.
  */
-export async function sendWhatsAppReminder(dueId: number): Promise<void> {
+export async function openWhatsAppMessage(
+    endpoint: string,
+    payload?: unknown,
+): Promise<boolean> {
     const popup = window.open('', '_blank');
 
     try {
         const { url } = await postJson<{ url: string; message: string }>(
-            `/dues/${dueId}/reminders`,
+            endpoint,
+            payload,
         );
 
         if (popup) {
@@ -22,6 +26,8 @@ export async function sendWhatsAppReminder(dueId: number): Promise<void> {
         }
 
         toast.success('Reminder ready. WhatsApp is opening.');
+
+        return true;
     } catch (error) {
         popup?.close();
         toast.error(
@@ -29,5 +35,12 @@ export async function sendWhatsAppReminder(dueId: number): Promise<void> {
                 ? error.message
                 : 'The reminder could not be prepared.',
         );
+
+        return false;
     }
+}
+
+/** The payment reminder of a due. */
+export async function sendWhatsAppReminder(dueId: number): Promise<void> {
+    await openWhatsAppMessage(`/dues/${dueId}/reminders`);
 }

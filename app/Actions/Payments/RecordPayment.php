@@ -3,6 +3,7 @@
 namespace App\Actions\Payments;
 
 use App\Actions\Ledger\LedgerWriter;
+use App\Actions\Renewals\RecordRenewalPaid;
 use App\Actions\Timeline\TimelineWriter;
 use App\Data\PaymentInput;
 use App\Enums\ClientEventType;
@@ -24,6 +25,7 @@ class RecordPayment
         private readonly LedgerWriter $ledger,
         private readonly RecalculateDue $recalculate,
         private readonly StorePaymentReceipt $storeReceipt,
+        private readonly RecordRenewalPaid $renewalPaid,
     ) {}
 
     public function handle(User $actor, Due $due, PaymentInput $input): Payment
@@ -132,6 +134,11 @@ class RecordPayment
             'due_on' => $due->due_on?->toDateString(),
             'historical' => $historical,
         ], occurredAt: $occurredAt, precision: $precision, actor: $actor);
+
+        // A renewal paid in full renews its services (07). Money from before Khazna is history, not news.
+        if (! $historical) {
+            $this->renewalPaid->handle($due->refresh(), $actor);
+        }
 
         return $payment;
     }

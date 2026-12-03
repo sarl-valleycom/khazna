@@ -449,7 +449,7 @@ test('FR-TRI-08: a salary due in triage offers an advance, and only to people wh
     app(CloseMonth::class)->handle(CarbonImmutable::parse('2026-03-01'));
     Due::query()->update(['due_on' => '2026-04-01']);
 
-    $this->actingAs($owner)->get(route('home'))->assertInertia(fn (Assert $page) => $page
+    $this->actingAs($owner)->get(route('dues.index'))->assertInertia(fn (Assert $page) => $page
         ->where('dues.data.0.kind', 'salary')
         ->where('dues.data.0.employeeId', $employee->id)
         ->where('dues.data.0.period', '2026-03-01')
@@ -459,7 +459,7 @@ test('FR-TRI-08: a salary due in triage offers an advance, and only to people wh
         ->has('payrollTypes', 3));
 
     $finance = User::factory()->finance()->create();
-    $this->actingAs($finance)->get(route('home'))->assertInertia(fn (Assert $page) => $page
+    $this->actingAs($finance)->get(route('dues.index'))->assertInertia(fn (Assert $page) => $page
         ->has('dues.data', 0)
         ->where('payrollEmployees', [])
         ->where('payrollTypes', []));

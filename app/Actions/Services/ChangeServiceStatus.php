@@ -5,10 +5,12 @@ namespace App\Actions\Services;
 use App\Actions\Clients\RefreshClientLifecycle;
 use App\Actions\Timeline\TimelineWriter;
 use App\Enums\ClientEventType;
+use App\Enums\DeadlineStatus;
 use App\Enums\ServiceEndReason;
 use App\Enums\ServiceStatus;
 use App\Enums\ServiceTransition;
 use App\Models\Service;
+use App\Models\ServiceDeadline;
 use App\Models\ServiceStatusChange;
 use App\Models\User;
 use App\Support\AlgerianDate;
@@ -28,13 +30,16 @@ class ChangeServiceStatus
         private readonly RecordStatusChange $history,
         private readonly EndServiceBilling $billing,
         private readonly RefreshClientLifecycle $lifecycle,
+        private readonly ProvisionService $provision,
     ) {}
 
     /**
+     * @param  User|null  $actor  Null for the nightly job applying a scheduled end (REN-07).
+     * @param  array<string, string|null>  $deadlineDates  Provider dates asked when it goes live (DL-01).
      * @return array{canceled: list<int>, amended: list<int>, kept: list<int>} What happened to the contracts billing it, when ending.
      */
     public function handle(
-        User $actor,
+        ?User $actor,
         Service $service,
         ServiceTransition $transition,
         ?string $effectiveOn = null,
@@ -42,6 +47,7 @@ class ChangeServiceStatus
         ?ServiceEndReason $endReason = null,
         bool $cancelContract = true,
         ?int $replacedBy = null,
+        array $deadlineDates = [],
     ): array {
         $today = AlgerianDate::today();
         $date = $effectiveOn !== null ? CarbonImmutable::parse($effectiveOn, 'Africa/Algiers')->startOfDay() : $today;
@@ -65,7 +71,7 @@ class ChangeServiceStatus
             }
         }
 
-        return DB::transaction(function () use ($actor, $service, $transition, $date, $today, $reason, $endReason, $cancelContract, $replacedBy): array {
+        return DB::transaction(function () use ($actor, $service, $transition, $date, $today, $reason, $endReason, $cancelContract, $replacedBy, $deadlineDates): array {
             $service = Service::query()->with('serviceType')->lockForUpdate()->findOrFail($service->id);
             $from = $service->status;
 
@@ -106,6 +112,8 @@ class ChangeServiceStatus
                     'ended_on' => $date->toDateString(),
                     'end_reason' => $endReason,
                     'replaced_by_service_id' => $replacedBy,
+                    'scheduled_end_on' => null,
+                    'scheduled_end_reason' => null,
                 ],
                 ServiceTransition::Reactivate => [
                     'activated_on' => $date->toDateString(),
@@ -117,6 +125,18 @@ class ChangeServiceStatus
             });
             $service->status = $to;
             $service->save();
+
+            // An ended service has nothing left to renew at a provider: its pending deadlines
+            // close, so they are never reported missed, and a reactivation asks for new dates.
+            if ($transition === ServiceTransition::End) {
+                ServiceDeadline::query()->where('service_id', $service->id)->pending()->get()
+                    ->each(fn (ServiceDeadline $deadline): bool => $deadline->forceFill([
+                        'status' => DeadlineStatus::Closed,
+                        'handled_on' => $date->toDateString(),
+                        'handled_by' => $actor?->id,
+                        'handled_note' => __('Closed: the service ended.'),
+                    ])->save());
+            }
 
             $this->history->handle($service, $from, $to, $date, $actor, $reason, $endReason);
 
@@ -141,6 +161,10 @@ class ChangeServiceStatus
                 serviceId: $service->id,
                 actor: $actor,
             );
+
+            if ($transition === ServiceTransition::Activate || $transition === ServiceTransition::Reactivate) {
+                $this->provision->handle($service, $deadlineDates);
+            }
 
             $outcome = ['canceled' => [], 'amended' => [], 'kept' => []];
 

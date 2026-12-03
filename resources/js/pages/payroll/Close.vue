@@ -204,7 +204,7 @@ function money(cents: number): string {
                         on the salary due: choose the account and the date.
                     </p>
                     <Link
-                        href="/?kind=salary"
+                        href="/dues?kind=salary"
                         class="font-medium text-primary underline-offset-4 hover:underline"
                     >
                         Open salary dues

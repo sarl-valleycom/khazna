@@ -62,6 +62,19 @@ enum ClientEventType: string
     case ServiceChanged = 'service.changed';
     case ServiceAssigned = 'service.assigned';
 
+    // Renewals (07)
+    case RenewalNotified = 'renewal.notified';
+    case RenewalConfirmed = 'renewal.confirmed';
+    case RenewalDeclined = 'renewal.declined';
+    case RenewalPaid = 'renewal.paid';
+
+    // Deadlines and monitors (07)
+    case DeadlineHandled = 'deadline.handled';
+    case DeadlineMissed = 'deadline.missed';
+    case MonitorDown = 'monitor.down';
+    case MonitorRecovered = 'monitor.recovered';
+    case MonitorMovedAway = 'monitor.moved_away';
+
     public function category(): EventCategory
     {
         return match ($this) {
@@ -74,16 +87,24 @@ enum ClientEventType: string
             self::ServiceReplaced, self::ServiceChanged, self::ServiceAssigned => EventCategory::Service,
             self::ContractCreated, self::ContractAmended, self::ContractStatusChanged, self::DueCreated,
             self::DuePostponed, self::DueCanceled, self::DueOverdue, self::PaymentRecorded,
-            self::PaymentReversed, self::PastPaymentsImported, self::MilestoneRequested, self::DueAdjusted => EventCategory::Billing,
+            self::PaymentReversed, self::PastPaymentsImported, self::MilestoneRequested, self::DueAdjusted,
+            self::RenewalPaid => EventCategory::Billing,
+            self::RenewalNotified, self::RenewalConfirmed, self::RenewalDeclined => EventCategory::Commercial,
+            self::DeadlineHandled, self::DeadlineMissed, self::MonitorDown, self::MonitorRecovered,
+            self::MonitorMovedAway => EventCategory::Technical,
         };
     }
 
-    /** Events about money exist only for people who see money. */
+    /**
+     * Events about money exist only for people who see money. A paid renewal is billing news
+     * that everyone may read: its summary says until when, never how much.
+     */
     public function audience(): EventAudience
     {
-        return match ($this->category()) {
-            EventCategory::Billing => EventAudience::Billing,
-            default => $this === self::ReminderSent ? EventAudience::Billing : EventAudience::General,
+        return match (true) {
+            $this === self::RenewalPaid => EventAudience::General,
+            $this->category() === EventCategory::Billing, $this === self::ReminderSent => EventAudience::Billing,
+            default => EventAudience::General,
         };
     }
 
@@ -92,11 +113,13 @@ enum ClientEventType: string
     {
         return match ($this) {
             self::ClientLifecycleChanged, self::HistoryMilestone, self::DecisionRecorded,
-            self::ServiceActivated, self::ServiceEnded, self::ServiceReactivated, self::ServiceReplaced => 3,
+            self::ServiceActivated, self::ServiceEnded, self::ServiceReactivated, self::ServiceReplaced,
+            self::RenewalDeclined, self::DeadlineMissed, self::MonitorMovedAway => 3,
             self::ClientAdded, self::ContactLeft, self::WarningAdded, self::InteractionLogged,
             self::ContractCreated, self::ContractAmended, self::ContractStatusChanged, self::DueOverdue,
             self::PaymentRecorded, self::PaymentReversed, self::MilestoneDelivered,
-            self::ServiceOrdered, self::ServiceSuspended, self::ServiceResumed => 2,
+            self::ServiceOrdered, self::ServiceSuspended, self::ServiceResumed,
+            self::RenewalConfirmed, self::RenewalPaid, self::DeadlineHandled, self::MonitorDown => 2,
             default => 1,
         };
     }
@@ -141,6 +164,15 @@ enum ClientEventType: string
             self::ServiceReplaced => 'Service replaced',
             self::ServiceChanged => 'Service changed',
             self::ServiceAssigned => 'Service assigned',
+            self::RenewalNotified => 'Renewal announced',
+            self::RenewalConfirmed => 'Renewal confirmed',
+            self::RenewalDeclined => 'Renewal declined',
+            self::RenewalPaid => 'Renewal paid',
+            self::DeadlineHandled => 'Deadline handled',
+            self::DeadlineMissed => 'Deadline missed',
+            self::MonitorDown => 'Monitor down',
+            self::MonitorRecovered => 'Monitor recovered',
+            self::MonitorMovedAway => 'Moved away',
         };
     }
 
@@ -203,6 +235,22 @@ enum ClientEventType: string
             self::ServiceAssigned => ($p['to'] ?? null) !== null
                 ? self::service($p).' assigned to '.self::text($p['to'])
                 : self::service($p).' no longer assigned',
+            self::RenewalNotified => 'Renewal of '.self::date($p['renewal_on'] ?? null).' announced to the client'.self::suffix($p['channel'] ?? null).self::reason($p['note'] ?? null),
+            self::RenewalConfirmed => 'The client confirmed the renewal of '.self::date($p['renewal_on'] ?? null).self::reason($p['note'] ?? null),
+            self::RenewalDeclined => 'The client will not renew ('.self::date($p['renewal_on'] ?? null).'): '
+                .self::text(RenewalDeclineReason::tryFrom((string) ($p['reason'] ?? ''))?->label() ?? 'no reason given')
+                .(is_string($p['note'] ?? null) && trim($p['note']) !== '' ? ' — '.self::text($p['note']) : '')
+                .(isset($p['ends_on']) ? '. Services end on '.self::date($p['ends_on']) : ''),
+            self::RenewalPaid => self::service($p).' renewed: paid through '.self::date($p['paid_through'] ?? null),
+            self::DeadlineHandled => isset($p['until'])
+                ? self::text($p['subject'] ?? 'Deadline').' '.self::text($p['phrase'] ?? 'handled').' until '.self::date($p['until']).self::reason($p['note'] ?? null)
+                : self::text($p['label'] ?? 'Deadline').' of '.self::service($p).' handled'.self::reason($p['note'] ?? null),
+            self::DeadlineMissed => self::text($p['label'] ?? 'Deadline').' of '.self::service($p).' passed on '.self::date($p['due_on'] ?? null).' without being handled',
+            self::MonitorDown => self::service($p).': '.self::text($p['monitor'] ?? 'monitor').' is down'.self::suffix($p['detail'] ?? null),
+            self::MonitorRecovered => self::service($p).': '.self::text($p['monitor'] ?? 'monitor').' is back up',
+            self::MonitorMovedAway => self::service($p).': '.(($p['kind'] ?? null) === 'dns_mx' ? 'email (MX) now points to ' : 'the address now points to ')
+                .self::text(implode(', ', array_map('strval', is_array($p['found'] ?? null) ? $p['found'] : [])) ?: 'nothing')
+                .(($p['kind'] ?? null) === 'dns_mx' ? '. The client may have moved their email elsewhere' : '. The site may have moved elsewhere'),
         };
 
         return mb_strimwidth($text, 0, 255, '…');

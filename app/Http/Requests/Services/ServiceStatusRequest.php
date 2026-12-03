@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Services;
 
+use App\Enums\DeadlineKind;
 use App\Enums\ServiceEndReason;
 use App\Enums\ServiceTransition;
 use App\Support\AlgerianDate;
@@ -34,6 +35,9 @@ class ServiceStatusRequest extends FormRequest
             // "Replaced" belongs to the replace action, which names the successor.
             'end_reason' => ['nullable', 'required_if:transition,end', Rule::enum(ServiceEndReason::class)->except(ServiceEndReason::Replaced)],
             'cancel_contract' => ['sometimes', 'boolean'],
+            // The provider dates asked when it goes live (DL-01), keyed by deadline kind.
+            'deadlines' => ['sometimes', 'array:'.implode(',', DeadlineKind::values())],
+            'deadlines.*' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 }

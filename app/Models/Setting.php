@@ -30,6 +30,21 @@ class Setting extends Model
     /** The last ledger:verify result (JSON), shown to the owner on the dashboard. */
     public const LEDGER_CHECK = 'ledger_check';
 
+    /** Renewal notice ladder per cycle (JSON: cycle => list of day offsets), see RenewalLadder. */
+    public const RENEWAL_LADDER = 'renewal_ladder';
+
+    /** Renewal message templates (JSON: phase => language => text), see RenewalLadder. */
+    public const RENEWAL_TEMPLATES = 'renewal_templates';
+
+    /** Google Play's yearly target-API deadline, as MM-DD (DL-03). */
+    public const STORE_TARGET_API_DATE = 'store_target_api_date';
+
+    /** Days a due must be overdue before its services are proposed for suspension (SUS-01). */
+    public const SUSPENSION_AFTER_DAYS = 'suspension_after_days';
+
+    /** Days a new monitor stays quiet before it notifies anyone (MON-07). */
+    public const MONITOR_QUIET_DAYS = 'monitor_quiet_days';
+
     public static function current(string $key, ?string $default = null): ?string
     {
         return app(SettingsStore::class)->get($key, $default);

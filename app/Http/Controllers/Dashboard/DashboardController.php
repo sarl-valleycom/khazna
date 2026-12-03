@@ -52,6 +52,7 @@ class DashboardController extends Controller
                 'overdueCents' => $metrics->overdue(),
                 'mrrCents' => $metrics->mrr(),
                 'renewals' => $metrics->upcomingRenewals(),
+                'renewalsMonth' => $metrics->renewalsThisMonth(),
             ], 'kpis'),
             // The latest ledger:verify result, for the owner only.
             'ledgerCheck' => $actor->isOwner() ? $this->ledgerCheck() : null,

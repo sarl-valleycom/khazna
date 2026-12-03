@@ -38,9 +38,9 @@ class TriageController extends Controller
             abort(403);
         }
 
-        // Triage is about money owed. Someone who sees no amounts starts from the clients.
+        // The dues are about money owed. Someone who sees no amounts starts from Today.
         if (! $actor->hasCapability(Capability::BillingView)) {
-            return to_route('clients.index');
+            return to_route('home');
         }
 
         $filters = TriageFiltersData::fromRequest($request);

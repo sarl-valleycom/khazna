@@ -10,6 +10,10 @@ use App\Data\UserData;
 use App\Enums\Capability;
 use App\Models\Due;
 use App\Models\Office;
+use App\Models\User;
+use App\Support\Notifications\NotificationPreferences;
+use App\Support\Today\SidebarCounts;
+use Closure;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -32,6 +36,22 @@ class HandleInertiaRequests extends Middleware
     public function version(Request $request): ?string
     {
         return parent::version($request);
+    }
+
+    /**
+     * After a change made by this person (a reminder sent, a deadline handled), their sidebar
+     * counts are counted again on the next page instead of being kept for minutes.
+     */
+    public function handle(Request $request, Closure $next)
+    {
+        $response = parent::handle($request, $next);
+        $user = $request->user();
+
+        if (! $request->isMethodSafe() && $user instanceof User) {
+            SidebarCounts::forget($user);
+        }
+
+        return $response;
     }
 
     /**
@@ -83,6 +103,11 @@ class HandleInertiaRequests extends Middleware
                         city: $office->city,
                     ))
                     ->all(),
+            // The numbers next to Renewals, Deadlines and Monitors (TOD-03), and the bell (NTF-01).
+            'counts' => fn (): ?array => $user === null ? null : [
+                ...SidebarCounts::for($user),
+                'notifications' => $user->unreadNotifications()->whereIn('type', NotificationPreferences::inAppTypes($user))->count(),
+            ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

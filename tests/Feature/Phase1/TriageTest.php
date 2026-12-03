@@ -70,7 +70,7 @@ function triageTabs($response): array
 test('guests are redirected from the home screen and the reminder endpoint', function () {
     $due = Due::factory()->create();
 
-    $this->get(route('home'))->assertRedirect(route('login'));
+    $this->get(route('dues.index'))->assertRedirect(route('login'));
     $this->post(route('dues.reminders.store', $due))->assertRedirect(route('login'));
 });
 
@@ -87,7 +87,7 @@ test('SRS scenario 3: a due dated yesterday appears under Overdue', function () 
     $due = triageDue($client, '2026-03-10');
 
     $this->actingAs(User::factory()->owner()->create())
-        ->get(route('home'))
+        ->get(route('dues.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('triage/Index')
@@ -105,12 +105,12 @@ test('SRS scenario 4: a due dated today at 00:30 Algiers is Today, not Overdue',
     triageDue($client, '2026-03-09', 50_000);
     $owner = User::factory()->owner()->create();
 
-    $tabs = triageTabs($this->actingAs($owner)->get(route('home')));
+    $tabs = triageTabs($this->actingAs($owner)->get(route('dues.index')));
 
     expect($tabs['today'])->toBe(['count' => 1, 'total' => 100_000])
         ->and($tabs['overdue'])->toBe(['count' => 1, 'total' => 50_000]);
 
-    $this->actingAs($owner)->get(route('home', ['tab' => 'today']))
+    $this->actingAs($owner)->get(route('dues.index', ['tab' => 'today']))
         ->assertInertia(fn (Assert $page) => $page
             ->has('dues.data', 1)
             ->where('dues.data.0.dueOn', '2026-03-10')
@@ -132,7 +132,7 @@ test('the tabs are mutually exclusive and their counts and totals add up', funct
     triageDue($client, '2026-03-12', 100, ['status' => DueStatus::Canceled, 'canceled_reason' => 'x']);
     triageDue($client, '2026-03-12', 1_000, ['status' => DueStatus::Partial, 'amount_paid_cents' => 400]); // 600 left
 
-    $tabs = triageTabs($this->actingAs(User::factory()->owner()->create())->get(route('home')));
+    $tabs = triageTabs($this->actingAs(User::factory()->owner()->create())->get(route('dues.index')));
 
     expect($tabs['overdue'])->toBe(['count' => 2, 'total' => 300])
         ->and($tabs['today'])->toBe(['count' => 1, 'total' => 400])
@@ -146,11 +146,11 @@ test('the week follows the configured start day', function () {
     triageDue($client, '2026-03-15', 100); // Sunday
     $owner = User::factory()->owner()->create();
 
-    expect(triageTabs($this->actingAs($owner)->get(route('home')))['month']['count'])->toBe(1);
+    expect(triageTabs($this->actingAs($owner)->get(route('dues.index')))['month']['count'])->toBe(1);
 
     Setting::put(Setting::WEEK_START, 'monday');
 
-    $tabs = triageTabs($this->actingAs($owner)->get(route('home')));
+    $tabs = triageTabs($this->actingAs($owner)->get(route('dues.index')));
     expect($tabs['week']['count'])->toBe(1)->and($tabs['month']['count'])->toBe(0);
 });
 
@@ -158,7 +158,7 @@ test('an unknown tab falls back to Overdue', function () {
     triageNow();
 
     $this->actingAs(User::factory()->owner()->create())
-        ->get(route('home', ['tab' => 'nonsense']))
+        ->get(route('dues.index', ['tab' => 'nonsense']))
         ->assertInertia(fn (Assert $page) => $page->where('filters.tab', 'overdue'));
 });
 
@@ -171,7 +171,7 @@ test('filters narrow both the rows and the tab counts', function () {
     triageDue($clientB, '2026-03-03', 400, ['direction' => Direction::In, 'kind' => DueKind::Project]);
     $owner = User::factory()->owner()->create();
 
-    $count = fn (array $query) => triageTabs($this->actingAs($owner)->get(route('home', $query)))['overdue'];
+    $count = fn (array $query) => triageTabs($this->actingAs($owner)->get(route('dues.index', $query)))['overdue'];
 
     expect($count([]))->toBe(['count' => 3, 'total' => 700])
         ->and($count(['direction' => 'in']))->toBe(['count' => 2, 'total' => 500])
@@ -195,7 +195,7 @@ test('FR-TRI-09: an account manager sees the dues of every client, but never cos
         'amount_due_cents' => 5_000,
     ]);
 
-    $response = $this->actingAs($manager)->get(route('home'));
+    $response = $this->actingAs($manager)->get(route('dues.index'));
 
     expect(triageTabs($response)['overdue'])->toBe(['count' => 2, 'total' => 1_000]);
 
@@ -219,7 +219,7 @@ test('SRS scenario 21: a user restricted to office 1 sees every due, but only of
     $accountTwo = Account::factory()->forOffice($two)->create();
 
     // Dues are company-wide; the accounts money can go into are the office's own.
-    $this->actingAs($finance)->get(route('home'))
+    $this->actingAs($finance)->get(route('dues.index'))
         ->assertInertia(fn (Assert $page) => $page
             ->has('dues.data', 2)
             ->missing('officeOptions')
@@ -253,11 +253,11 @@ test('Needs attention lists active contracts with no further due scheduled', fun
     $running = $make(['starts_on' => '2025-06-15']);                           // monthly, endless: next date exists
 
     $owner = User::factory()->owner()->create();
-    $tabs = triageTabs($this->actingAs($owner)->get(route('home')));
+    $tabs = triageTabs($this->actingAs($owner)->get(route('dues.index')));
 
     expect($tabs['attention'])->toBe(['count' => 2, 'total' => null]);
 
-    $this->actingAs($owner)->get(route('home', ['tab' => 'attention']))
+    $this->actingAs($owner)->get(route('dues.index', ['tab' => 'attention']))
         ->assertInertia(fn (Assert $page) => $page
             ->has('attention', 2)
             ->where('attention.0.id', $ended->id)
@@ -276,7 +276,7 @@ test('rows are ordered by due date and paginated', function () {
     }
 
     $this->actingAs(User::factory()->owner()->create())
-        ->get(route('home'))
+        ->get(route('dues.index'))
         ->assertInertia(fn (Assert $page) => $page
             ->has('dues.data', 25)
             ->where('dues.total', 30)
@@ -296,7 +296,7 @@ test('the triage page loads without lazy-loading or extra queries per row', func
     Model::preventLazyLoading();
     DB::enableQueryLog();
 
-    $this->actingAs(User::factory()->owner()->create())->get(route('home'))->assertOk();
+    $this->actingAs(User::factory()->owner()->create())->get(route('dues.index'))->assertOk();
 
     $queries = count(DB::getQueryLog());
     DB::disableQueryLog();
@@ -371,7 +371,7 @@ test('money to collect and money to pay are never added together', function () {
     triageDue($client, '2026-03-01', 500_000, ['direction' => Direction::In]);
     triageDue($client, '2026-03-02', 300_000, ['direction' => Direction::Out, 'kind' => DueKind::Expense]);
 
-    $response = $this->actingAs(User::factory()->owner()->create())->get(route('home'));
+    $response = $this->actingAs(User::factory()->owner()->create())->get(route('dues.index'));
     $overdue = collect($response->viewData('page')['props']['tabs'])->firstWhere('value', 'overdue');
 
     expect($overdue['count'])->toBe(2)
@@ -387,7 +387,7 @@ test('a reminder cannot be prepared for money we owe', function () {
 
     $this->actingAs($owner)->postJson(route('dues.reminders.store', $outgoing))->assertForbidden();
 
-    $row = collect($this->get(route('home', ['tab' => 'month']))->viewData('page')['props']['dues']['data'])->firstWhere('id', $outgoing->id);
+    $row = collect($this->get(route('dues.index', ['tab' => 'month']))->viewData('page')['props']['dues']['data'])->firstWhere('id', $outgoing->id);
 
     expect($row['abilities']['remind'])->toBeFalse()
         ->and(DueReminder::query()->count())->toBe(0);

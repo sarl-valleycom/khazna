@@ -32,3 +32,29 @@ Schedule::command('clients:refresh-lifecycle')
     ->dailyAt('01:30')
     ->timezone('Africa/Algiers')
     ->withoutOverlapping();
+
+Schedule::command('services:apply-scheduled-ends')
+    ->dailyAt('01:45')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping(60);
+
+Schedule::command('deadlines:refresh')
+    ->dailyAt('02:00')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping(60);
+
+// A run killed mid-check (deploy, restart) must not hold the lock for a day: 5 minutes.
+Schedule::command('monitors:run')
+    ->everyMinute()
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping(5);
+
+Schedule::command('monitors:prune')
+    ->weeklyOn(0, '03:00')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping(60);
+
+Schedule::command('notifications:digest')
+    ->dailyAt('07:30')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping(60);

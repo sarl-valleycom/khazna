@@ -94,10 +94,10 @@ function hardeningListUrls(array $world): array
     return [
         route('clients.index'),
         route('contracts.index'),
-        ...array_map(fn (string $tab): string => route('home', ['tab' => $tab]), $tabs),
-        route('home', ['client' => $world['peer']['client']->id]),
-        route('home', ['client' => $world['other']['client']->id]),
-        route('home', ['office' => $world['two']->id]),
+        ...array_map(fn (string $tab): string => route('dues.index', ['tab' => $tab]), $tabs),
+        route('dues.index', ['client' => $world['peer']['client']->id]),
+        route('dues.index', ['client' => $world['other']['client']->id]),
+        route('dues.index', ['office' => $world['two']->id]),
         route('contracts.index', ['client' => $world['peer']['client']->id]),
         route('clients.index', ['q' => 'MARKER']),
     ];
@@ -120,7 +120,7 @@ test('an account manager sees every client, contract and due, but no account or 
         ->and($clients)->toContain('MARKERPEER')
         ->and($clients)->toContain('MARKEROTHEROFFICE');
 
-    $triage = $this->get(route('home', ['tab' => 'overdue']))->getContent();
+    $triage = $this->get(route('dues.index', ['tab' => 'overdue']))->getContent();
     expect($triage)->toContain('DEALMINE')->and($triage)->toContain('DEALPEER')->and($triage)->toContain('DEALOTHER');
 
     // The other office's client page shows its due, but not the payment that landed in the other office.
@@ -338,7 +338,7 @@ test('triage, the client page and the contract page do not add queries as rows g
     };
 
     $urls = [
-        'triage' => route('home', ['tab' => 'overdue']),
+        'triage' => route('dues.index', ['tab' => 'overdue']),
         'client page' => route('clients.show', $mine['client']),
         'contract page' => route('contracts.show', $mine['contract']),
         'accounts' => route('accounts.index'),

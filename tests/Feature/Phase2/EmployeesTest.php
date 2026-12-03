@@ -161,13 +161,13 @@ function salaryWorld(): array
 function leakUrls(array $world): array
 {
     return [
-        route('home'),
-        route('home', ['tab' => 'overdue']),
-        route('home', ['tab' => 'today']),
-        route('home', ['tab' => 'week']),
-        route('home', ['tab' => 'month']),
-        route('home', ['tab' => 'attention']),
-        route('home', ['kind' => 'salary']),
+        route('dues.index'),
+        route('dues.index', ['tab' => 'overdue']),
+        route('dues.index', ['tab' => 'today']),
+        route('dues.index', ['tab' => 'week']),
+        route('dues.index', ['tab' => 'month']),
+        route('dues.index', ['tab' => 'attention']),
+        route('dues.index', ['kind' => 'salary']),
         route('clients.index'),
         route('clients.show', $world['client']),
         route('contracts.index'),
@@ -210,10 +210,10 @@ test('LEAK TEST: finance and account managers never receive a salary, a salary k
     }
 
     // Salary dues are not listed, counted or offered as a filter: only the client due is.
-    $tabs = collect($this->get(route('home'))->viewData('page')['props']['tabs'])->keyBy('value');
+    $tabs = collect($this->get(route('dues.index'))->viewData('page')['props']['tabs'])->keyBy('value');
     expect($tabs->pluck('count')->sum())->toBe(1);
 
-    $kinds = collect($this->get(route('home'))->viewData('page')['props']['kinds'])->pluck('value')->all();
+    $kinds = collect($this->get(route('dues.index'))->viewData('page')['props']['kinds'])->pluck('value')->all();
     expect($kinds)->not->toContain('salary');
 })->with([Role::Finance, Role::AccountManager]);
 
@@ -224,7 +224,7 @@ test('LEAK TEST control: the owner does see the salary everywhere it belongs', f
     expect($this->get(route('employees.index'))->getContent())->toContain('7654321');
     expect($this->get(route('employees.show', $world['employee']))->getContent())->toContain('76,543.21');
 
-    $tabs = collect($this->get(route('home'))->viewData('page')['props']['tabs'])->keyBy('value');
+    $tabs = collect($this->get(route('dues.index'))->viewData('page')['props']['tabs'])->keyBy('value');
     expect($tabs->pluck('count')->sum())->toBe(2);
 });
 

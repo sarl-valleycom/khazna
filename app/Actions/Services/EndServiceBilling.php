@@ -22,7 +22,8 @@ use Carbon\CarbonImmutable;
  *   dues follow, as always);
  * - one line among several: the line stops and the amount is re-synced, so the next dues
  *   use the new total; dues already generated are offered for adjustment on the contract;
- * - a project, or a contract the person may not change: left as it is, and reported.
+ * - a project, or a contract the person may not change: left as it is, and reported. The
+ *   nightly job ending a scheduled service (no person) changes no contract either.
  */
 class EndServiceBilling
 {
@@ -35,7 +36,7 @@ class EndServiceBilling
     /**
      * @return array{canceled: list<int>, amended: list<int>, kept: list<int>}
      */
-    public function handle(User $actor, Service $service, CarbonImmutable $date, bool $cancelContract): array
+    public function handle(?User $actor, Service $service, CarbonImmutable $date, bool $cancelContract): array
     {
         $outcome = ['canceled' => [], 'amended' => [], 'kept' => []];
 
@@ -63,7 +64,7 @@ class EndServiceBilling
 
             // Only discounts or free lines left: nothing would be billed, so it is the sole service.
             if ((int) $others->sum('amount_cents') <= 0) {
-                if ($cancelContract && $actor->can('changeStatus', $contract)) {
+                if ($cancelContract && $actor?->can('changeStatus', $contract) === true) {
                     $this->changeStatus->handle($contract, ContractStatus::Canceled, __('Service ended: :name', ['name' => $service->name]));
                     $outcome['canceled'][] = $contract->id;
                 } else {
@@ -73,7 +74,7 @@ class EndServiceBilling
                 continue;
             }
 
-            if (! $actor->can('update', $contract)) {
+            if ($actor?->can('update', $contract) !== true) {
                 $outcome['kept'][] = $contract->id;
 
                 continue;
