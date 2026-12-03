@@ -210,14 +210,14 @@ test('Needs attention lists delivered milestones nobody has asked the client to 
 
     $this->actingAs($owner)->post(route('contracts.milestones.deliver', [$contract, $beta]));
 
-    $this->get(route('home', ['tab' => 'attention']))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('dues.index', ['tab' => 'attention']))->assertInertia(fn (Assert $page) => $page
         ->has('attention', 1)
         ->where('attention.0.id', $contract->id)
         ->where('attention.0.reason', 'Milestone “Beta” was delivered on 20 Mar 2026, but the client has not been asked to pay.'));
 
     $this->post(route('contracts.milestones.request', [$contract, $beta]));
 
-    $this->get(route('home', ['tab' => 'attention']))->assertInertia(fn (Assert $page) => $page->has('attention', 0));
+    $this->get(route('dues.index', ['tab' => 'attention']))->assertInertia(fn (Assert $page) => $page->has('attention', 0));
 });
 
 test('milestones waiting for delivery sit on no time tab but show on the contract page', function () {
@@ -225,7 +225,7 @@ test('milestones waiting for delivery sit on no time tab but show on the contrac
     ['contract' => $contract] = makeProject();
     $owner = User::factory()->owner()->create();
 
-    $tabs = collect($this->actingAs($owner)->get(route('home'))->viewData('page')['props']['tabs'])->keyBy('value');
+    $tabs = collect($this->actingAs($owner)->get(route('dues.index'))->viewData('page')['props']['tabs'])->keyBy('value');
     // Only the dated deposit (10 March, overdue) is on a tab: 1 due, the two waiting ones are on none.
     expect($tabs['overdue']['count'])->toBe(1)
         ->and($tabs->only(['today', 'week', 'month'])->pluck('count')->sum())->toBe(0);

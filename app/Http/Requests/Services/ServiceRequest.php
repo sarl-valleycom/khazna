@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Services;
 
 use App\Enums\Cycle;
+use App\Enums\DeadlineKind;
 use App\Enums\ManagedBy;
 use App\Enums\ServiceStatus;
 use App\Models\Service;
@@ -54,6 +55,8 @@ class ServiceRequest extends FormRequest
 
             'status' => [$editing ? 'prohibited' : 'required', Rule::in([ServiceStatus::Pending->value, ServiceStatus::InProgress->value, ServiceStatus::Active->value])],
             'since' => [$editing ? 'prohibited' : 'nullable', 'date_format:Y-m-d', 'before_or_equal:'.$today],
+            'deadlines' => [$editing ? 'prohibited' : 'sometimes', 'array:'.implode(',', DeadlineKind::values())],
+            'deadlines.*' => ['nullable', 'date_format:Y-m-d'],
 
             'billing' => [$editing || $this->routeIs('services.replace') ? 'prohibited' : 'sometimes', 'array'],
             'billing.mode' => ['required_with:billing', Rule::in(['none', ...$billed])],

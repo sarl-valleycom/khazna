@@ -13,7 +13,7 @@ import type { FilterTab } from '@/components/kit/types';
 import TriageFilters from '@/components/triage/TriageFilters.vue';
 import { formatDate } from '@/lib/format';
 
-defineOptions({ layout: { breadcrumbs: [{ title: 'Triage', href: '/' }] } });
+defineOptions({ layout: { breadcrumbs: [{ title: 'Dues', href: '/dues' }] } });
 
 type Option = { value: string; label: string };
 

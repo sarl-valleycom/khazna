@@ -16,4 +16,6 @@ export type NavItem = {
     ability?: string;
     /** Section heading the item sits under in the sidebar. */
     group?: string;
+    /** A number shown next to it (things to do), when above zero. */
+    badge?: number | null;
 };

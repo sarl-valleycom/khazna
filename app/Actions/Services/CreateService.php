@@ -36,12 +36,14 @@ class CreateService
         private readonly CreateContract $createContract,
         private readonly SaveContractLines $lines,
         private readonly RefreshClientLifecycle $lifecycle,
+        private readonly ProvisionService $provision,
     ) {}
 
     /**
      * @param  array<string, mixed>  $attributes  From ServiceAttributes.
      * @param  string|null  $since  The go-live date of a service that is already live, or the start of work.
      * @param  array<string, mixed>  $eventPayload  Extra facts for the service.ordered event.
+     * @param  array<string, string|null>  $deadlineDates  The provider dates asked when it is live (DL-01).
      */
     public function handle(
         User $actor,
@@ -52,6 +54,7 @@ class CreateService
         ?string $since = null,
         ?ServiceBilling $billing = null,
         array $eventPayload = [],
+        array $deadlineDates = [],
     ): Service {
         $billing ??= ServiceBilling::none();
         $today = AlgerianDate::today();
@@ -65,7 +68,7 @@ class CreateService
             throw ValidationException::withMessages(['since' => __('This date cannot be in the future.')]);
         }
 
-        return DB::transaction(function () use ($actor, $client, $type, $attributes, $status, $since, $billing, $eventPayload): Service {
+        return DB::transaction(function () use ($actor, $client, $type, $attributes, $status, $since, $billing, $eventPayload, $deadlineDates): Service {
             $name = trim((string) ($attributes['name'] ?? ''));
 
             $service = Service::query()->create([
@@ -97,6 +100,10 @@ class CreateService
             ], occurredAt: $occurredAt, precision: $precision, serviceId: $service->id, actor: $actor);
 
             $this->bill($actor, $client, $service, $billing);
+
+            if ($status === ServiceStatus::Active) {
+                $this->provision->handle($service, $deadlineDates);
+            }
 
             $this->lifecycle->handle($client->id);
 

@@ -19,42 +19,63 @@ Two kinds of "expiry" are tracked, on purpose separately (`architecture.md` AD-0
 
 ## 07.1 Renewals
 
-- [ ] **REN-01** `NextRenewal` support class: for a recurring contract, the start of the period after `PaidThrough`, or the earliest open due. Independent of the dues generation window (dues are still generated 30 days ahead; renewals are visible 90 days ahead). Unit tests with hand-computed dates.
-- [ ] **REN-02** Renewals page (`billing.view`): tabs Overdue, This month, Next month, In 60–90 days, Declined (last 12 months). Each row: client, the contract's services, amount, renewal date, renewal state, last contact on this renewal, the ladder step due today, actions.
-- [ ] **REN-03** Notice ladder in settings, per cycle. Default yearly: −60, −30, −7, 0, +7, +15 days; quarterly: −21, −7, 0, +7; monthly: −7, 0, +5. A renewal is "to contact today" when a step has been reached and nobody has sent a reminder or logged an interaction on it since the previous step.
-- [ ] **REN-04** Actions on a renewal: **Send reminder** (the existing WhatsApp builder, with a template per step), **Mark notified**, **Client confirmed**, **Client declined** (reason: `price`, `not_needed`, `competitor`, `closing_business`, `unhappy`, `other`, plus a note). Declined cancels the renewal's due with that reason, sets `renewal_state = declined`, and schedules the contract's services to end on the paid-through date (`architecture.md` section 6). Payment writes `renewal.paid` on each service.
-- [ ] **REN-05** Message templates in settings, per ladder step and per language (`fr`, `ar`), with variables `{client}`, `{services}`, `{amount}`, `{renewal_date}`, `{paid_through}`. The client's (or contact's) preferred language picks the template.
-- [ ] **REN-06** Dashboard card "Renewals this month": paid, declined, still open, and the renewal rate (paid ÷ renewals that came due).
-- [ ] **REN-07** `services:apply-scheduled-ends` nightly job ends services whose `scheduled_end_on` has passed, with the scheduled reason.
+- [x] **REN-01** `NextRenewal` support class: for a recurring contract, the start of the period after `PaidThrough`, or the earliest open due. Independent of the dues generation window (dues are still generated 30 days ahead; renewals are visible 90 days ahead). Unit tests with hand-computed dates.
+- [x] **REN-02** Renewals page (`billing.view`): tabs Overdue, This month, Next month, In 60–90 days, Declined (last 12 months). Each row: client, the contract's services, amount, renewal date, renewal state, last contact on this renewal, the ladder step due today, actions.
+- [x] **REN-03** Notice ladder in settings, per cycle. Default yearly: −60, −30, −7, 0, +7, +15 days; quarterly: −21, −7, 0, +7; monthly: −7, 0, +5. A renewal is "to contact today" when a step has been reached and nobody has sent a reminder or logged an interaction on it since the previous step.
+- [x] **REN-04** Actions on a renewal: **Send reminder** (the existing WhatsApp builder, with a template per step), **Mark notified**, **Client confirmed**, **Client declined** (reason: `price`, `not_needed`, `competitor`, `closing_business`, `unhappy`, `other`, plus a note). Declined cancels the renewal's due with that reason, sets `renewal_state = declined`, and schedules the contract's services to end on the paid-through date (`architecture.md` section 6). Payment writes `renewal.paid` on each service.
+- [x] **REN-05** Message templates in settings, per ladder step and per language (`fr`, `ar`), with variables `{client}`, `{services}`, `{amount}`, `{renewal_date}`, `{paid_through}`. The client's (or contact's) preferred language picks the template.
+- [x] **REN-06** Dashboard card "Renewals this month": paid, declined, still open, and the renewal rate (paid ÷ renewals that came due).
+- [x] **REN-07** `services:apply-scheduled-ends` nightly job ends services whose `scheduled_end_on` has passed, with the scheduled reason.
+
+Notes (07.1):
+- The renewals page is `/renewals` (`billing.view`). Its tabs are Overdue, This month, Next month, Up to 90 days (everything after next month within the 90-day horizon) and Declined. `/renewals?contact=1` lists only the renewals to contact today.
+- Contact on a renewal means a WhatsApp reminder sent from it, or **Mark notified** or **Client confirmed**. A call logged on the client page is not tied to a renewal, so it does not count: after such a call, use Mark notified. A confirmed renewal is not chased before its date, only after it.
+- REN-05 deviation: messages are kept per phase of the ladder (before the date, on the day, after it) and per language, not per step. That is 6 messages instead of 26 across the three ladders, and they still fit when the steps change. A language other than `fr` or `ar` gets the French message.
+- Declining needs the right to change the contract's status, because it cancels the contract. A due that already has payments cannot be declined. The services end on the paid-through date; with nothing paid, on the day before the renewal; never before today.
+- REN-06: the rate is paid ÷ (paid + declined + still open after their date), over subscription dues dated this month. A due canceled for another reason (the contract was ended) is not a renewal.
+- `renewal.paid` is written for payments recorded now, not for history entered as paid before Khazna.
 
 ## 07.2 Technical deadlines
 
-- [ ] **DL-01** `service_deadlines` table. Activating a service creates its kind's default deadlines (`architecture.md` section 5); the activation form asks for each date (for a domain: "registry expiry date").
-- [ ] **DL-02** Deadlines page: open deadlines by date (Overdue, Within 7 days, Within 30 days, Within 90 days); filters kind, assigned person, client. **Handled** asks for the new expiry date and a note, then creates the next instance for yearly deadlines and writes `deadline.handled` ("Domain renewed at the registrar until 10 Jan 2028"). **Dismiss** asks for a reason ("the client renews it himself").
-- [ ] **DL-03** Google Play target-API deadline: one setting (date, default 31 August, yearly). Every active `android_app` service gets a `store_target_api` deadline on that date. Changing the setting moves the open ones.
-- [ ] **DL-04** Apple Developer membership: stored on `ios_app` services whose Apple team is ours, with the team id in details. Handling the deadline on one app handles it on every app with the same team id.
-- [ ] **DL-05** Mismatch warning on the service page and the Today page when a provider expiry falls **before** the client's paid-through date ("Client paid through 1 Jun 2027, but the domain expires at the registrar on 10 Jan 2027").
-- [ ] **DL-06** `deadlines:refresh` nightly job: marks passed deadlines `missed` (writes `deadline.missed`, a key moment) and creates missing yearly instances.
+- [x] **DL-01** `service_deadlines` table. Activating a service creates its kind's default deadlines (`architecture.md` section 5); the activation form asks for each date (for a domain: "registry expiry date").
+- [x] **DL-02** Deadlines page: open deadlines by date (Overdue, Within 7 days, Within 30 days, Within 90 days); filters kind, assigned person, client. **Handled** asks for the new expiry date and a note, then creates the next instance for yearly deadlines and writes `deadline.handled` ("Domain renewed at the registrar until 10 Jan 2028"). **Dismiss** asks for a reason ("the client renews it himself").
+- [x] **DL-03** Google Play target-API deadline: one setting (date, default 31 August, yearly). Every active `android_app` service gets a `store_target_api` deadline on that date. Changing the setting moves the open ones.
+- [x] **DL-04** Apple Developer membership: stored on `ios_app` services whose Apple team is ours, with the team id in details. Handling the deadline on one app handles it on every app with the same team id.
+- [x] **DL-05** Mismatch warning on the service page and the Today page when a provider expiry falls **before** the client's paid-through date ("Client paid through 1 Jun 2027, but the domain expires at the registrar on 10 Jan 2027").
+- [x] **DL-06** `deadlines:refresh` nightly job: marks passed deadlines `missed` (writes `deadline.missed`, a key moment) and creates missing yearly instances.
+
+Notes (07.2):
+- Defaults per kind: domain → registry expiry; hosting → hosting plan expiry; email → licence renewal for Google Workspace, Microsoft 365 and Zoho only; Android app → Google Play target API (automatic, from the setting); iOS app → Apple membership, only when the Apple team is ours (its 10-character team id is in the service details). All yearly.
+- A date left empty at activation is listed under the deadlines page's **Missing** tab, with a link that opens the service on the date to enter.
+- The next yearly instance is created when a deadline is handled. The nightly job gives every live Android app its target API deadline if it has none, and also announces deadlines 30 and 7 days ahead (NTF-02).
+- A missed deadline stays on the deadlines page under Overdue until it is handled or dismissed.
 
 ## 07.3 Monitors
 
-- [ ] **MON-01** `monitors` and `monitor_results` tables. Activating a service creates its kind's default monitors (`architecture.md` section 5), which can be edited or disabled.
-- [ ] **MON-02** Runners:
+- [x] **MON-01** `monitors` and `monitor_results` tables. Activating a service creates its kind's default monitors (`architecture.md` section 5), which can be edited or disabled.
+- [x] **MON-02** Runners:
   - `http`: GET with at most 3 redirects and a 10 s timeout. Under 400 is up. Records latency.
   - `ssl`: reads the certificate (peer certificate capture on a TLS socket). Warning under 21 days, down when expired or invalid. Creates or updates the service's `ssl_expiry` deadline with source `monitor`.
   - `dns_mx`, `dns_a`: compares records with the expected values. A mismatch is a warning and writes `monitor.moved_away` (a key moment: the client may have moved email or the site to someone else).
   - `rdap_expiry`: for domains whose registry has an RDAP server (found through the IANA bootstrap file). Proposes an update to the `registry_expiry` deadline when the registry date changed. `.dz` domains stay manual until a reliable source is confirmed.
   - `app_store_version`: the public iTunes lookup by bundle id. Updates the service's current version and last release date. No result means "not on the store", which is down.
-- [ ] **MON-03** Down after 2 consecutive failures, recovered after 1 success. Only status changes write timeline events and notifications, never individual checks.
-- [ ] **MON-04** Throttling: the dispatcher runs every minute and starts at most 20 checks, one at a time per host. A generic user agent (`KhaznaMonitor/1.0`) with no company or client details.
-- [ ] **MON-05** Monitors tab on the service page: status, last check, last 7 days, 30-day uptime percentage.
-- [ ] **MON-06** `monitors:prune` deletes results older than 90 days.
-- [ ] **MON-07** Quiet first week: monitor notifications stay off for 7 days after a monitor is created (a setting), to remove false alarms before people learn to ignore them.
+- [x] **MON-03** Down after 2 consecutive failures, recovered after 1 success. Only status changes write timeline events and notifications, never individual checks.
+- [x] **MON-04** Throttling: the dispatcher runs every minute and starts at most 20 checks, one at a time per host. A generic user agent (`KhaznaMonitor/1.0`) with no company or client details.
+- [x] **MON-05** Monitors tab on the service page: status, last check, last 7 days, 30-day uptime percentage.
+- [x] **MON-06** `monitors:prune` deletes results older than 90 days.
+- [x] **MON-07** Quiet first week: monitor notifications stay off for 7 days after a monitor is created (a setting), to remove false alarms before people learn to ignore them.
+
+Notes (07.3):
+- Defaults per kind: domain → `dns_a`, plus `rdap_expiry` except for `.dz`; hosting → `http`; email → `dns_mx`; website and web app → `http` and `ssl`; iOS app → `app_store_version`. "Add the usual monitors" on the service page creates any that are missing.
+- A DNS monitor with no expected value learns it from its first good check; the value can be edited.
+- RDAP never changes a deadline by itself: the date the registry gives is offered in the **Handled** dialog, and a person confirms it.
+- The dispatcher also stops after 50 seconds, so one slow minute never overlaps the next. Checking intervals run from 1 minute to 1 day.
+- Results are pruned every Sunday at 03:00. The quiet period is a setting (default 7 days); events are still written during it, only the notifications wait.
 
 ## 07.4 Notifications
 
-- [ ] **NTF-01** Laravel database notifications. A bell with the unread count; mark one or all as read.
-- [ ] **NTF-02** Who gets what:
+- [x] **NTF-01** Laravel database notifications. A bell with the unread count; mark one or all as read.
+- [x] **NTF-02** Who gets what:
 
   | Event | Recipients |
   |---|---|
@@ -65,20 +86,40 @@ Two kinds of "expiry" are tracked, on purpose separately (`architecture.md` AD-0
   | Due overdue | Users with `billing.manage` |
   | Suspension proposal (07.6) | The owner |
 
-- [ ] **NTF-03** Preferences per user and per type: in-app on or off, daily digest on or off.
-- [ ] **NTF-04** Daily digest email at 07:30, sent only when it has content, one section per type, each line linking into Khazna. Needs an SMTP account (open question 4).
-- [ ] **NTF-05** Notifications and emails follow the same rules as page props: no amounts for users without `billing.view`, never a secret.
+- [x] **NTF-03** Preferences per user and per type: in-app on or off, daily digest on or off.
+- [x] **NTF-04** Daily digest email at 07:30, sent only when it has content, one section per type, each line linking into Khazna. Needs an SMTP account (open question 4).
+- [x] **NTF-05** Notifications and emails follow the same rules as page props: no amounts for users without `billing.view`, never a secret.
+
+Notes (07.4):
+- The bell is in the page header. Preferences are under Settings › Notifications; every type starts on, and a type someone may not receive is never offered.
+- Each notification is written for its recipient, so its text has amounts only for people with `billing.view`. The same notification is never sent twice (one key per event and person).
+- "The owner" means every active user with the owner role.
+- Overdue-due notifications cover dues that went overdue in the last 7 days, so the first run does not flood people with old dues.
+- The digest goes through the application mailer (`MAIL_*` in `.env`). Until the SMTP account of open question 4 is set, use `notifications:digest --no-mail` to fill the bell without sending emails.
+- SUS-02 is sent for every suspended service on the contract whose due was paid, with a **Resume service** action.
 
 ## 07.5 Today page
 
-- [ ] **TOD-01** `/` becomes the Today page. The current triage page moves to Billing › Dues (`/dues`) with all its tabs and filters unchanged.
-- [ ] **TOD-02** Sections, each shown only with the capability it needs: follow-ups, renewals to contact today, deadlines overdue or within 7 days, monitors not up, mismatches (DL-05), overdue dues, tickets assigned to me (from 09), credential rotations due (from 08).
-- [ ] **TOD-03** Ten rows per section with "see all". The sidebar shows counts for renewals, deadlines and monitors.
+- [x] **TOD-01** `/` becomes the Today page. The current triage page moves to Billing › Dues (`/dues`) with all its tabs and filters unchanged.
+- [x] **TOD-02** Sections, each shown only with the capability it needs: follow-ups, renewals to contact today, deadlines overdue or within 7 days, monitors not up, mismatches (DL-05), overdue dues, tickets assigned to me (from 09), credential rotations due (from 08).
+- [x] **TOD-03** Ten rows per section with "see all". The sidebar shows counts for renewals, deadlines and monitors.
+
+Notes (07.5):
+- The tickets (09) and credential rotations (08) sections arrive with those phases.
+- The sidebar counts are kept for 5 minutes per person and recounted as soon as that person changes something.
 
 ## 07.6 Suspension for non-payment
 
-- [ ] **SUS-01** A list of active services whose contract has a due overdue for at least N days (setting, default 30). "Suspend for non-payment" opens the suspend form with reason `non_payment` and a prefilled message for the client. Never automatic.
-- [ ] **SUS-02** When that due is paid, the owner is notified with a "Resume service" action.
+- [x] **SUS-01** A list of active services whose contract has a due overdue for at least N days (setting, default 30). "Suspend for non-payment" opens the suspend form with reason `non_payment` and a prefilled message for the client. Never automatic.
+- [x] **SUS-02** When that due is paid, the owner is notified with a "Resume service" action.
+
+Notes (07.6):
+- The list is `/services/non-payment` (`billing.view`). The **Suspend…** button needs `services.manage`. It opens the service with the suspend form prefilled ("Suspended for non-payment: the amount due on 03/11/2026 is 30 days overdue…"); a person still confirms.
+- The morning run sends the owner one suspension proposal per service and due.
+
+Scheduled jobs (Algiers time): `services:apply-scheduled-ends` 01:45, `deadlines:refresh` 02:00, `monitors:run` every minute, `monitors:prune` Sunday 03:00, `notifications:digest` 07:30.
+
+Settings added to the admin Settings page: the notice ladder per cycle, the renewal messages, the Google Play target API date (changing it moves the open deadlines), the suspension delay and the monitors' quiet days.
 
 ---
 
@@ -93,6 +134,8 @@ Two kinds of "expiry" are tracked, on purpose separately (`architecture.md` AD-0
 7. A certificate expiring in 14 days: the monitor is in warning, and the `ssl_expiry` deadline exists with the certificate's date.
 8. A technician's digest lists deadlines and monitors and contains no amount.
 9. A due 30 days overdue puts its service on the suspension list. After suspension and then payment, the owner gets the "Resume service" notification.
+
+Tested in `tests/Feature/Phase7`: scenarios 1 and 2 in `RenewalsTest`, 3 and 4 in `DeadlinesTest` (4 also on Today in `TodayTest`), 5 to 7 in `MonitorsTest`, 8 in `NotificationsTest`, 9 in `TodayTest`.
 
 ## Exit checklist
 

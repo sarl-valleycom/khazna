@@ -96,7 +96,7 @@ test('a milestone waiting for delivery has no date, is never overdue and sits in
     expect($waiting->isWaitingForDelivery())->toBeTrue()
         ->and($waiting->isOverdue())->toBeFalse();
 
-    $response = $this->actingAs($owner)->get(route('home'));
+    $response = $this->actingAs($owner)->get(route('dues.index'));
     $tabs = collect($response->viewData('page')['props']['tabs'])->keyBy('value');
 
     expect($tabs->only(['overdue', 'today', 'week', 'month'])->pluck('count')->sum())->toBe(0);

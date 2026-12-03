@@ -32,3 +32,28 @@ Schedule::command('clients:refresh-lifecycle')
     ->dailyAt('01:30')
     ->timezone('Africa/Algiers')
     ->withoutOverlapping();
+
+Schedule::command('services:apply-scheduled-ends')
+    ->dailyAt('01:45')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping();
+
+Schedule::command('deadlines:refresh')
+    ->dailyAt('02:00')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping();
+
+Schedule::command('monitors:run')
+    ->everyMinute()
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping();
+
+Schedule::command('monitors:prune')
+    ->weeklyOn(0, '03:00')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping();
+
+Schedule::command('notifications:digest')
+    ->dailyAt('07:30')
+    ->timezone('Africa/Algiers')
+    ->withoutOverlapping();

@@ -34,6 +34,8 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property array<string, array{in_app?: bool, digest?: bool}>|null $notification_preferences Per notification type (07).
+ * @property Carbon|null $digest_sent_at
  */
 #[Fillable(['name', 'email', 'password', 'role', 'active', 'office_id'])]
 #[Hidden(['password', 'login_code_hash', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
@@ -60,6 +62,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'active' => 'boolean',
             'office_id' => 'integer',
             'two_factor_confirmed_at' => 'datetime',
+            'notification_preferences' => 'array',
+            'digest_sent_at' => 'datetime',
         ];
     }
 

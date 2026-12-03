@@ -25,6 +25,12 @@ type Kpis = {
     overdueCents: number;
     mrrCents: number;
     renewals: { count: number; cents: number };
+    renewalsMonth: {
+        paid: number;
+        declined: number;
+        open: number;
+        rate: number | null;
+    };
 };
 
 type OfficeBalances = {
@@ -128,7 +134,7 @@ function money(cents: number): string {
                     tone="warning"
                 />
                 <Link
-                    href="/?tab=overdue"
+                    href="/dues?tab=overdue"
                     class="block h-full rounded-xl transition-transform hover:-translate-y-0.5 focus-visible:ring-[3px] focus-visible:ring-ring/35 focus-visible:outline-none"
                 >
                     <StatCard
@@ -154,6 +160,60 @@ function money(cents: number): string {
                     tone="info"
                 />
             </div>
+            <Card v-if="props.kpis">
+                <CardHeader
+                    class="flex flex-row items-center justify-between space-y-0"
+                >
+                    <CardTitle>Renewals this month</CardTitle>
+                    <Link
+                        href="/renewals?tab=this_month"
+                        class="text-sm text-primary hover:underline"
+                        >Open renewals</Link
+                    >
+                </CardHeader>
+                <CardContent>
+                    <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                        <div>
+                            <dt class="text-xs text-muted-foreground">Paid</dt>
+                            <dd class="text-2xl font-semibold">
+                                {{ props.kpis.renewalsMonth.paid }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-muted-foreground">
+                                Declined
+                            </dt>
+                            <dd class="text-2xl font-semibold">
+                                {{ props.kpis.renewalsMonth.declined }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-muted-foreground">
+                                Still open
+                            </dt>
+                            <dd class="text-2xl font-semibold">
+                                {{ props.kpis.renewalsMonth.open }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-muted-foreground">
+                                Renewal rate
+                            </dt>
+                            <dd class="text-2xl font-semibold">
+                                {{
+                                    props.kpis.renewalsMonth.rate === null
+                                        ? '—'
+                                        : `${props.kpis.renewalsMonth.rate}%`
+                                }}
+                            </dd>
+                        </div>
+                    </dl>
+                    <p class="mt-3 text-xs text-muted-foreground">
+                        The rate counts the paid ones among those that came due:
+                        paid, declined, or still open past their date.
+                    </p>
+                </CardContent>
+            </Card>
         </Deferred>
 
         <Deferred v-if="'salary' in props" data="salary">

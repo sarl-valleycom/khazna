@@ -258,12 +258,23 @@ test('every action that changes a client relationship writes to the timeline, or
         'Services/ServiceBilling.php' => 'a value object: what pays for a new service',
         'Services/RecordStatusChange.php' => 'writes the status history row; its caller writes the event',
         'Services/EndContractServices.php' => 'ends each service through ChangeServiceStatus, which writes the events',
+        'Services/ApplyScheduledEnds.php' => 'ends each service through ChangeServiceStatus, which writes the events',
+        'Services/ProvisionService.php' => 'sets up the deadlines and monitors of a service going live; nothing has happened yet',
+        'Renewals/LocateRenewal.php' => 'finds or opens the renewal\'s due',
+        'Renewals/SendRenewalReminder.php' => 'through BuildDueReminder, which writes the reminder event',
+        'Deadlines/EnsureDefaultDeadlines.php' => 'proposes the dates to watch; nothing has happened yet',
+        'Deadlines/SaveDeadline.php' => 'a date to watch is not an event; changes are audited',
+        'Deadlines/DismissDeadline.php' => 'nothing happened with the client; audited with its reason',
+        'Deadlines/MoveTargetApiDeadlines.php' => 'follows a settings change; audited',
+        'Deadlines/TeamMembership.php' => 'finds the deadlines of an Apple team',
+        'Monitors/EnsureDefaultMonitors.php' => 'sets up checks; only a change of status is an event (MON-03)',
+        'Monitors/RunDueMonitors.php' => 'through RunMonitor, which writes the status changes',
     ];
 
     $base = app_path('Actions');
     $missing = [];
 
-    foreach (['Clients', 'Contacts', 'Contracts', 'Dues', 'Payments', 'Milestones', 'Notes', 'Interactions', 'History', 'Attachments', 'Timeline', 'Services'] as $folder) {
+    foreach (['Clients', 'Contacts', 'Contracts', 'Dues', 'Payments', 'Milestones', 'Notes', 'Interactions', 'History', 'Attachments', 'Timeline', 'Services', 'Renewals', 'Deadlines', 'Monitors'] as $folder) {
         foreach (glob("{$base}/{$folder}/*.php") ?: [] as $file) {
             $relative = $folder.'/'.basename($file);
 

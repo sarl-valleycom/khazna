@@ -37,6 +37,20 @@ final class AlgerianDate
         return CarbonImmutable::parse($value, 'UTC')->tz(self::TZ);
     }
 
+    /**
+     * Whole calendar days from one date to another, negative when $to is earlier. Only the
+     * dates count: a date column (midnight UTC) and Algiers midnight are the same day here.
+     */
+    public static function daysBetween(CarbonInterface|string $from, CarbonInterface|string $to): int
+    {
+        $day = fn (CarbonInterface|string $value): CarbonImmutable => CarbonImmutable::parse(
+            is_string($value) ? substr($value, 0, 10) : $value->toDateString(),
+            'UTC',
+        );
+
+        return (int) $day($from)->diffInDays($day($to), false);
+    }
+
     public static function startOfDayUtc(CarbonInterface|string $date): CarbonImmutable
     {
         return self::toAlgiers($date)->startOfDay()->utc();

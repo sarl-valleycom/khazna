@@ -6,6 +6,8 @@ use App\Enums\Capability;
 use App\Enums\Direction;
 use App\Enums\DueKind;
 use App\Enums\DueStatus;
+use App\Enums\RenewalDeclineReason;
+use App\Enums\RenewalState;
 use App\Enums\Role;
 use App\Models\Concerns\Auditable;
 use App\Support\AlgerianDate;
@@ -38,6 +40,9 @@ use LogicException;
  * @property string|null $description
  * @property string|null $canceled_reason
  * @property bool $canceled_by_contract
+ * @property RenewalState|null $renewal_state Where the renewal stands with the client (07).
+ * @property CarbonImmutable|null $renewal_state_at
+ * @property RenewalDeclineReason|null $renewal_decline_reason
  */
 #[Fillable([
     'kind',
@@ -56,6 +61,9 @@ use LogicException;
     'description',
     'canceled_reason',
     'canceled_by_contract',
+    'renewal_state',
+    'renewal_state_at',
+    'renewal_decline_reason',
 ])]
 class Due extends Model
 {
@@ -79,6 +87,9 @@ class Due extends Model
             'amount_paid_cents' => 'integer',
             'status' => DueStatus::class,
             'canceled_by_contract' => 'boolean',
+            'renewal_state' => RenewalState::class,
+            'renewal_state_at' => 'immutable_datetime',
+            'renewal_decline_reason' => RenewalDeclineReason::class,
         ];
     }
 

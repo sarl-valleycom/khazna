@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    Activity,
+    CalendarClock,
     Package,
+    RefreshCw,
     Server,
+    Sun,
     Building2,
     CalendarCheck,
     ChartColumn,
@@ -64,12 +68,26 @@ watch(
     },
 );
 
-const mainNavItems: NavItem[] = [
+const counts = computed(() => page.props.counts);
+
+const mainNavItems = computed<NavItem[]>(() => [
     {
-        title: 'Triage',
+        title: 'Today',
         href: '/',
+        icon: Sun,
+    },
+    {
+        title: 'Dues',
+        href: '/dues',
         icon: LayoutGrid,
         ability: 'billing.view',
+    },
+    {
+        title: 'Renewals',
+        href: '/renewals',
+        icon: RefreshCw,
+        ability: 'billing.view',
+        badge: counts.value?.renewals,
     },
     {
         title: 'Dashboard',
@@ -105,6 +123,20 @@ const mainNavItems: NavItem[] = [
         href: '/services',
         icon: Server,
         ability: 'services.view',
+    },
+    {
+        title: 'Deadlines',
+        href: '/deadlines',
+        icon: CalendarClock,
+        ability: 'services.view',
+        badge: counts.value?.deadlines,
+    },
+    {
+        title: 'Monitors',
+        href: '/monitors',
+        icon: Activity,
+        ability: 'services.view',
+        badge: counts.value?.monitors,
     },
     {
         title: 'Contracts',
@@ -188,16 +220,21 @@ const mainNavItems: NavItem[] = [
               },
           ]
         : []),
-];
+]);
 
 const abilities = computed(() => page.props.auth.user?.abilities ?? {});
 
 const navGroups: Record<string, string> = {
-    Triage: 'Overview',
+    Today: 'Overview',
+    Dues: 'Overview',
+    Renewals: 'Overview',
     Dashboard: 'Overview',
     Forecast: 'Overview',
     'Cash report': 'Overview',
     Clients: 'Receivables',
+    Services: 'Services',
+    Deadlines: 'Services',
+    Monitors: 'Services',
     Contracts: 'Receivables',
     Accounts: 'Money',
     Suppliers: 'Money',
@@ -213,7 +250,7 @@ const navGroups: Record<string, string> = {
 };
 
 const visibleMainNavItems = computed(() =>
-    mainNavItems
+    mainNavItems.value
         .map((item) => ({ ...item, group: navGroups[item.title] }))
         .filter(
             (item) =>

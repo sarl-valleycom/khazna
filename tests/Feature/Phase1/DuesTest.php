@@ -402,7 +402,7 @@ test('SRS scenario 5: a postponed due shows its history with old date, new date,
             ->where('billing.openDues.0.postponements.1.oldDueOn', '2026-02-20')
             ->where('billing.openDues.0.postponements.1.newDueOn', '2026-02-25'));
 
-    $this->get(route('home', ['tab' => 'month']))
+    $this->get(route('dues.index', ['tab' => 'month']))
         ->assertInertia(fn (Assert $page) => $page->has('dues.data.0.postponements', 2));
 });
 

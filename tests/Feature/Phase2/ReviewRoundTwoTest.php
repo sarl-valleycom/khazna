@@ -200,7 +200,7 @@ test('a project is never listed as unscheduled, even when every milestone is pai
         app(RecordPayment::class)->handle($owner, $due, new PaymentInput($due->amount_due_cents, $account->id, PaymentMethod::Cash, '2026-04-02', null, null, null, false));
     }
 
-    $this->actingAs($owner)->get(route('home', ['tab' => 'attention']))->assertInertia(fn (Assert $page) => $page->has('attention', 0));
+    $this->actingAs($owner)->get(route('dues.index', ['tab' => 'attention']))->assertInertia(fn (Assert $page) => $page->has('attention', 0));
     expect($contract->refresh()->status)->toBe(ContractStatus::Active);
 });
 

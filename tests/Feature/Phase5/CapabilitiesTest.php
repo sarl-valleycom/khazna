@@ -58,8 +58,9 @@ test('a technical user sees clients but no amount, contract, due, payment or acc
 
     $this->get('/clients')->assertOk();
     $this->get("/clients/{$client->id}")->assertOk();
-    // Home is the money triage; a technician starts from the clients instead.
-    $this->get('/')->assertRedirect('/clients');
+    // The dues triage is about money; a technician starts from Today instead.
+    $this->get('/')->assertOk();
+    $this->get('/dues')->assertRedirect('/');
 
     foreach ([
         '/dashboard', '/contracts', "/contracts/{$contract->id}", '/dues/export',

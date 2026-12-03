@@ -352,6 +352,18 @@ declare namespace App {
             periodStart: string;
             periodEnd: string;
         };
+        export type DeclinedRenewalData = {
+            dueId: number;
+            clientId: number;
+            clientName: string;
+            contractId: number | null;
+            contractName: string | null;
+            renewalOn: string | null;
+            amountCents: number;
+            reasonLabel: string | null;
+            detail: string | null;
+            declinedAt: string | null;
+        };
         export type DemoDueRowData = {
             id: number;
             client: string;
@@ -594,11 +606,58 @@ declare namespace App {
             dueId: number | null;
             note: string | null;
         };
+        export type RenewalRowData = {
+            contractId: number;
+            contractName: string;
+            cycleLabel: string;
+            clientId: number;
+            clientName: string;
+            services: {
+                id: number;
+                name: string;
+            }[];
+            amountCents: number;
+            renewalOn: string;
+            tab: string;
+            state: App.Enums.RenewalState | null;
+            stateLabel: string | null;
+            lastContactAt: string | null;
+            step: number | null;
+            stepLabel: string | null;
+            toContact: boolean;
+            paidThrough: string | null;
+            canDecline: boolean;
+        };
         export type SalaryHistoryData = {
             id: number;
             amountCents: number;
             amountFormatted: string;
             effectiveFrom: string;
+        };
+        export type ServiceDeadlineData = {
+            id: number;
+            serviceId: number;
+            serviceName: string;
+            serviceKindLabel: string;
+            clientId: number;
+            clientName: string;
+            kind: App.Enums.DeadlineKind;
+            kindLabel: string;
+            label: string;
+            dueOn: string;
+            daysLeft: number;
+            status: App.Enums.DeadlineStatus;
+            statusLabel: string;
+            recurs: App.Enums.DeadlineRecurs;
+            source: App.Enums.DeadlineSource;
+            assignedTo: number | null;
+            responsibleName: string | null;
+            handledOn: string | null;
+            handledNote: string | null;
+            handlerName: string | null;
+            handledPhrase: string;
+            proposedOn: string | null;
+            canManage: boolean;
         };
         export type ServiceFiltersData = {
             q: string;
@@ -628,6 +687,32 @@ declare namespace App {
                 }[];
                 hint?: string;
             }[];
+            deadlinePrompts: {
+                kind: string;
+                label: string;
+            }[];
+        };
+        export type ServiceMonitorData = {
+            id: number;
+            kind: App.Enums.MonitorKind;
+            kindLabel: string;
+            target: string;
+            expected: string[] | null;
+            intervalMinutes: number;
+            enabled: boolean;
+            status: App.Enums.MonitorStatus;
+            statusLabel: string;
+            detail: string | null;
+            lastCheckedAt: string | null;
+            lastChangedAt: string | null;
+            days: {
+                date: string;
+                up: number;
+                total: number;
+            }[];
+            uptime30: number | null;
+            quiet: boolean;
+            canManage: boolean;
         };
         export type ServiceRowData = {
             id: number;
@@ -732,6 +817,13 @@ declare namespace App {
             salaryDueDay: number;
             milestonePaymentTermDays: number;
             weekStartOptions: Record<string, string>;
+            renewalLadder: Record<string, string>;
+            renewalCycles: Record<string, string>;
+            renewalTemplates: Record<string, Record<string, string>>;
+            storeTargetApiMonth: number;
+            storeTargetApiDay: number;
+            suspensionAfterDays: number;
+            monitorQuietDays: number;
         };
         export type TagData = {
             id: number;
@@ -902,7 +994,16 @@ declare namespace App {
             | "service.reactivated"
             | "service.replaced"
             | "service.changed"
-            | "service.assigned";
+            | "service.assigned"
+            | "renewal.notified"
+            | "renewal.confirmed"
+            | "renewal.declined"
+            | "renewal.paid"
+            | "deadline.handled"
+            | "deadline.missed"
+            | "monitor.down"
+            | "monitor.recovered"
+            | "monitor.moved_away";
         export type ClientKind = "company" | "individual";
         export type ClientLifecycle = "prospect" | "active" | "former";
         export type ClientSource =
@@ -915,6 +1016,19 @@ declare namespace App {
             "paid_before_khazna" | "partly_paid" | "unpaid";
         export type Cycle = "monthly" | "quarterly" | "yearly" | "once";
         export type DatePrecision = "exact" | "day" | "month" | "year";
+        export type DeadlineKind =
+            | "registry_expiry"
+            | "hosting_expiry"
+            | "ssl_expiry"
+            | "store_membership"
+            | "store_target_api"
+            | "certificate"
+            | "license"
+            | "custom";
+        export type DeadlineRecurs = "none" | "yearly";
+        export type DeadlineSource = "manual" | "monitor";
+        export type DeadlineStatus =
+            "open" | "handled" | "missed" | "dismissed";
         export type Direction = "in" | "out";
         export type DueKind =
             "saas" | "project" | "salary" | "expense" | "other";
@@ -955,7 +1069,24 @@ declare namespace App {
         export type LeaveType = "paid" | "unpaid" | "sick";
         export type ManagedBy = "us" | "client" | "third_party";
         export type MilestoneTrigger = "date" | "delivery";
+        export type MonitorKind =
+            | "http"
+            | "ssl"
+            | "dns_mx"
+            | "dns_a"
+            | "rdap_expiry"
+            | "app_store_version";
+        export type MonitorStatus = "unknown" | "up" | "warning" | "down";
         export type NoteKind = "note" | "decision" | "warning" | "runbook";
+        export type NotificationType =
+            | "renewal"
+            | "deadline_soon"
+            | "deadline_missed"
+            | "monitor"
+            | "follow_up"
+            | "due_overdue"
+            | "suspension"
+            | "service_resume";
         export type PaymentMethod =
             | "cash"
             | "ccp"
@@ -963,6 +1094,14 @@ declare namespace App {
             | "bank_transfer"
             | "other"
             | "historical";
+        export type RenewalDeclineReason =
+            | "price"
+            | "not_needed"
+            | "competitor"
+            | "closing_business"
+            | "unhappy"
+            | "other";
+        export type RenewalState = "notified" | "confirmed" | "declined";
         export type Role =
             "owner" | "finance" | "account_manager" | "technical";
         export type ServiceEndReason =

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Services;
 
+use App\Actions\Monitors\EnsureDefaultMonitors;
 use App\Actions\Services\AssignService;
 use App\Actions\Services\ChangeServiceStatus;
 use App\Actions\Services\CreateService;
@@ -11,11 +12,13 @@ use App\Actions\Services\ServiceBilling;
 use App\Actions\Services\UpdateService;
 use App\Data\AttachmentData;
 use App\Data\NoteData;
+use App\Data\ServiceDeadlineData;
 use App\Data\ServiceFiltersData;
 use App\Data\ServiceRowData;
 use App\Data\ServiceShowData;
 use App\Enums\AttachmentKind;
 use App\Enums\Cycle;
+use App\Enums\DeadlineKind;
 use App\Enums\EventCategory;
 use App\Enums\ManagedBy;
 use App\Enums\NoteKind;
@@ -30,14 +33,20 @@ use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Note;
 use App\Models\Service;
+use App\Models\ServiceDeadline;
 use App\Models\ServiceStatusChange;
 use App\Models\ServiceType;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Queries\DeadlineQuery;
+use App\Queries\MonitorHistoryQuery;
 use App\Queries\ServiceBillingQuery;
 use App\Queries\ServiceFormOptions;
 use App\Queries\ServiceIndexQuery;
+use App\Queries\SuspensionQuery;
 use App\Support\AlgerianDate;
+use App\Support\Deadlines\DefaultDeadlines;
+use App\Support\Deadlines\Mismatch;
 use App\Support\PaidThrough;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -78,14 +87,33 @@ class ServiceController extends Controller
         ]);
     }
 
-    public function show(Request $request, Service $service, ServiceBillingQuery $billing, ServiceFormOptions $options): Response
-    {
+    public function show(
+        Request $request,
+        Service $service,
+        ServiceBillingQuery $billing,
+        ServiceFormOptions $options,
+        MonitorHistoryQuery $monitors,
+        EnsureDefaultMonitors $defaultMonitors,
+        SuspensionQuery $suspensions,
+    ): Response {
         $this->authorize('view', $service);
 
         $actor = $this->actor($request);
         $service->load(['client', 'serviceType', 'assignee:id,name', 'supplier:id,name', 'replacedBy:id,name,reference']);
         $client = $service->clientOrFail();
         $canSeeMoney = $actor->can('view-billing');
+
+        $today = AlgerianDate::today();
+        $canManage = $actor->can('update', $service);
+        $deadlines = $service->deadlines()
+            ->with(['assignee:id,name', 'handler:id,name'])
+            ->orderByRaw("CASE WHEN status IN ('open', 'missed') THEN 0 ELSE 1 END")
+            ->orderBy('due_on')
+            ->get()
+            ->each(fn (ServiceDeadline $deadline) => $deadline->setRelation('service', $service));
+        $pending = $deadlines->filter(fn (ServiceDeadline $deadline): bool => $deadline->status->isPending());
+        $proposals = app(DeadlineQuery::class)->proposals($pending);
+        $names = DeadlineQuery::userNames();
 
         $notes = $service->notes()->with('author:id,name')->latest()->get();
         $history = $service->statusChanges()->with('changer:id,name')->get();
@@ -136,6 +164,28 @@ class ServiceController extends Controller
             ], array_values(array_filter(EventCategory::cases(), fn (EventCategory $category): bool => $canSeeMoney || $category !== EventCategory::Billing))),
             'users' => User::query()->where('active', true)->orderBy('name')->get(['id', 'name'])->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->all(),
             'form' => $actor->can('update', $service) ? $options->handle($actor, $client, $service->serviceType) : null,
+            'deadlines' => [
+                ...$pending->map(fn (ServiceDeadline $deadline): ServiceDeadlineData => ServiceDeadlineData::fromDeadline($deadline, $today, $canManage, $names, $proposals[$deadline->id] ?? null))->values()->all(),
+                ...$deadlines->reject(fn (ServiceDeadline $deadline): bool => $deadline->status->isPending())->sortByDesc('handled_on')->take(5)
+                    ->map(fn (ServiceDeadline $deadline): ServiceDeadlineData => ServiceDeadlineData::fromDeadline($deadline, $today, false, $names))->values()->all(),
+            ],
+            'deadlinePrompts' => array_values(array_map(
+                fn (array $default): array => ['kind' => $default['kind']->value, 'label' => $default['kind']->dateLabel()],
+                array_filter(DefaultDeadlines::for($service), fn (array $default): bool => ! $default['automatic']
+                    && ! $pending->contains(fn (ServiceDeadline $deadline): bool => $deadline->kind === $default['kind'])),
+            )),
+            'deadlineKinds' => array_map(fn (DeadlineKind $kind): array => ['value' => $kind->value, 'label' => $kind->label()], DeadlineKind::cases()),
+            'mismatches' => Mismatch::find([$service->id])->map(fn (Mismatch $mismatch): string => $mismatch->message())->values()->all(),
+            'monitors' => $monitors->forService($service, $canManage),
+            'canAddMonitors' => $canManage && $service->status->isLive() && collect($defaultMonitors->defaults($service))
+                ->contains(fn (array $default): bool => $default[1] !== null && ! $service->monitors()->where('kind', $default[0]->value)->exists()),
+            'scheduledEnd' => $service->scheduled_end_on !== null && $service->status !== ServiceStatus::Ended ? [
+                'on' => $service->scheduled_end_on->toDateString(),
+                'reasonLabel' => $service->scheduled_end_reason?->label(),
+            ] : null,
+            'suspendReason' => $canManage && $service->status === ServiceStatus::Active && $request->query('suspend') === 'non_payment'
+                ? $suspensions->reasonFor($service)
+                : null,
         ]);
     }
 
@@ -158,6 +208,7 @@ class ServiceController extends Controller
             ServiceStatus::from($validated['status']),
             $validated['since'] ?? null,
             $billing,
+            deadlineDates: $validated['deadlines'] ?? [],
         );
 
         return to_route('services.show', $service, 303)->with('success', __('Service added.'));
@@ -209,6 +260,7 @@ class ServiceController extends Controller
             $validated['reason'] ?? null,
             isset($validated['end_reason']) ? ServiceEndReason::from($validated['end_reason']) : null,
             (bool) ($validated['cancel_contract'] ?? true),
+            deadlineDates: $validated['deadlines'] ?? [],
         );
 
         $messages = array_filter([
