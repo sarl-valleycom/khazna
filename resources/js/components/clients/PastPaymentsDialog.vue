@@ -142,10 +142,7 @@ function submit() {
             Loading…
         </p>
 
-        <div
-            v-else
-            class="max-h-[50vh] divide-y overflow-y-auto rounded-md border"
-        >
+        <div v-else class="divide-y rounded-md border">
             <div
                 v-for="row in rows"
                 :key="row.period"
