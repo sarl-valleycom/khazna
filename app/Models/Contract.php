@@ -22,6 +22,7 @@ use LogicException;
 /**
  * @property int $id
  * @property ContractType $type
+ * @property string|null $title
  * @property Direction $direction
  * @property int|null $client_id
  * @property int|null $supplier_id
@@ -39,6 +40,7 @@ use LogicException;
  */
 #[Fillable([
     'type',
+    'title',
     'direction',
     'client_id',
     'supplier_id',
@@ -114,10 +116,22 @@ class Contract extends Model
         ]);
     }
 
+    /** "Hosting + email package", or the type when the contract has no title. */
+    public function displayName(): string
+    {
+        return $this->title !== null && $this->title !== '' ? $this->title : $this->type->label();
+    }
+
     /** The client's or supplier's name. Needs the relations loaded. */
     public function partyName(): string
     {
         return $this->client->name ?? $this->supplier->name ?? '';
+    }
+
+    /** @return HasMany<ContractItem, $this> */
+    public function items(): HasMany
+    {
+        return $this->hasMany(ContractItem::class)->orderBy('position')->orderBy('id');
     }
 
     /** @return HasMany<Due, $this> */

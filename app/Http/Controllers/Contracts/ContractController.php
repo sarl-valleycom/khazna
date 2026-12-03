@@ -9,6 +9,7 @@ use App\Data\ContractClientOptionData;
 use App\Data\ContractData;
 use App\Data\ContractFiltersData;
 use App\Data\ContractInput;
+use App\Data\ContractLineData;
 use App\Data\DueRowData;
 use App\Data\MilestoneData;
 use App\Enums\Capability;
@@ -22,6 +23,7 @@ use App\Http\Requests\Contracts\ContractStatusRequest;
 use App\Models\Category;
 use App\Models\Client;
 use App\Models\Contract;
+use App\Models\ContractItem;
 use App\Models\Due;
 use App\Models\Milestone;
 use App\Models\Supplier;
@@ -92,6 +94,7 @@ class ContractController extends Controller
             ->get();
 
         $paymentOptions = app(PaymentAccountOptionsQuery::class)->handle($actor, $contract->client_id === null ? [] : [$contract->client_id]);
+        $lines = $contract->items()->current()->with('service:id,name,reference')->orderBy('id')->get();
 
         return Inertia::render('contracts/Show', [
             'contract' => ContractData::fromContract($contract, $actor),
@@ -107,6 +110,7 @@ class ContractController extends Controller
                     ->values()
                     ->all()
                 : [],
+            'lines' => $lines->map(fn (ContractItem $item): ContractLineData => ContractLineData::fromItem($item))->values()->all(),
             'clients' => $this->clients($actor),
             'cycles' => $this->cycles(),
             'types' => $this->types($actor),

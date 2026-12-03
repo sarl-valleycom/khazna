@@ -8,12 +8,13 @@ use App\Enums\ClientLifecycle;
 use App\Enums\ContractStatus;
 use App\Models\Client;
 use App\Models\Contract;
+use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Where a client stands: active while something runs for them, former once nothing does,
- * prospect if nothing ever did. Contracts decide it until services arrive (phase 06).
- * A change is a key moment on the timeline.
+ * Where a client stands (architecture 4.2): active while a service is live (not ended) or a
+ * contract runs, former once nothing does, prospect if nothing ever did. A change is a key
+ * moment on the timeline.
  */
 class RefreshClientLifecycle
 {
@@ -45,11 +46,13 @@ class RefreshClientLifecycle
     public function compute(Client $client): ClientLifecycle
     {
         $contracts = Contract::query()->where('client_id', $client->id);
+        $services = Service::query()->where('client_id', $client->id);
 
-        if ((clone $contracts)->whereIn('status', [ContractStatus::Active->value, ContractStatus::Paused->value])->exists()) {
+        if ((clone $services)->live()->exists()
+            || (clone $contracts)->whereIn('status', [ContractStatus::Active->value, ContractStatus::Paused->value])->exists()) {
             return ClientLifecycle::Active;
         }
 
-        return $contracts->exists() ? ClientLifecycle::Former : ClientLifecycle::Prospect;
+        return $contracts->exists() || $services->exists() ? ClientLifecycle::Former : ClientLifecycle::Prospect;
     }
 }

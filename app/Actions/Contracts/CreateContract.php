@@ -26,6 +26,7 @@ class CreateContract
         private readonly RecordCurrentPeriod $recordCurrentPeriod,
         private readonly TimelineWriter $timeline,
         private readonly RefreshClientLifecycle $lifecycle,
+        private readonly SaveContractLines $lines,
     ) {}
 
     public function handle(User $actor, ContractInput $input): Contract
@@ -43,8 +44,15 @@ class CreateContract
                     'status' => ContractStatus::Active,
                 ]);
 
+                // What is billed: the lines given, or one line carrying the whole amount.
+                $this->lines->handle($contract, $input->lines ?? [[
+                    'description' => $contract->displayName(),
+                    'quantity' => 1,
+                    'unit_amount_cents' => $contract->amount_cents,
+                ]], $actor, creating: true);
+
                 $this->timeline->record(ClientEventType::ContractCreated, $contract->client_id, $contract, [
-                    'type' => $contract->type->label(),
+                    'type' => $contract->displayName(),
                     'amount_cents' => $contract->amount_cents,
                     'cycle' => strtolower($contract->cycle->label()),
                     'starts_on' => $contract->starts_on->toDateString(),

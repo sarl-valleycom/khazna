@@ -285,6 +285,8 @@ declare namespace App {
             supplierId: number | null;
             categoryId: number | null;
             categoryName: string | null;
+            title: string | null;
+            displayName: string;
             type: App.Enums.ContractType;
             typeLabel: string;
             direction: App.Enums.Direction;
@@ -314,6 +316,16 @@ declare namespace App {
             sort: string;
             direction: string;
             perPage: number;
+        };
+        export type ContractLineData = {
+            id: number;
+            serviceId: number | null;
+            serviceName: string | null;
+            serviceReference: string | null;
+            description: string;
+            quantity: number;
+            unitAmountCents: number;
+            amountCents: number;
         };
         export type CorrectionRequestData = {
             id: number;
@@ -412,6 +424,7 @@ declare namespace App {
                 settleBeforeKhazna: boolean;
                 remind: boolean;
                 advance: boolean;
+                adjust: boolean;
             };
         };
         export type EmployeeData = {
@@ -587,6 +600,123 @@ declare namespace App {
             amountFormatted: string;
             effectiveFrom: string;
         };
+        export type ServiceFiltersData = {
+            q: string;
+            sort: string;
+            direction: string;
+            perPage: number;
+            kind: string;
+            status: string;
+            assigned: string;
+            supplier: number | null;
+            managedBy: string;
+            legacy: boolean;
+        };
+        export type ServiceKindData = {
+            value: App.Enums.ServiceKind;
+            label: string;
+            usesHostname: boolean;
+            identifierLabel: string | null;
+            isApp: boolean;
+            fields: {
+                key: string;
+                label: string;
+                type: string;
+                options?: {
+                    value: string;
+                    label: string;
+                }[];
+                hint?: string;
+            }[];
+        };
+        export type ServiceRowData = {
+            id: number;
+            reference: string;
+            name: string;
+            kind: App.Enums.ServiceKind;
+            kindLabel: string;
+            status: App.Enums.ServiceStatus;
+            statusLabel: string;
+            hostname: string | null;
+            identifier: string | null;
+            clientId: number;
+            clientName: string;
+            assigneeName: string | null;
+            managedByLabel: string;
+            supplierName: string | null;
+            isLegacy: boolean;
+            activatedOn: string | null;
+            endedOn: string | null;
+            endReasonLabel: string | null;
+            paidThrough: string | null;
+        };
+        export type ServiceShowData = {
+            id: number;
+            reference: string;
+            name: string;
+            kind: App.Enums.ServiceKind;
+            kindLabel: string;
+            status: App.Enums.ServiceStatus;
+            statusLabel: string;
+            hostname: string | null;
+            identifier: string | null;
+            identifierLabel: string | null;
+            clientId: number;
+            clientName: string;
+            clientCode: string | null;
+            serviceTypeId: number;
+            typeName: string;
+            assignedTo: number | null;
+            assigneeName: string | null;
+            managedBy: App.Enums.ManagedBy;
+            managedByLabel: string;
+            supplierId: number | null;
+            supplierName: string | null;
+            orderedOn: string | null;
+            startedOn: string | null;
+            activatedOn: string | null;
+            suspendedOn: string | null;
+            endedOn: string | null;
+            endReasonLabel: string | null;
+            warrantyUntil: string | null;
+            underWarranty: boolean;
+            isLegacy: boolean;
+            details: Record<string, any>;
+            detailsDisplay: {
+                label: string;
+                value: string;
+                type: string;
+            }[];
+            description: string | null;
+            replacedBy: {
+                id: number;
+                name: string;
+                reference: string;
+            } | null;
+            replaces: {
+                id: number;
+                name: string;
+                reference: string;
+            } | null;
+            paidThrough: string | null;
+            abilities: {
+                update: boolean;
+                annotate: boolean;
+                upload: boolean;
+                classify: boolean;
+            };
+        };
+        export type ServiceTypeOptionData = {
+            id: number;
+            kind: App.Enums.ServiceKind;
+            name: string;
+            defaultCycle: string | null;
+            defaultUnitAmountCents: number | null;
+            unitLabel: string | null;
+            defaultSupplierId: number | null;
+            warrantyMonths: number | null;
+            active: boolean;
+        };
         export type SettingsData = {
             appName: string;
             locale: string;
@@ -718,6 +848,10 @@ declare namespace App {
             | "clients.import"
             | "clients.legal"
             | "notes.manage"
+            | "services.view"
+            | "services.create"
+            | "services.manage"
+            | "catalog.manage"
             | "billing.view"
             | "billing.manage"
             | "costs.manage"
@@ -725,6 +859,7 @@ declare namespace App {
             | "money.admin"
             | "attendance.view"
             | "team.manage"
+            | "insights.margin"
             | "users.manage"
             | "offices.manage"
             | "settings.manage"
@@ -756,7 +891,18 @@ declare namespace App {
             | "payment.reversed"
             | "history.payments_imported"
             | "milestone.delivered"
-            | "milestone.requested";
+            | "milestone.requested"
+            | "due.adjusted"
+            | "service.ordered"
+            | "service.started"
+            | "service.activated"
+            | "service.suspended"
+            | "service.resumed"
+            | "service.ended"
+            | "service.reactivated"
+            | "service.replaced"
+            | "service.changed"
+            | "service.assigned";
         export type ClientKind = "company" | "individual";
         export type ClientLifecycle = "prospect" | "active" | "former";
         export type ClientSource =
@@ -773,6 +919,13 @@ declare namespace App {
         export type DueKind =
             "saas" | "project" | "salary" | "expense" | "other";
         export type DueStatus = "pending" | "partial" | "paid" | "canceled";
+        export type EmailProvider =
+            | "cpanel"
+            | "google_workspace"
+            | "microsoft_365"
+            | "zoho"
+            | "own_server"
+            | "other";
         export type EmployeeStatus = "active" | "inactive";
         export type EmploymentType =
             "fixed_monthly" | "hourly" | "part_time" | "freelancer";
@@ -800,6 +953,7 @@ declare namespace App {
         export type Language = "fr" | "ar" | "en" | "mzb";
         export type LeaveStatus = "pending" | "approved" | "rejected";
         export type LeaveType = "paid" | "unpaid" | "sick";
+        export type ManagedBy = "us" | "client" | "third_party";
         export type MilestoneTrigger = "date" | "delivery";
         export type NoteKind = "note" | "decision" | "warning" | "runbook";
         export type PaymentMethod =
@@ -811,5 +965,30 @@ declare namespace App {
             | "historical";
         export type Role =
             "owner" | "finance" | "account_manager" | "technical";
+        export type ServiceEndReason =
+            | "canceled_by_client"
+            | "not_renewed"
+            | "non_payment"
+            | "moved_to_competitor"
+            | "replaced"
+            | "project_completed"
+            | "handed_over"
+            | "other";
+        export type ServiceKind =
+            | "domain"
+            | "hosting"
+            | "email"
+            | "website"
+            | "web_app"
+            | "android_app"
+            | "ios_app"
+            | "software"
+            | "maintenance"
+            | "seo_marketing"
+            | "other";
+        export type ServiceStatus =
+            "pending" | "in_progress" | "active" | "suspended" | "ended";
+        export type ServiceTransition =
+            "start" | "activate" | "suspend" | "resume" | "end" | "reactivate";
     }
 }

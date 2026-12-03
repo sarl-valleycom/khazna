@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Actions\Services;
+
+use App\Actions\Contracts\SaveContractLines;
+use App\Actions\Timeline\TimelineWriter;
+use App\Enums\ClientEventType;
+use App\Enums\ContractStatus;
+use App\Enums\ServiceKind;
+use App\Models\Contract;
+use App\Models\ContractItem;
+use App\Models\Service;
+use App\Models\Supplier;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Edits a service. The timeline tells only what matters to the relationship (SVC-10): its
+ * name, domain, identifier, plan, mailbox count, who manages it and the supplier. Everything
+ * else goes to the audit log only. A new mailbox count is billed too, when the person can
+ * change the contract and asked for it (BIL-08).
+ */
+class UpdateService
+{
+    private const TRACKED = ['name', 'hostname', 'identifier', 'managed_by', 'supplier'];
+
+    public function __construct(
+        private readonly TimelineWriter $timeline,
+        private readonly SaveContractLines $lines,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $attributes  From ServiceAttributes.
+     * @return list<int> The contracts whose billed quantity followed the new mailbox count.
+     */
+    public function handle(User $actor, Service $service, array $attributes, bool $syncBilling = true): array
+    {
+        return DB::transaction(function () use ($actor, $service, $attributes, $syncBilling): array {
+            $service = Service::query()->lockForUpdate()->findOrFail($service->id);
+            $before = $this->tracked($service);
+            $service->fill($attributes);
+            $service->save();
+            $after = $this->tracked($service->refresh());
+
+            $changes = [];
+
+            foreach ($after as $field => $value) {
+                if ($before[$field] !== $value) {
+                    $changes[$field] = [$before[$field], $value];
+                }
+            }
+
+            if ($changes !== []) {
+                $this->timeline->record(ClientEventType::ServiceChanged, $service->client_id, $service, [
+                    'name' => $service->name,
+                    'changes' => $changes,
+                ], serviceId: $service->id, actor: $actor);
+            }
+
+            $count = $changes['mailbox_count'][1] ?? null;
+
+            return $syncBilling && is_int($count) && $service->kind === ServiceKind::Email
+                ? $this->billMailboxes($actor, $service, $count)
+                : [];
+        });
+    }
+
+    /**
+     * The service's lines on the client's running contracts take the new count.
+     *
+     * @return list<int>
+     */
+    private function billMailboxes(User $actor, Service $service, int $count): array
+    {
+        $amended = [];
+        $contracts = Contract::query()
+            ->where('client_id', $service->client_id)
+            ->whereIn('status', [ContractStatus::Active->value, ContractStatus::Paused->value])
+            ->whereHas('items', fn ($query) => $query->where('service_id', $service->id)->current())
+            ->orderBy('id')
+            ->get();
+
+        foreach ($contracts as $contract) {
+            if (! $actor->can('update', $contract)) {
+                continue;
+            }
+
+            $lines = array_values($contract->items()->current()->get()->map(fn (ContractItem $item): array => [
+                'id' => $item->id,
+                'service_id' => $item->service_id,
+                'description' => $item->description,
+                'quantity' => $item->service_id === $service->id ? $count : $item->quantity,
+                'unit_amount_cents' => $item->unit_amount_cents,
+            ])->all());
+
+            $result = $this->lines->handle($contract, $lines, $actor);
+
+            if ($result !== null) {
+                $this->timeline->record(ClientEventType::ContractAmended, $contract->client_id, $contract, [
+                    'changes' => ['amount_cents' => $result['amount']],
+                    'lines' => $result['lines'],
+                ], serviceId: $service->id, actor: $actor);
+                $amended[] = $contract->id;
+            }
+        }
+
+        return $amended;
+    }
+
+    /**
+     * The fields the timeline tells about, as readable values.
+     *
+     * @return array<string, string|int|null>
+     */
+    private function tracked(Service $service): array
+    {
+        $values = [
+            'name' => $service->name,
+            'hostname' => $service->hostname,
+            'identifier' => $service->identifier,
+            'managed_by' => $service->managed_by->label(),
+            'supplier' => $service->supplier_id === null ? null : Supplier::withTrashed()->whereKey($service->supplier_id)->value('name'),
+        ];
+
+        $details = $service->details ?? [];
+
+        foreach ($service->kind->detailsClass()::TRACKED as $field) {
+            $value = $details[$field] ?? null;
+            $values[$field] = is_int($value) || is_string($value) ? $value : null;
+        }
+
+        return array_intersect_key($values, array_flip([...self::TRACKED, ...$service->kind->detailsClass()::TRACKED]));
+    }
+}

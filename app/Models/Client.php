@@ -120,6 +120,12 @@ class Client extends Model
         return $this->hasMany(Contract::class);
     }
 
+    /** @return HasMany<Service, $this> */
+    public function services(): HasMany
+    {
+        return $this->hasMany(Service::class);
+    }
+
     /** @return HasMany<Due, $this> */
     public function dues(): HasMany
     {

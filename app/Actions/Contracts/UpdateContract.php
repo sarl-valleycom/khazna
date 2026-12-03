@@ -17,6 +17,7 @@ use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class UpdateContract
@@ -25,7 +26,7 @@ class UpdateContract
     private const SCHEDULE_FIELDS = ['cycle', 'starts_on', 'ends_on', 'auto_renew'];
 
     /** What the timeline tells about a change: the money and the schedule. */
-    private const TRACKED_FIELDS = ['amount_cents', 'cycle', 'starts_on', 'ends_on', 'auto_renew'];
+    private const TRACKED_FIELDS = ['title', 'cycle', 'starts_on', 'ends_on', 'auto_renew'];
 
     public function __construct(
         private readonly ResolveContractAttributes $attributes,
@@ -33,6 +34,7 @@ class UpdateContract
         private readonly CancelOpenFutureDues $cancelDues,
         private readonly GenerateDues $generateDues,
         private readonly TimelineWriter $timeline,
+        private readonly SaveContractLines $lines,
     ) {}
 
     public function handle(Contract $contract, User $actor, ContractInput $input): Contract
@@ -44,17 +46,31 @@ class UpdateContract
             : [];
 
         try {
-            DB::transaction(function () use ($contract, $attributes, $attachment): void {
+            DB::transaction(function () use ($contract, $attributes, $attachment, $actor, $input): void {
+                // The amount follows the lines (SyncContractAmount), never the form directly.
+                unset($attributes['amount_cents']);
                 $contract->fill([...$attributes, ...$attachment]);
                 // A project has no cycle to reschedule: its dues are its milestones.
                 $rescheduled = $contract->type !== ContractType::CustomProject
                     && $contract->isDirty(self::SCHEDULE_FIELDS);
                 $recategorized = $contract->isDirty('category_id');
                 $changes = $this->changes($contract);
+
+                // Saving the lines writes the new amount, and with it the other changes filled
+                // above: one edit is one audit entry. Then whatever is left is saved.
+                $lines = $this->lineChanges($contract, $input);
+                $amended = $lines === null ? null : $this->lines->handle($contract, $lines, $actor);
                 $contract->save();
 
-                if ($changes !== []) {
-                    $this->timeline->record(ClientEventType::ContractAmended, $contract->client_id, $contract, ['changes' => $changes]);
+                if ($amended !== null && $amended['amount'][0] !== $amended['amount'][1]) {
+                    $changes = ['amount_cents' => $amended['amount'], ...$changes];
+                }
+
+                if ($changes !== [] || $amended !== null) {
+                    $this->timeline->record(ClientEventType::ContractAmended, $contract->client_id, $contract, array_filter([
+                        'changes' => $changes,
+                        'lines' => $amended['lines'] ?? null,
+                    ], fn (mixed $value): bool => $value !== null && $value !== []));
                 }
 
                 // Dues already generated carry the contract's category, and a payment copies the
@@ -92,6 +108,39 @@ class UpdateContract
         }
 
         return $contract->refresh();
+    }
+
+    /**
+     * The lines to save: the ones sent, or, when only an amount was sent, the single line
+     * carrying it. A contract of several lines changes through its lines, not its total.
+     *
+     * @return list<array{id?: int|null, service_id?: int|null, description?: string|null, quantity: int, unit_amount_cents: int}>|null
+     */
+    private function lineChanges(Contract $contract, ContractInput $input): ?array
+    {
+        if ($input->lines !== null) {
+            return $input->lines;
+        }
+
+        if ($input->amountCents === $contract->amount_cents) {
+            return null;
+        }
+
+        $current = $contract->items()->current()->get();
+
+        if ($current->isEmpty()) {
+            return [['description' => $contract->displayName(), 'quantity' => 1, 'unit_amount_cents' => $input->amountCents]];
+        }
+
+        $line = $current->first();
+
+        if ($current->count() > 1 || $line->quantity !== 1) {
+            throw ValidationException::withMessages([
+                'amount_cents' => __('This contract is billed in several lines or units: change its lines rather than its total.'),
+            ]);
+        }
+
+        return [['id' => $line->id, 'service_id' => $line->service_id, 'description' => $line->description, 'quantity' => 1, 'unit_amount_cents' => $input->amountCents]];
     }
 
     /**

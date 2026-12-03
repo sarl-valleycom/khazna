@@ -41,6 +41,7 @@ use App\Http\Controllers\Exports\ContractsExportController;
 use App\Http\Controllers\Exports\DuesExportController;
 use App\Http\Controllers\Exports\MonthlySummaryPdfController;
 use App\Http\Controllers\Exports\PayslipController;
+use App\Http\Controllers\Exports\ServicesExportController;
 use App\Http\Controllers\Exports\SessionsExportController;
 use App\Http\Controllers\Forecast\ForecastController;
 use App\Http\Controllers\Ledger\ManualEntryController;
@@ -51,6 +52,10 @@ use App\Http\Controllers\Payroll\CloseController;
 use App\Http\Controllers\Reconciliation\ReconciliationController;
 use App\Http\Controllers\Reports\CashReportController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\Services\CatalogController;
+use App\Http\Controllers\Services\LegacyServiceController;
+use App\Http\Controllers\Services\ServiceController;
+use App\Http\Controllers\Services\ServiceNoteController;
 use App\Http\Controllers\Suppliers\SupplierController;
 use App\Http\Controllers\Triage\TriageController;
 use App\Http\Controllers\Work\WorkController;
@@ -115,6 +120,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('clients/{client}', [ClientController::class, 'update'])->whereNumber('client')->name('clients.update');
     Route::delete('clients/{client}', [ClientController::class, 'destroy'])->whereNumber('client')->name('clients.destroy');
 
+    Route::get('services', [ServiceController::class, 'index'])->name('services.index');
+    Route::get('services/export', ServicesExportController::class)->name('services.export');
+    Route::get('services/options', [ServiceController::class, 'options'])->name('services.options');
+    Route::get('services/classify', [LegacyServiceController::class, 'index'])->name('services.classify');
+    Route::post('services/classify', [LegacyServiceController::class, 'store'])->name('services.classify.store');
+    Route::post('clients/{client}/services', [ServiceController::class, 'store'])->whereNumber('client')->name('services.store');
+    Route::get('services/{service}', [ServiceController::class, 'show'])->whereNumber('service')->name('services.show');
+    Route::patch('services/{service}', [ServiceController::class, 'update'])->whereNumber('service')->name('services.update');
+    Route::post('services/{service}/status', [ServiceController::class, 'status'])->whereNumber('service')->name('services.status');
+    Route::post('services/{service}/replace', [ServiceController::class, 'replace'])->whereNumber('service')->name('services.replace');
+    Route::post('services/{service}/assign', [ServiceController::class, 'assign'])->whereNumber('service')->name('services.assign');
+    Route::post('services/{service}/notes', [ServiceNoteController::class, 'store'])->whereNumber('service')->name('services.notes.store');
+    Route::post('services/{service}/attachments', [ServiceNoteController::class, 'attach'])->whereNumber('service')->name('services.attachments.store');
+
+    Route::get('catalog', [CatalogController::class, 'index'])->name('catalog.index');
+    Route::post('catalog', [CatalogController::class, 'store'])->name('catalog.store');
+    Route::patch('catalog/{serviceType}', [CatalogController::class, 'update'])->whereNumber('serviceType')->name('catalog.update');
+    Route::post('catalog/{serviceType}/move', [CatalogController::class, 'move'])->whereNumber('serviceType')->name('catalog.move');
+
     Route::get('contracts', [ContractController::class, 'index'])->name('contracts.index');
     Route::get('contracts/current-periods', [CurrentPeriodController::class, 'index'])->name('contracts.current-periods');
     Route::post('contracts/current-periods', [CurrentPeriodController::class, 'store'])->name('contracts.current-periods.store');
@@ -133,6 +157,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('dues/{due}/postpone', [DueController::class, 'postpone'])->whereNumber('due')->name('dues.postpone');
     Route::post('dues/{due}/reminders', [DueReminderController::class, 'store'])->whereNumber('due')->name('dues.reminders.store');
     Route::patch('dues/{due}/cancel', [DueController::class, 'cancel'])->whereNumber('due')->name('dues.cancel');
+    Route::patch('dues/{due}/amount', [DueController::class, 'adjust'])->whereNumber('due')->name('dues.adjust');
     Route::post('dues/{due}/settle-before-khazna', [DueController::class, 'settleBeforeKhazna'])->whereNumber('due')->name('dues.settle-before-khazna');
 
     Route::post('dues/{due}/payments', [PaymentController::class, 'store'])->whereNumber('due')->name('payments.store');

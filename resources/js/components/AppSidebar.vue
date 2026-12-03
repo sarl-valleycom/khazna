@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    Package,
+    Server,
     Building2,
     CalendarCheck,
     ChartColumn,
@@ -99,6 +101,12 @@ const mainNavItems: NavItem[] = [
         ability: 'notes.manage',
     },
     {
+        title: 'Services',
+        href: '/services',
+        icon: Server,
+        ability: 'services.view',
+    },
+    {
         title: 'Contracts',
         href: '/contracts',
         icon: FileText,
@@ -127,6 +135,12 @@ const mainNavItems: NavItem[] = [
         href: '/payroll/close',
         icon: Wallet,
         ability: 'view-salaries',
+    },
+    {
+        title: 'Service catalog',
+        href: '/catalog',
+        icon: Package,
+        ability: 'catalog.manage',
     },
     {
         title: 'Suppliers',

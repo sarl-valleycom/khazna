@@ -22,6 +22,7 @@ class ClientTimelineController extends Controller
         $categories = $request->query('categories');
         $cursor = $request->query('cursor');
         $search = $request->query('q');
+        $service = $request->query('service');
 
         return response()->json($timeline->page(
             $this->actor($request),
@@ -30,6 +31,7 @@ class ClientTimelineController extends Controller
                 'categories' => is_array($categories) ? array_values(array_filter($categories, 'is_string')) : [],
                 'key' => $request->boolean('key'),
                 'q' => is_string($search) ? $search : '',
+                'service' => is_string($service) && ctype_digit($service) ? (int) $service : null,
             ],
             is_string($cursor) ? $cursor : null,
         ));

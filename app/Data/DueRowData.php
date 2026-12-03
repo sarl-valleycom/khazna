@@ -15,7 +15,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 class DueRowData extends Data
 {
     /**
-     * @param  array{postpone: bool, cancel: bool, pay: bool, settleBeforeKhazna: bool, remind: bool, advance: bool}  $abilities
+     * @param  array{postpone: bool, cancel: bool, pay: bool, settleBeforeKhazna: bool, remind: bool, advance: bool, adjust: bool}  $abilities
      */
     public function __construct(
         public int $id,
@@ -78,6 +78,7 @@ class DueRowData extends Data
                 'pay' => $viewer->can('pay', $due),
                 'settleBeforeKhazna' => $viewer->can('settleBeforeKhazna', $due),
                 'remind' => $viewer->can('remind', $due),
+                'adjust' => $viewer->can('adjust', $due),
                 // FR-TRI-08: an advance can be given from a salary due, by whoever may see salaries.
                 'advance' => $due->employee_id !== null && $due->status->isOpen() && $viewer->can('view-salaries'),
             ],

@@ -252,12 +252,17 @@ test('every action that changes a client relationship writes to the timeline, or
         'Timeline/PinEvent.php' => 'changes an event',
         'Timeline/RedactEvent.php' => 'changes an event',
         'History/RecordHistoryMilestone.php' => null,
+        'Contracts/SyncContractAmount.php' => 'derives the amount from the lines; ContractAmended is written by the caller',
+        'Contracts/SaveContractLines.php' => 'returns the line changes for the caller\'s ContractAmended; the mailbox count goes through SetMailboxCount',
+        'Services/ServiceAttributes.php' => 'normalizes input, writes nothing',
+        'Services/ServiceBilling.php' => 'a value object: what pays for a new service',
+        'Services/RecordStatusChange.php' => 'writes the status history row; its caller writes the event',
     ];
 
     $base = app_path('Actions');
     $missing = [];
 
-    foreach (['Clients', 'Contacts', 'Contracts', 'Dues', 'Payments', 'Milestones', 'Notes', 'Interactions', 'History', 'Attachments', 'Timeline'] as $folder) {
+    foreach (['Clients', 'Contacts', 'Contracts', 'Dues', 'Payments', 'Milestones', 'Notes', 'Interactions', 'History', 'Attachments', 'Timeline', 'Services'] as $folder) {
         foreach (glob("{$base}/{$folder}/*.php") ?: [] as $file) {
             $relative = $folder.'/'.basename($file);
 

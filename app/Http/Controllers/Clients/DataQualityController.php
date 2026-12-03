@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\Clients;
 
 use App\Actions\Clients\UpdateClient;
+use App\Enums\ContractStatus;
+use App\Enums\Direction;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
+use App\Models\ContractItem;
+use App\Models\Service;
 use App\Queries\ClientIndexQuery;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
@@ -53,7 +57,71 @@ class DataQualityController extends Controller
             'withoutContactsCount' => $withoutContacts,
             'withoutNifCount' => $withoutNif,
             'duplicates' => $duplicates,
+            'legacyServices' => $actor->can('viewAny', Service::class) ? $this->legacyServices() : null,
+            'canClassify' => $actor->can('classify', Service::class),
+            'unlinkedLines' => $actor->can('view-billing') ? $this->unlinkedLines() : null,
         ]);
+    }
+
+    /** @return list<array{id: int, reference: string|null, name: string, clientId: int, clientName: string}> */
+    private function legacyServices(): array
+    {
+        return array_values(Service::query()
+            ->whereHas('client')
+            ->where('is_legacy', true)
+            ->with('client:id,name')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Service $service): array => [
+                'id' => $service->id,
+                'reference' => $service->reference,
+                'name' => $service->name,
+                'clientId' => $service->client_id,
+                'clientName' => $service->client->name ?? '',
+            ])->all());
+    }
+
+    /**
+     * Current lines of running client contracts that point to no service: a fee or a
+     * discount is fine, anything recurring should say what it pays for.
+     *
+     * @return list<array{id: int, description: string, contractId: int, contractName: string, clientId: int, clientName: string}>
+     */
+    private function unlinkedLines(): array
+    {
+        $lines = ContractItem::query()
+            ->current()
+            ->whereNull('service_id')
+            ->where('unit_amount_cents', '>', 0)
+            ->whereHas('contract', fn (Builder $query) => $query
+                ->where('direction', Direction::In)
+                ->whereIn('status', [ContractStatus::Active, ContractStatus::Paused])
+                ->whereHas('client'))
+            ->with('contract.client:id,name')
+            ->orderBy('contract_id')
+            ->orderBy('id')
+            ->get();
+
+        $rows = [];
+
+        foreach ($lines as $line) {
+            $contract = $line->contract;
+
+            if ($contract === null) {
+                continue;
+            }
+
+            $rows[] = [
+                'id' => $line->id,
+                'description' => $line->description,
+                'contractId' => $contract->id,
+                'contractName' => $contract->displayName(),
+                'clientId' => (int) $contract->client_id,
+                'clientName' => $contract->client->name ?? '',
+            ];
+        }
+
+        return $rows;
     }
 
     /** Removes a placeholder number from every client that has it: no number is better than a fake one. */

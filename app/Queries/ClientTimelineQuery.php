@@ -9,6 +9,7 @@ use App\Models\ClientEvent;
 use App\Models\Contract;
 use App\Models\Due;
 use App\Models\Milestone;
+use App\Models\Service;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,7 +24,7 @@ class ClientTimelineQuery
     public const PER_PAGE = 50;
 
     /**
-     * @param  array{categories?: list<string>, key?: bool, q?: string}  $filters
+     * @param  array{categories?: list<string>, key?: bool, q?: string, service?: int|null}  $filters
      * @return array{events: list<ClientEventData>, nextCursor: string|null}
      */
     public function page(User $viewer, Client $client, array $filters = [], ?string $cursor = null): array
@@ -78,20 +79,22 @@ class ClientTimelineQuery
     }
 
     /**
-     * @param  array{categories?: list<string>, key?: bool, q?: string}  $filters
+     * @param  array{categories?: list<string>, key?: bool, q?: string, service?: int|null}  $filters
      * @return Builder<ClientEvent>
      */
     private function base(User $viewer, Client $client, array $filters): Builder
     {
         $categories = array_values(array_intersect($filters['categories'] ?? [], EventCategory::values()));
         $search = trim($filters['q'] ?? '');
+        $service = $filters['service'] ?? null;
 
         return ClientEvent::query()
             ->where('client_id', $client->id)
             ->visibleTo($viewer)
             ->when($categories !== [], fn (Builder $query) => $query->whereIn('category', $categories))
             ->when($filters['key'] ?? false, fn (Builder $query) => $query->where('importance', '>=', 3))
-            ->when($search !== '', fn (Builder $query) => $query->where('summary', 'like', '%'.addcslashes($search, '\\%_').'%'));
+            ->when($search !== '', fn (Builder $query) => $query->where('summary', 'like', '%'.addcslashes($search, '\\%_').'%'))
+            ->when($service !== null, fn (Builder $query) => $query->where('service_id', $service));
     }
 
     /**
@@ -103,11 +106,15 @@ class ClientTimelineQuery
         $canModerate = $viewer->can('moderateTimeline', Client::class);
         $links = $viewer->can('view-billing') ? $this->contractLinks($events) : [];
 
+        // A service event opens its service, unless a contract page says more.
+        $canSeeServices = $viewer->can('viewAny', Service::class);
+
         return array_values($events
             ->map(fn (ClientEvent $event): ClientEventData => ClientEventData::fromEvent(
                 $event,
                 $canModerate,
-                $links[$event->subject_type.':'.$event->subject_id] ?? null,
+                $links[$event->subject_type.':'.$event->subject_id]
+                    ?? ($canSeeServices && $event->service_id !== null ? '/services/'.$event->service_id : null),
             ))
             ->all());
     }

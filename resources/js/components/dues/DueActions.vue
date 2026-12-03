@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { MessageCircle } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import AdjustDueDialog from '@/components/dues/AdjustDueDialog.vue';
 import CancelDueDialog from '@/components/dues/CancelDueDialog.vue';
 import PayDueDialog from '@/components/dues/PayDueDialog.vue';
 import PostponeDueDialog from '@/components/dues/PostponeDueDialog.vue';
@@ -23,6 +24,7 @@ const cancelOpen = ref(false);
 const settleOpen = ref(false);
 const reminding = ref(false);
 const advanceOpen = ref(false);
+const adjustOpen = ref(false);
 const page = usePage<{
     payrollEmployees?: Array<{ id: number; name: string }>;
     paymentAccounts?: App.Data.PaymentAccountData[];
@@ -91,6 +93,15 @@ async function remind() {
             Paid before Khazna
         </Button>
         <Button
+            v-if="props.showCancel && props.due.abilities.adjust"
+            variant="ghost"
+            size="sm"
+            class="h-10 sm:h-8"
+            @click="adjustOpen = true"
+        >
+            Adjust
+        </Button>
+        <Button
             v-if="props.showCancel && props.due.abilities.cancel"
             variant="ghost"
             size="sm"
@@ -114,6 +125,11 @@ async function remind() {
     />
     <PostponeDueDialog v-model:open="postponeOpen" :due="props.due" />
     <CancelDueDialog v-model:open="cancelOpen" :due="props.due" />
+    <AdjustDueDialog
+        v-if="props.due.abilities.adjust"
+        v-model:open="adjustOpen"
+        :due="props.due"
+    />
     <SettleBeforeKhaznaDialog
         v-if="props.due.abilities.settleBeforeKhazna"
         v-model:open="settleOpen"

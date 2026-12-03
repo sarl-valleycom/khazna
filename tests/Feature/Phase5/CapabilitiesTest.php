@@ -27,10 +27,10 @@ test('each role has exactly its capabilities', function (Role $role, array $expe
     'owner' => [Role::Owner, Capability::values()],
     'finance' => [Role::Finance, [
         'attendance.view', 'billing.manage', 'billing.view', 'clients.import', 'clients.legal',
-        'clients.manage', 'clients.view', 'costs.manage', 'money.view', 'notes.manage',
+        'clients.manage', 'clients.view', 'costs.manage', 'money.view', 'notes.manage', 'services.view',
     ]],
-    'account manager' => [Role::AccountManager, ['billing.view', 'clients.manage', 'clients.view', 'notes.manage']],
-    'technical' => [Role::Technical, ['clients.view', 'notes.manage']],
+    'account manager' => [Role::AccountManager, ['billing.view', 'clients.manage', 'clients.view', 'notes.manage', 'services.create', 'services.view']],
+    'technical' => [Role::Technical, ['clients.view', 'notes.manage', 'services.create', 'services.manage', 'services.view']],
 ]);
 
 test('every capability reaches the pages through the shared abilities', function () {

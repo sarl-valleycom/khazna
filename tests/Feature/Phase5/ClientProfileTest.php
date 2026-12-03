@@ -187,7 +187,7 @@ test('global search finds clients and people, and nothing for a guest', function
     $this->actingAsRole(Role::Technical);
     $this->getJson('/search?q=soda')->assertJsonPath('clients.0.name', 'Sodacom');
     $this->getJson('/search?q=0550309')->assertJsonPath('contacts.0.name', 'Hakim')->assertJsonPath('contacts.0.clientName', 'Sodacom');
-    $this->getJson('/search?q=s')->assertExactJson(['clients' => [], 'contacts' => []]);
+    $this->getJson('/search?q=s')->assertExactJson(['clients' => [], 'contacts' => [], 'services' => []]);
 });
 
 test('messages can be in Mozabite (Tumzabt) for a client and for one of its people', function () {
