@@ -103,7 +103,7 @@ watchEffect(() =>
                     <MoneyText
                         :cents="props.contract.amountCents"
                         :symbol="page.props.settings.currencySymbol"
-                        direction="in"
+                        :direction="props.contract.direction"
                         class="text-2xl"
                     />
                 </CardContent>

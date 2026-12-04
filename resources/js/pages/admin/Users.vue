@@ -18,6 +18,7 @@ import FormDialog from '@/components/kit/FormDialog.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
 import StatusBadge from '@/components/kit/StatusBadge.vue';
 import type { DataTableColumn } from '@/components/kit/types';
+import { generatePassword } from '@/lib/password';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Users', href: '/users' }] },
@@ -25,6 +26,11 @@ defineOptions({
 
 type Props = {
     users: App.Data.UserRowData[];
+    total: number;
+    page: number;
+    perPage: number;
+    sort: string;
+    direction: 'asc' | 'desc';
     offices: App.Data.OfficeOptionData[];
     roles: Array<{ value: string; label: string }>;
 };
@@ -108,14 +114,10 @@ function openSetPassword(user: App.Data.UserRowData) {
     passwordDialogOpen.value = true;
 }
 
-function generatePassword() {
-    const alphabet =
-        'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
-    const bytes = crypto.getRandomValues(new Uint32Array(16));
-    const value = Array.from(
-        bytes,
-        (byte) => alphabet[byte % alphabet.length],
-    ).join('');
+// Always passes the production rules (12+ characters, upper and lower case, a number and a
+// symbol): the generator puts at least one of each kind in.
+function fillGeneratedPassword() {
+    const value = generatePassword(16);
 
     passwordForm.password = value;
     passwordForm.password_confirmation = value;
@@ -173,7 +175,15 @@ function resetPassword(user: App.Data.UserRowData) {
             </template>
         </PageHeader>
 
-        <DataTable :data="props.users" :columns="columns">
+        <DataTable
+            :data="props.users"
+            :columns="columns"
+            :total="props.total"
+            :page="props.page"
+            :per-page="props.perPage"
+            :sort="props.sort"
+            :direction="props.direction"
+        >
             <template #cell="{ row, column }">
                 <template v-if="column.key === 'active'">
                     <StatusBadge :status="row.active ? 'active' : 'inactive'" />
@@ -256,9 +266,13 @@ function resetPassword(user: App.Data.UserRowData) {
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
             <div class="space-y-2">
-                <Label>Role</Label>
+                <Label id="user-role-label" for="user-role">Role</Label>
                 <Select v-model="form.role">
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger
+                        id="user-role"
+                        aria-labelledby="user-role-label"
+                        ><SelectValue
+                    /></SelectTrigger>
                     <SelectContent>
                         <SelectItem
                             v-for="role in props.roles"
@@ -271,7 +285,7 @@ function resetPassword(user: App.Data.UserRowData) {
                 </Select>
             </div>
             <div class="space-y-2">
-                <Label>Office</Label>
+                <Label id="user-office-label" for="user-office">Office</Label>
                 <Select
                     :model-value="
                         form.office_id === null ? 'all' : String(form.office_id)
@@ -282,7 +296,11 @@ function resetPassword(user: App.Data.UserRowData) {
                                 value === 'all' ? null : Number(value))
                     "
                 >
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger
+                        id="user-office"
+                        aria-labelledby="user-office-label"
+                        ><SelectValue
+                    /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">All offices</SelectItem>
                         <SelectItem
@@ -365,7 +383,7 @@ function resetPassword(user: App.Data.UserRowData) {
             type="button"
             variant="outline"
             size="sm"
-            @click="generatePassword"
+            @click="fillGeneratedPassword"
         >
             Generate a strong password
         </Button>

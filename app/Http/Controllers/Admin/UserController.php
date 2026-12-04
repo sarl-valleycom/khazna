@@ -13,7 +13,9 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -25,12 +27,17 @@ class UserController extends Controller
     {
         $this->authorize('viewAny', User::class);
 
+        // The table pages and sorts on the server, like every other list: 10, 25 or 50 rows
+        // (10 when none is given, as the table assumes), by name either way.
+        $perPage = in_array($request->integer('per_page', 10), [10, 25, 50], true) ? $request->integer('per_page', 10) : 10;
+        $direction = $request->query('direction') === 'desc' ? 'desc' : 'asc';
+
         $users = User::query()
             ->with('office')
-            ->orderBy('name')
-            ->get()
-            ->map(fn (User $user): UserRowData => UserRowData::fromUser($user, $request->user()))
-            ->all();
+            ->orderBy('name', $direction)
+            ->orderBy('id')
+            ->paginate($perPage)
+            ->withQueryString();
 
         $offices = Office::query()
             ->orderBy('name')
@@ -39,7 +46,15 @@ class UserController extends Controller
             ->all();
 
         return Inertia::render('admin/Users', [
-            'users' => $users,
+            'users' => $users->getCollection()
+                ->map(fn (User $user): UserRowData => UserRowData::fromUser($user, $request->user()))
+                ->values()
+                ->all(),
+            'total' => $users->total(),
+            'page' => $users->currentPage(),
+            'perPage' => $users->perPage(),
+            'sort' => 'name',
+            'direction' => $direction,
             'offices' => $offices,
             'roles' => collect(Role::cases())->map(fn (Role $role): array => [
                 'value' => $role->value,
@@ -128,7 +143,18 @@ class UserController extends Controller
             'password' => ['required', 'string', PasswordRule::defaults(), 'confirmed'],
         ]);
 
-        $user->forceFill(['password' => $validated['password']])->save();
+        $user->forceFill([
+            'password' => $validated['password'],
+            // A "remember me" cookie from before must not sign them back in with the old password.
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        // Whoever was signed in with the old password is signed out everywhere (sessions live in
+        // the database). An owner setting their own password keeps the session they are using.
+        DB::table((string) config('session.table', 'sessions'))
+            ->where('user_id', $user->id)
+            ->when($this->actor($request)->is($user), fn ($query) => $query->where('id', '!=', $request->session()->getId()))
+            ->delete();
 
         return to_route('users.index', [], 303)->with('success', __('Password updated.'));
     }

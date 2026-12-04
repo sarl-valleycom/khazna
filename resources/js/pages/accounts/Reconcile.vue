@@ -99,7 +99,13 @@ function changeDate(value: string | null) {
 }
 
 function submit() {
-    form.post('/accounts/reconcile', {
+    // The choice and its reason are hidden once the count matches: never send a
+    // choice the person can no longer see (it would ask for a hidden reason).
+    form.transform((data) =>
+        difference.value === null || difference.value === 0
+            ? { ...data, record_difference: false, reason: '' }
+            : data,
+    ).post('/accounts/reconcile', {
         preserveScroll: true,
         onSuccess: () => {
             form.reset(

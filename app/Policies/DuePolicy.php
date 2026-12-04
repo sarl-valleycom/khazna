@@ -25,9 +25,10 @@ class DuePolicy
         return $user->hasCapability(Capability::BillingView);
     }
 
+    /** A milestone due waiting for delivery has no date to move yet: delivering it sets one. */
     public function postpone(User $user, Due $due): bool
     {
-        return $this->canSee($user, $due) && $due->status->isOpen();
+        return $this->canSee($user, $due) && $due->status->isOpen() && $due->due_on !== null;
     }
 
     /** Anyone who sees a due may record a payment on it. */

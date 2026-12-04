@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import ConfirmDialog from '@/components/kit/ConfirmDialog.vue';
 import DeadlineItem from '@/components/deadlines/DeadlineItem.vue';
 import MoneyText from '@/components/kit/MoneyText.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
 import StatusBadge from '@/components/kit/StatusBadge.vue';
 import RenewalActions from '@/components/renewals/RenewalActions.vue';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { toastOnFailure } from '@/lib/visits';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Today', href: '/' }] },
@@ -77,6 +79,7 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+const page = usePage();
 
 const greeting = computed(() => {
     const hour = new Date().getHours();
@@ -97,8 +100,42 @@ const monitorStatus: Record<string, string> = {
     warning: 'warning',
 };
 
-function done(id: number) {
-    router.post(`/interactions/${id}/complete`, {}, { preserveScroll: true });
+// "Done" cannot be undone: ask first, then wait for the answer.
+const completing = ref<App.Data.InteractionData | null>(null);
+const confirmOpen = ref(false);
+const processing = ref(false);
+
+function ask(followUp: App.Data.InteractionData) {
+    completing.value = followUp;
+    confirmOpen.value = true;
+}
+
+function done() {
+    if (!completing.value || processing.value) {
+        return;
+    }
+
+    processing.value = true;
+
+    router.post(
+        `/interactions/${completing.value.id}/complete`,
+        {},
+        {
+            preserveScroll: true,
+            ...toastOnFailure(),
+            onFinish: () => {
+                processing.value = false;
+                confirmOpen.value = false;
+            },
+        },
+    );
+}
+
+// A section shows its first rows only. With no page listing them all, at least say so.
+function shown(section: Section<unknown>): string | null {
+    return section.count > section.rows.length
+        ? `Showing ${section.rows.length} of ${section.count}.`
+        : null;
 }
 
 const longDate = computed(() =>
@@ -181,7 +218,7 @@ const longDate = computed(() =>
                         <Button
                             size="sm"
                             variant="outline"
-                            @click="done(followUp.id)"
+                            @click="ask(followUp)"
                             >Done</Button
                         >
                     </div>
@@ -221,8 +258,12 @@ const longDate = computed(() =>
                             >
                             <p class="text-muted-foreground">
                                 {{ renewal.contractName }} · renews
-                                {{ formatDate(renewal.renewalOn) }} ·
-                                <MoneyText :cents="renewal.amountCents" />
+                                {{ formatDate(renewal.renewalOn) }}
+                                ({{ renewal.timingLabel }}) ·
+                                <MoneyText
+                                    :cents="renewal.amountCents"
+                                    :symbol="page.props.settings.currencySymbol"
+                                />
                             </p>
                             <p class="text-xs text-muted-foreground">
                                 {{ renewal.stepLabel }}
@@ -353,6 +394,13 @@ const longDate = computed(() =>
                         >
                         <p class="text-destructive">{{ mismatch.message }}</p>
                     </div>
+                    <p
+                        v-if="shown(props.sections.mismatches)"
+                        class="px-4 py-3 text-xs text-muted-foreground"
+                    >
+                        {{ shown(props.sections.mismatches) }} Each service's
+                        page shows its own.
+                    </p>
                 </CardContent>
             </Card>
 
@@ -395,6 +443,7 @@ const longDate = computed(() =>
                         </div>
                         <MoneyText
                             :cents="due.remainingCents"
+                            :symbol="page.props.settings.currencySymbol"
                             class="font-medium"
                         />
                     </div>
@@ -491,6 +540,13 @@ const longDate = computed(() =>
                             Due {{ row.dueOn ? formatDate(row.dueOn) : '' }}
                         </p>
                     </div>
+                    <p
+                        v-if="shown(props.sections.rotations)"
+                        class="px-4 py-3 text-xs text-muted-foreground"
+                    >
+                        {{ shown(props.sections.rotations) }} The most overdue
+                        come first; each client's Credentials tab shows its own.
+                    </p>
                 </CardContent>
             </Card>
 
@@ -528,8 +584,24 @@ const longDate = computed(() =>
                             Hand it over to the client, or remove it.
                         </p>
                     </div>
+                    <p
+                        v-if="shown(props.sections.handovers)"
+                        class="px-4 py-3 text-xs text-muted-foreground"
+                    >
+                        {{ shown(props.sections.handovers) }} Each client's
+                        Credentials tab shows its own.
+                    </p>
                 </CardContent>
             </Card>
         </div>
     </div>
+
+    <ConfirmDialog
+        v-model:open="confirmOpen"
+        title="Mark this follow-up as done?"
+        :description="`“${completing?.summary ?? ''}” for ${completing?.clientName ?? 'this client'} leaves the follow-up lists. This cannot be undone.`"
+        confirm-label="Mark as done"
+        :processing="processing"
+        @confirm="done"
+    />
 </template>

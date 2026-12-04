@@ -287,6 +287,44 @@ test('reversing a manual entry adds an opposite entry with a reason, once', func
         ->and($entry->refresh()->reversal_reason)->toBe('Booked twice');
 });
 
+test('without the salary permission, no manual entry goes under Salaries and no salary entry is reversed, even by a crafted request', function () {
+    ledgerNow();
+    config()->set('khazna.finance_can_view_salaries', false);
+    $account = ledgerAccount(Office::factory()->create(), 1_000_000);
+    $owner = User::factory()->owner()->create();
+    $finance = User::factory()->finance()->create();
+    $salaries = Category::named(Category::SALARIES);
+    $payload = [
+        'account_id' => $account->id,
+        'direction' => 'out',
+        'amount_cents' => 80_000,
+        'entry_date' => '2026-03-09',
+        'category_id' => $salaries->id,
+        'description' => 'Advance on pay',
+    ];
+
+    $this->actingAs($finance)->post(route('entries.store'), $payload)->assertSessionHasErrors(['category_id' => 'Choose a cost category.']);
+    expect(ManualEntry::query()->count())->toBe(0);
+
+    // The owner may: the entry is payroll.
+    $this->actingAs($owner)->post(route('entries.store'), $payload)->assertSessionHasNoErrors();
+    $salaryEntry = ManualEntry::query()->sole();
+    expect($salaryEntry->loadMissing('category')->isPayroll())->toBeTrue();
+
+    $this->actingAs($finance)->post(route('entries.reverse', $salaryEntry), ['reason' => 'Booked twice'])->assertForbidden();
+    expect($salaryEntry->refresh()->isReversed())->toBeFalse();
+
+    // Finance still reverses its own kind of entry.
+    $fee = app(RecordManualEntry::class)->handle($finance, $account->id, Direction::Out, 5_000, '2026-03-10', Category::named(Category::BANK_FEES)->id, 'Fee', null);
+    $this->actingAs($finance)->post(route('entries.reverse', $fee), ['reason' => 'Booked twice'])->assertSessionHasNoErrors();
+
+    // With the salary permission, finance may do both.
+    config()->set('khazna.finance_can_view_salaries', true);
+    $this->actingAs($finance)->post(route('entries.store'), $payload)->assertSessionHasNoErrors();
+    $this->actingAs($finance)->post(route('entries.reverse', $salaryEntry), ['reason' => 'Booked twice'])->assertSessionHasNoErrors();
+    expect($salaryEntry->refresh()->isReversed())->toBeTrue();
+});
+
 test('transfers and manual entries appear in the account statement', function () {
     ledgerNow();
     $office = Office::factory()->create();

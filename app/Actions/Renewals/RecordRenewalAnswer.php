@@ -10,6 +10,7 @@ use App\Models\Due;
 use App\Models\User;
 use App\Support\AlgerianDate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -33,6 +34,13 @@ class RecordRenewalAnswer
 
         return DB::transaction(function () use ($actor, $contract, $renewalOn, $state, $note): Due {
             $due = $this->locate->due($contract, $renewalOn);
+
+            // The client already said yes: a stray "Mark notified" must not undo that.
+            if ($state === RenewalState::Notified && $due->renewal_state === RenewalState::Confirmed) {
+                throw ValidationException::withMessages([
+                    'renewal' => __('The client already confirmed this renewal.'),
+                ]);
+            }
 
             $due->forceFill(['renewal_state' => $state, 'renewal_state_at' => AlgerianDate::now()->utc()])->save();
 

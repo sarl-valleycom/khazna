@@ -13,8 +13,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 /**
- * The Ctrl+K search: clients by name, code, legal name or NIF, people by name or phone, and
- * services by name, reference, domain or identifier (a package name finds its app).
+ * The Ctrl+K search: clients by name, code, legal name, phone or (for those who may read it)
+ * NIF, people by name or phone, and services by name, reference, domain or identifier (a
+ * package name finds its app).
  */
 class SearchController extends Controller
 {
@@ -33,14 +34,18 @@ class SearchController extends Controller
         // A client code ("C-0123") is matched by its code, not by its digits against every phone.
         $digits = preg_match('/^c-?\d+$/i', $q) === 1 ? '' : ltrim(preg_replace('/\D/', '', $q) ?? '', '0');
 
+        // Someone who may not read a NIF must not find a client by one either: a match would tell them whose it is.
+        $byNif = $request->user()?->can('viewLegal', Client::class) === true;
+
         $clients = Client::query()
-            ->where(function (Builder $query) use ($term, $digits): void {
+            ->where(function (Builder $query) use ($term, $digits, $byNif): void {
                 $query->where('name', 'like', $term)
                     ->orWhere('code', 'like', $term)
                     ->orWhere('legal_name', 'like', $term);
 
                 if (strlen($digits) >= 3) {
-                    $query->orWhere('phone', 'like', '%'.$digits.'%')->orWhere('nif', 'like', '%'.$digits.'%');
+                    $query->orWhere('phone', 'like', '%'.$digits.'%')
+                        ->when($byNif, fn (Builder $query) => $query->orWhere('nif', 'like', '%'.$digits.'%'));
                 }
             })
             ->orderBy('name')

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Settings;
 
 use App\Models\Activity;
+use App\Models\Due;
+use App\Models\DuePostponement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -162,6 +164,28 @@ class ProfileUpdateTest extends TestCase
             ->assertRedirect(route('home'));
 
         $this->assertNull($owner->fresh());
+    }
+
+    public function test_an_account_other_records_point_to_is_not_deleted_and_says_why()
+    {
+        $user = User::factory()->accountManager()->create();
+        DuePostponement::query()->create([
+            'due_id' => Due::factory()->create()->id,
+            'old_due_on' => '2026-03-01',
+            'new_due_on' => '2026-04-01',
+            'reason' => 'Asked for more time.',
+            'user_id' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('profile.edit'))
+            ->delete(route('profile.destroy'), ['password' => 'password'])
+            ->assertRedirect(route('profile.edit'))
+            ->assertSessionHasErrors(['password' => 'Your account is linked to other records and cannot be deleted. An owner can deactivate it instead.']);
+
+        $this->assertNotNull($user->fresh());
+        $this->assertAuthenticatedAs($user);
+        $this->assertFalse(Activity::query()->where('event', 'deleted')->where('subject_id', $user->id)->exists());
     }
 
     public function test_correct_password_must_be_provided_to_delete_account()

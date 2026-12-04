@@ -49,9 +49,12 @@ class RecordManualEntry
                 $account = Account::query()->withoutHistory()->visibleTo($actor)->where('active', true)->lockForUpdate()->find($accountId)
                     ?? throw ValidationException::withMessages(['account_id' => __('Choose one of the accounts available to you.')]);
 
-                // Money in is filed under an income category, money out under a cost one.
+                // Money in is filed under an income category, money out under a cost one. Salaries
+                // is payroll: offered only to people with the salary permission, and taken only from them.
                 $kind = $direction === Direction::In ? CategoryKind::Income : CategoryKind::Cost;
-                $category = Category::query()->where('active', true)->where('kind', $kind)->find($categoryId)
+                $category = Category::query()->where('active', true)->where('kind', $kind)
+                    ->when(! $actor->can('view-salaries'), fn ($query) => $query->where('name', '!=', Category::SALARIES))
+                    ->find($categoryId)
                     ?? throw ValidationException::withMessages(['category_id' => __('Choose a :kind category.', ['kind' => strtolower($kind->label())])]);
 
                 $entry = ManualEntry::query()->create([

@@ -35,15 +35,8 @@ class RevealCredential
     {
         $reason = $reason !== null && trim($reason) !== '' ? trim($reason) : null;
 
-        $denial = match (true) {
-            ! $this->cipher->configured() => RevealDenial::NotConfigured,
-            // A deleted client's credentials are listed nowhere: nobody reveals them either.
-            ! $user->hasCapability(Capability::VaultUse), ! $credential->client()->exists() => RevealDenial::NoAccess,
-            ! $user->hasEnabledTwoFactorAuthentication() => RevealDenial::TwoFactor,
-            ! self::passwordRecentlyConfirmed($session) => RevealDenial::Password,
-            $credential->sensitivity === CredentialSensitivity::High && $reason === null => RevealDenial::Reason,
-            default => null,
-        };
+        $denial = $this->blocker($user, $credential, $session)
+            ?? ($credential->sensitivity === CredentialSensitivity::High && $reason === null ? RevealDenial::Reason : null);
 
         if ($denial !== null) {
             $this->refuse($credential, $user, $reason, $denial);
@@ -75,6 +68,23 @@ class RevealCredential
         }
 
         return $value;
+    }
+
+    /**
+     * What would refuse a reveal before any reason is asked: the vault, access, two-factor
+     * authentication, the password. Reveals and logs nothing, so the dialog can ask first and
+     * go straight to the step that is missing, rather than logging a refusal on every open.
+     */
+    public function blocker(User $user, Credential $credential, Session $session): ?RevealDenial
+    {
+        return match (true) {
+            ! $this->cipher->configured() => RevealDenial::NotConfigured,
+            // A deleted client's credentials are listed nowhere: nobody reveals them either.
+            ! $user->hasCapability(Capability::VaultUse), ! $credential->client()->exists() => RevealDenial::NoAccess,
+            ! $user->hasEnabledTwoFactorAuthentication() => RevealDenial::TwoFactor,
+            ! self::passwordRecentlyConfirmed($session) => RevealDenial::Password,
+            default => null,
+        };
     }
 
     /** Laravel's password confirmation, within the vault's 15 minutes rather than the app's 3 hours. */

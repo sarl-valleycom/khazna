@@ -144,7 +144,7 @@ const hint = computed(() =>
                         <MoneyText
                             :cents="contract.amountCents"
                             :symbol="page.props.settings.currencySymbol"
-                            direction="in"
+                            :direction="contract.direction"
                         />
                     </Link>
                 </div>

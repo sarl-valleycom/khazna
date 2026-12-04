@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { Search } from '@lucide/vue';
 import {
@@ -44,7 +44,15 @@ const query = ref('');
 const results = ref<Result>(empty());
 const active = ref(0);
 const problem = ref<string | null>(null);
+const loading = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
+
+const nothing = computed(
+    () =>
+        results.value.clients.length === 0 &&
+        results.value.services.length === 0 &&
+        results.value.contacts.length === 0,
+);
 
 function items(): string[] {
     return [
@@ -54,31 +62,51 @@ function items(): string[] {
     ];
 }
 
+// Only the answer to the latest query may be shown: an older, slower one must not
+// replace newer results.
+let latestRequest = 0;
+
 watch(query, (value) => {
     clearTimeout(timer);
     active.value = 0;
+    const request = ++latestRequest;
 
     if (value.trim().length < 2) {
         results.value = empty();
+        problem.value = null;
+        loading.value = false;
         return;
     }
 
+    problem.value = null;
+    loading.value = true;
+
     timer = setTimeout(async () => {
         try {
-            problem.value = null;
-            results.value = {
-                ...empty(),
-                ...(await getJson<Partial<Result>>(
-                    `/search?q=${encodeURIComponent(value.trim())}`,
-                )),
-            };
+            const found = await getJson<Partial<Result>>(
+                `/search?q=${encodeURIComponent(value.trim())}`,
+            );
+
+            if (request !== latestRequest) {
+                return;
+            }
+
+            results.value = { ...empty(), ...found };
         } catch (exception) {
+            if (request !== latestRequest) {
+                return;
+            }
+
             results.value = empty();
             // Say why, instead of a misleading "Nothing found".
             problem.value =
                 exception instanceof HttpError && exception.status === 401
                     ? 'Your session has ended. Reload the page to sign in again.'
                     : 'Search is not available right now. Try again.';
+        } finally {
+            if (request === latestRequest) {
+                loading.value = false;
+            }
         }
     }, 200);
 });
@@ -153,13 +181,17 @@ onBeforeUnmount(() => {
                 <p v-if="problem" class="p-3 text-sm text-destructive">
                     {{ problem }}
                 </p>
+                <!-- Until the answer comes, earlier results stay; with none, say it is looking. -->
                 <p
-                    v-else-if="
-                        query.trim().length >= 2 &&
-                        results.clients.length === 0 &&
-                        results.services.length === 0 &&
-                        results.contacts.length === 0
-                    "
+                    v-else-if="loading && nothing"
+                    role="status"
+                    class="p-3 text-sm text-muted-foreground"
+                >
+                    Searching…
+                </p>
+                <p
+                    v-else-if="query.trim().length >= 2 && nothing"
+                    role="status"
                     class="p-3 text-sm text-muted-foreground"
                 >
                     Nothing found.

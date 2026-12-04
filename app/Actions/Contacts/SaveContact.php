@@ -33,11 +33,16 @@ class SaveContact
         $attributes = [
             'name' => trim((string) $validated['name']),
             'job_title' => self::text($validated['job_title'] ?? null),
-            'phone' => Phone::normalize(self::text($validated['phone'] ?? null)),
             'email' => ($email = self::text($validated['email'] ?? null)) === null ? null : mb_strtolower($email),
             'preferred_language' => ($validated['preferred_language'] ?? null) ?: null,
             'notes' => self::text($validated['notes'] ?? null),
         ];
+
+        // Left out by the request when an old number that is not valid was sent back
+        // unchanged: it is kept as it is until someone changes it.
+        if (array_key_exists('phone', $validated)) {
+            $attributes['phone'] = Phone::normalize(self::text($validated['phone']));
+        }
 
         foreach (self::FLAGS as $flag) {
             $attributes[$flag] = (bool) ($validated[$flag] ?? false);
@@ -52,6 +57,11 @@ class SaveContact
 
             if ($contact->hasLeft()) {
                 $contact->is_primary = false;
+            }
+
+            // A landline is never on WhatsApp, whatever the box said.
+            if (Phone::normalize($contact->phone) !== null && ! Phone::isMobile($contact->phone)) {
+                $contact->phone_is_whatsapp = false;
             }
 
             $changed = array_keys($contact->getDirty());

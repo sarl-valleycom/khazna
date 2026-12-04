@@ -16,7 +16,7 @@ import FileInput from '@/components/kit/FileInput.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
 import MoneyInput from '@/components/kit/MoneyInput.vue';
 import { Input } from '@/components/ui/input';
-import { formatMoney, toCalendarDate } from '@/lib/format';
+import { formatDate, formatMoney, toCalendarDate } from '@/lib/format';
 
 type Props = {
     due: App.Data.DueRowData;
@@ -124,7 +124,7 @@ function submit() {
     <FormDialog
         v-model:open="open"
         :title="isOut ? 'Pay out' : 'Record payment'"
-        :description="`${props.due.partyName} · ${props.due.kindLabel}${props.due.dueOn ? ` due ${props.due.dueOn}` : ''}. Remaining ${formatMoney(props.due.remainingCents, symbol)}.`"
+        :description="`${props.due.partyName} · ${props.due.kindLabel}${props.due.dueOn ? ` due ${formatDate(props.due.dueOn)}` : ''}. Remaining ${formatMoney(props.due.remainingCents, symbol)}.`"
         :submit-label="isOut ? 'Pay' : 'Record payment'"
         :processing="form.processing"
         :submit-disabled="needsConfirmation && !form.confirm_overpayment"

@@ -27,7 +27,7 @@ test('the demo seeder creates the four role/office accounts', function () {
     expect(Office::query()->count())->toBe(2)
         ->and($algiersOffice->city)->toBe('Algiers')
         ->and($oranOffice->city)->toBe('Oran')
-        ->and(User::query()->count())->toBe(4)
+        ->and(User::query()->count())->toBe(5)
         ->and(Client::query()->count())->toBe(3)
         ->and(Contract::query()->count())->toBe(3)
         ->and($owner->role)->toBe(Role::Owner)

@@ -86,7 +86,10 @@ class CatalogController extends Controller
         return back(303)->with('success', __('Catalog updated.'));
     }
 
-    /** Move an entry one place up or down. */
+    /**
+     * Move an entry one place up or down among the products of its kind: the catalog and the
+     * service form list them by kind, so that is the order a person sees.
+     */
     public function move(Request $request, ServiceType $serviceType): RedirectResponse
     {
         $this->authorize('update', $serviceType);
@@ -94,23 +97,26 @@ class CatalogController extends Controller
         $direction = $request->validate(['direction' => ['required', 'in:up,down']])['direction'];
 
         DB::transaction(function () use ($serviceType, $direction): void {
-            $ordered = ServiceType::query()->ordered()->lockForUpdate()->get()->values();
-            $index = $ordered->search(fn (ServiceType $type): bool => $type->id === $serviceType->id);
-            $swap = $direction === 'up' ? $index - 1 : $index + 1;
+            $ordered = ServiceType::query()->ordered()->lockForUpdate()->get()->values()->all();
+            // Places in the whole list held by this kind, in order.
+            $places = array_keys(array_filter($ordered, fn (ServiceType $type): bool => $type->kind === $serviceType->kind));
+            $index = array_search($serviceType->id, array_map(fn (ServiceType $type): int => $type->id, $ordered), true);
+            $at = array_search($index, $places, true);
+            $neighbour = $at === false ? null : ($places[$direction === 'up' ? $at - 1 : $at + 1] ?? null);
 
-            if ($index === false || ! $ordered->has($swap)) {
+            // Already first or last of its kind.
+            if ($index === false || $neighbour === null) {
                 return;
             }
 
-            $moved = $ordered->splice($index, 1)->sole();
-            $ordered->splice($swap, 0, [$moved]);
+            [$ordered[$index], $ordered[$neighbour]] = [$ordered[$neighbour], $ordered[$index]];
 
             // Renumber all: older rows may share a position.
-            $ordered->values()->each(function (ServiceType $type, int $position): void {
+            foreach (array_values($ordered) as $position => $type) {
                 if ($type->position !== $position + 1) {
                     $type->update(['position' => $position + 1]);
                 }
-            });
+            }
         });
 
         return back(303);

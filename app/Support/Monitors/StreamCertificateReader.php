@@ -5,18 +5,30 @@ namespace App\Support\Monitors;
 use Carbon\CarbonImmutable;
 use RuntimeException;
 
-/** The peer certificate captured on a TLS socket (MON-02), checked against the host name. */
+/**
+ * The peer certificate captured on a TLS socket (MON-02), checked against the host name. It
+ * connects only to the host's public addresses, found once and used as found (PublicHost).
+ */
 class StreamCertificateReader implements CertificateReader
 {
+    public function __construct(private readonly PublicHost $hosts) {}
+
     public function read(string $host, int $port = 443): array
     {
+        // Throws BlockedHost, a RuntimeException: the check reads it as down, with its message.
+        $addresses = $this->hosts->addresses($host);
+
+        if ($addresses === []) {
+            throw new RuntimeException(__('Name not found'));
+        }
+
         $verified = true;
-        $certificate = $this->capture($host, $port, true);
+        $certificate = $this->capture($host, $addresses, $port, true);
 
         // An invalid chain still has a certificate to read, so the expiry can be shown.
         if ($certificate === null) {
             $verified = false;
-            $certificate = $this->capture($host, $port, false);
+            $certificate = $this->capture($host, $addresses, $port, false);
         }
 
         if ($certificate === null) {
@@ -38,25 +50,32 @@ class StreamCertificateReader implements CertificateReader
         ];
     }
 
-    private function capture(string $host, int $port, bool $verify): mixed
+    /** @param  list<string>  $addresses */
+    private function capture(string $host, array $addresses, int $port, bool $verify): mixed
     {
-        $context = stream_context_create(['ssl' => [
-            'capture_peer_cert' => true,
-            'verify_peer' => $verify,
-            'verify_peer_name' => $verify,
-            'SNI_enabled' => true,
-            'peer_name' => $host,
-        ]]);
+        foreach ($addresses as $address) {
+            // The address connects; the host name is still what the certificate must match.
+            $context = stream_context_create(['ssl' => [
+                'capture_peer_cert' => true,
+                'verify_peer' => $verify,
+                'verify_peer_name' => $verify,
+                'SNI_enabled' => true,
+                'peer_name' => $host,
+            ]]);
 
-        $client = @stream_socket_client('ssl://'.$host.':'.$port, $errno, $error, Probe::TIMEOUT_SECONDS, STREAM_CLIENT_CONNECT, $context);
+            $remote = 'ssl://'.(str_contains($address, ':') ? '['.$address.']' : $address).':'.$port;
+            $client = @stream_socket_client($remote, $errno, $error, Probe::TIMEOUT_SECONDS, STREAM_CLIENT_CONNECT, $context);
 
-        if ($client === false) {
-            return null;
+            if ($client === false) {
+                continue;
+            }
+
+            $params = stream_context_get_params($client);
+            fclose($client);
+
+            return $params['options']['ssl']['peer_certificate'] ?? null;
         }
 
-        $params = stream_context_get_params($client);
-        fclose($client);
-
-        return $params['options']['ssl']['peer_certificate'] ?? null;
+        return null;
     }
 }

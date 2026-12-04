@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -32,6 +32,7 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+const page = usePage();
 
 const filterTabs = computed<FilterTab[]>(() =>
     props.tabs.map((tab) => ({
@@ -117,7 +118,10 @@ function setContactOnly(value: boolean | 'indeterminate') {
                             </p>
                         </div>
                         <div class="text-right text-xs text-muted-foreground">
-                            <MoneyText :cents="row.amountCents" />
+                            <MoneyText
+                                :cents="row.amountCents"
+                                :symbol="page.props.settings.currencySymbol"
+                            />
                             <p v-if="row.declinedAt">
                                 Declined {{ formatDateTime(row.declinedAt) }}
                             </p>
@@ -186,7 +190,8 @@ function setContactOnly(value: boolean | 'indeterminate') {
                                             : ''
                                     "
                                 >
-                                    Renews {{ formatDate(row.renewalOn) }}
+                                    Renews {{ formatDate(row.renewalOn) }} ·
+                                    {{ row.timingLabel }}
                                 </span>
                                 <span v-if="row.paidThrough">
                                     · paid through
@@ -207,7 +212,8 @@ function setContactOnly(value: boolean | 'indeterminate') {
                                     {{ row.stateLabel }}
                                 </Badge>
                                 <Badge v-if="row.toContact" variant="default">
-                                    Contact today: {{ row.stepLabel }}
+                                    Contact today ·
+                                    {{ row.stepLabel?.toLowerCase() }}
                                 </Badge>
                             </p>
                         </div>
@@ -216,6 +222,7 @@ function setContactOnly(value: boolean | 'indeterminate') {
                         >
                             <MoneyText
                                 :cents="row.amountCents"
+                                :symbol="page.props.settings.currencySymbol"
                                 class="font-medium"
                             />
                             <RenewalActions

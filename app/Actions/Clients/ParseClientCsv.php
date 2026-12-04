@@ -11,7 +11,7 @@ class ParseClientCsv
     /**
      * @return array{
      *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>,
-     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>,
+     *     valid_rows: list<array{name: string, contact: string|null, phone: string|null, email: string|null, address: string|null, notes: string|null}>,
      *     total_count: int,
      *     valid_count: int,
      *     invalid_count: int,
@@ -41,7 +41,8 @@ class ParseClientCsv
         }
 
         $columns = $this->columns($header);
-        $missing = array_diff(['name', 'phone'], array_keys($columns));
+        // Only the name, as in the client form: a missing phone is listed on the Data quality page.
+        $missing = array_diff(['name'], array_keys($columns));
 
         if ($missing !== []) {
             fclose($stream);
@@ -84,10 +85,8 @@ class ParseClientCsv
 
             $normalizedPhone = Phone::normalize($phone);
 
-            if ($phone === '') {
-                $errors[] = __('Phone is required.');
-            } elseif ($normalizedPhone === null) {
-                $errors[] = __('Enter a valid Algerian mobile number, for example 0550 12 34 56.');
+            if ($phone !== '' && $normalizedPhone === null) {
+                $errors[] = __('Enter a valid Algerian phone number, for example 0550 12 34 56 or 021 23 45 67.');
             }
 
             if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
@@ -105,12 +104,15 @@ class ParseClientCsv
             $status = $errors === [] ? 'valid' : 'invalid';
             $reason = $errors === [] ? null : implode(' ', $errors);
 
-            if ($status === 'valid' && $normalizedPhone !== null) {
-                if (isset($seenPhones[$normalizedPhone])) {
+            if ($status === 'valid') {
+                if ($normalizedPhone !== null && isset($seenPhones[$normalizedPhone])) {
                     $status = 'duplicate';
                     $reason = (string) __('Same phone as line :line.', ['line' => $seenPhones[$normalizedPhone]]);
                 } else {
-                    $seenPhones[$normalizedPhone] = $line;
+                    if ($normalizedPhone !== null) {
+                        $seenPhones[$normalizedPhone] = $line;
+                    }
+
                     $validData[$line] = [
                         'name' => $name,
                         'contact' => $contact === '' ? null : $contact,
@@ -267,7 +269,7 @@ class ParseClientCsv
 
     /**
      * @param  list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>  $rows
-     * @param  array<int, array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>  $validData
+     * @param  array<int, array{name: string, contact: string|null, phone: string|null, email: string|null, address: string|null, notes: string|null}>  $validData
      * @param  array<string, int>  $seenPhones
      */
     private function flagExistingPhones(array &$rows, array &$validData, array $seenPhones): void
@@ -296,7 +298,7 @@ class ParseClientCsv
             $line = $row['line'];
             $data = $validData[$line] ?? null;
 
-            if ($data === null || ! isset($existing[$data['phone']])) {
+            if ($data === null || $data['phone'] === null || ! isset($existing[$data['phone']])) {
                 continue;
             }
 

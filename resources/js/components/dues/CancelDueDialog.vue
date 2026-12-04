@@ -3,6 +3,7 @@ import { watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import { Label } from '@/components/ui/label';
 import FormDialog from '@/components/kit/FormDialog.vue';
+import { formatDate } from '@/lib/format';
 
 type Props = {
     due: App.Data.DueRowData;
@@ -34,7 +35,7 @@ function submit() {
     <FormDialog
         v-model:open="open"
         title="Cancel due"
-        :description="`Cancel ${props.due.kindLabel} due ${props.due.dueOn ? `on ${props.due.dueOn}` : 'waiting for delivery'}. This cannot be undone from the UI.`"
+        :description="`Cancel ${props.due.kindLabel} due ${props.due.dueOn ? `on ${formatDate(props.due.dueOn)}` : 'waiting for delivery'}. This cannot be undone from the UI.`"
         submit-label="Cancel due"
         :processing="form.processing"
         :errors="form.errors"

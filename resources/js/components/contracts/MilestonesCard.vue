@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
+import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -55,19 +56,34 @@ const unpaid = computed(() =>
     props.milestones.filter((m) => !m.locked && m.dueStatus !== 'canceled'),
 );
 
-function deliver(milestone: App.Data.MilestoneData) {
-    router.post(
-        `/contracts/${props.contractId}/milestones/${milestone.id}/deliver`,
-        {},
-        { preserveScroll: true },
-    );
-}
+/** The milestone being marked, so a double click cannot post twice. */
+const acting = ref<number | null>(null);
 
-function request(milestone: App.Data.MilestoneData) {
+function mark(
+    milestone: App.Data.MilestoneData,
+    action: 'deliver' | 'request',
+) {
+    if (acting.value !== null) {
+        return;
+    }
+
+    acting.value = milestone.id;
+
     router.post(
-        `/contracts/${props.contractId}/milestones/${milestone.id}/request`,
+        `/contracts/${props.contractId}/milestones/${milestone.id}/${action}`,
         {},
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            // There is no field to show it on (e.g. someone else marked it first).
+            onError: (errors) => {
+                const message = Object.values(errors)[0];
+
+                if (message) {
+                    toast.error(message);
+                }
+            },
+            onFinish: () => (acting.value = null),
+        },
     );
 }
 
@@ -92,6 +108,16 @@ watch(mode, () => {
     plan.value = null;
 });
 
+// Save sends what is in the fields, so any edit after a preview needs a new preview:
+// otherwise numbers nobody has seen previewed could be saved.
+watch(
+    lines,
+    () => {
+        plan.value = null;
+    },
+    { deep: true },
+);
+
 function payload(): Payload[] {
     return lines.value.map((line) => ({
         id: line.id,
@@ -103,14 +129,19 @@ function payload(): Payload[] {
 
 async function preview() {
     previewError.value = null;
+    const milestones = payload();
+    const sent = JSON.stringify(milestones);
 
     try {
         const response = await postJson<{ plan: PlanLine[] }>(
             `/contracts/${props.contractId}/milestones/preview`,
-            { milestones: payload() },
+            { milestones },
         );
 
-        plan.value = response.plan;
+        // Edited while the preview was on its way: it no longer shows what Save would send.
+        if (JSON.stringify(payload()) === sent) {
+            plan.value = response.plan;
+        }
     } catch (error) {
         plan.value = null;
         previewError.value =
@@ -194,7 +225,8 @@ function save() {
                             v-if="milestone.canDeliver"
                             size="sm"
                             variant="outline"
-                            @click="deliver(milestone)"
+                            :disabled="acting !== null"
+                            @click="mark(milestone, 'deliver')"
                         >
                             Mark delivered
                         </Button>
@@ -202,7 +234,8 @@ function save() {
                             v-if="milestone.canRequest"
                             size="sm"
                             variant="outline"
-                            @click="request(milestone)"
+                            :disabled="acting !== null"
+                            @click="mark(milestone, 'request')"
                         >
                             Mark as requested
                         </Button>
@@ -260,7 +293,13 @@ function save() {
             <MoneyInput v-else v-model="line.value" :symbol="props.symbol" />
         </div>
 
-        <div class="flex justify-end">
+        <div class="flex items-center justify-end gap-3">
+            <p
+                v-if="plan === null && !previewError"
+                class="text-xs text-muted-foreground"
+            >
+                Preview the change to save it.
+            </p>
             <Button type="button" variant="outline" size="sm" @click="preview">
                 Preview the change
             </Button>

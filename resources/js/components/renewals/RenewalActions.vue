@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { MessageCircle } from '@lucide/vue';
+import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -24,6 +25,7 @@ const props = withDefaults(defineProps<Props>(), {
 });
 const declining = ref(false);
 const sending = ref(false);
+const answering = ref(false);
 
 async function remind() {
     sending.value = true;
@@ -41,10 +43,28 @@ async function remind() {
 }
 
 function answer(state: 'notified' | 'confirmed') {
+    // One answer at a time: a double click would record the contact twice.
+    if (answering.value) {
+        return;
+    }
+
+    answering.value = true;
+
     router.post(
         `/renewals/${props.renewal.contractId}/answer`,
         { renewal_on: props.renewal.renewalOn, state },
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            // There is no field to show it on (e.g. the renewal changed since the page loaded).
+            onError: (errors) => {
+                const message = Object.values(errors)[0];
+
+                if (message) {
+                    toast.error(message);
+                }
+            },
+            onFinish: () => (answering.value = false),
+        },
     );
 }
 </script>
@@ -63,13 +83,23 @@ function answer(state: 'notified' | 'confirmed') {
         </Button>
         <DropdownMenu>
             <DropdownMenuTrigger as-child>
-                <Button size="sm" variant="ghost">More</Button>
+                <Button size="sm" variant="ghost" :disabled="answering"
+                    >More</Button
+                >
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-                <DropdownMenuItem @select="answer('notified')">
+                <!-- The client already said yes: going back to "notified" is refused. -->
+                <DropdownMenuItem
+                    v-if="props.renewal.state !== 'confirmed'"
+                    :disabled="answering"
+                    @select="answer('notified')"
+                >
                     Mark notified
                 </DropdownMenuItem>
-                <DropdownMenuItem @select="answer('confirmed')">
+                <DropdownMenuItem
+                    :disabled="answering"
+                    @select="answer('confirmed')"
+                >
                     Client confirmed
                 </DropdownMenuItem>
                 <DropdownMenuItem

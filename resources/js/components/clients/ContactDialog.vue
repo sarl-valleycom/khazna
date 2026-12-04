@@ -34,6 +34,31 @@ const form = useForm(blank());
 
 const editing = computed(() => props.contact !== null);
 
+// A number that could not be read is shown as it was typed (a valid one is shown
+// formatted). The server keeps it as it is while it is sent back unchanged.
+const oldPhone = computed(() => {
+    const contact = props.contact;
+
+    return contact?.phone && contact.phoneDisplay === contact.phone
+        ? contact.phone
+        : null;
+});
+
+// A landline (021…, 031…, 041…: 8 digits after the 0) is never on WhatsApp.
+const landline = computed(() => {
+    let digits = form.phone.replace(/\D/g, '');
+
+    if (digits.startsWith('00')) {
+        digits = digits.slice(2);
+    }
+
+    if (digits.startsWith('213')) {
+        digits = digits.slice(3);
+    }
+
+    return /^0?[234]\d{7}$/.test(digits);
+});
+
 watch(open, (value) => {
     if (!value) {
         return;
@@ -125,8 +150,15 @@ function submit() {
                     inputmode="tel"
                     placeholder="0550 12 34 56"
                 />
+                <p
+                    v-if="oldPhone && form.phone === oldPhone"
+                    class="text-xs text-amber-700 dark:text-amber-400"
+                >
+                    Saved before numbers were checked. It is kept as it is until
+                    you change it.
+                </p>
                 <InputError :message="form.errors.phone" />
-                <div class="flex items-center gap-2">
+                <div v-if="!landline" class="flex items-center gap-2">
                     <Checkbox
                         id="contact-whatsapp"
                         v-model="form.phone_is_whatsapp"

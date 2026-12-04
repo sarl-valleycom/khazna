@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import DateInput from '@/components/kit/DateInput.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
 import InputError from '@/components/InputError.vue';
-import { formatDate } from '@/lib/format';
+import { formatDate, toCalendarDate } from '@/lib/format';
 
 type Props = {
     deadline: App.Data.ServiceDeadlineData;
@@ -30,6 +30,13 @@ watch(open, (value) => {
 });
 
 const yearly = computed(() => props.deadline.recurs === 'yearly');
+
+// The new date must come after the one handled (HandleDeadline): the day after is the first.
+const firstNewDate = computed(() =>
+    toCalendarDate(
+        new Date(Date.parse(`${props.deadline.dueOn}T12:00:00Z`) + 86_400_000),
+    ),
+);
 
 function submit() {
     form.post(`/deadlines/${props.deadline.id}/handle`, {
@@ -63,7 +70,7 @@ function submit() {
                 <DateInput
                     id="deadline-next-on"
                     v-model="form.next_on"
-                    :min="props.deadline.dueOn"
+                    :min="firstNewDate"
                 />
                 <p
                     v-if="props.deadline.proposedOn"

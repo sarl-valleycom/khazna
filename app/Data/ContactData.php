@@ -22,6 +22,8 @@ class ContactData extends Data
         public ?string $phone,
         public ?string $phoneDisplay,
         public bool $phoneIsWhatsapp,
+        /** Only for a mobile marked as on WhatsApp: a landline never gets a link. */
+        public ?string $whatsappUrl,
         public ?string $email,
         public ?Language $preferredLanguage,
         public ?string $notes,
@@ -41,6 +43,7 @@ class ContactData extends Data
             phone: $contact->phone,
             phoneDisplay: Phone::formatLocal($contact->phone) ?? $contact->phone,
             phoneIsWhatsapp: $contact->phone_is_whatsapp,
+            whatsappUrl: $contact->phone_is_whatsapp ? Phone::whatsappUrl($contact->phone) : null,
             email: $contact->email,
             preferredLanguage: $contact->preferred_language,
             notes: $contact->notes,

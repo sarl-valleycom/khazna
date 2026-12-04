@@ -19,6 +19,7 @@ use App\Models\Setting;
 use App\Support\AlgerianDate;
 use App\Support\Monitors\CheckResult;
 use App\Support\Monitors\MonitorRunner;
+use App\Support\Monitors\Probe;
 use App\Support\Monitors\Runners\AppStoreRunner;
 use App\Support\Monitors\Runners\DnsRunner;
 use App\Support\Monitors\Runners\HttpRunner;
@@ -48,8 +49,9 @@ class RunMonitor
         try {
             $check = $this->runner($monitor->kind)->run($monitor);
         } catch (Throwable $exception) {
+            // The error itself goes to the log; the page says what it means.
             report($exception);
-            $check = CheckResult::down(__('The check failed: :reason', ['reason' => str($exception->getMessage())->limit(120)->toString()]));
+            $check = CheckResult::down(str_contains($exception->getMessage(), 'cURL error') ? Probe::reason($exception->getMessage()) : __('The check failed'));
         }
 
         return DB::transaction(function () use ($monitor, $check): MonitorResult {

@@ -211,6 +211,49 @@ test('a stale renewal date is refused, and notified or confirmed count as contac
     $this->get('/renewals?contact=1')->assertInertia(fn (AssertableInertia $page) => $page->where('toContactCount', 0));
 });
 
+test('a confirmed renewal cannot be set back to notified', function () {
+    $this->actingAsRole(Role::Owner);
+    $contract = renewalContract();
+
+    $this->post("/renewals/{$contract->id}/answer", ['renewal_on' => '2027-02-01', 'state' => 'confirmed'])->assertSessionHasNoErrors();
+    $this->post("/renewals/{$contract->id}/answer", ['renewal_on' => '2027-02-01', 'state' => 'notified'])
+        ->assertSessionHasErrors(['renewal' => 'The client already confirmed this renewal.']);
+
+    $due = Due::query()->where('contract_id', $contract->id)->sole();
+    expect($due->renewal_state)->toBe(RenewalState::Confirmed)
+        ->and(ClientEvent::query()->where('type', ClientEventType::RenewalNotified->value)->count())->toBe(0);
+
+    // Confirming again is still recorded as contact, and notified still moves forward to confirmed.
+    $this->post("/renewals/{$contract->id}/answer", ['renewal_on' => '2027-02-01', 'state' => 'confirmed'])->assertSessionHasNoErrors();
+    expect(ClientEvent::query()->where('type', ClientEventType::RenewalConfirmed->value)->count())->toBe(2);
+
+    $other = renewalContract();
+    $this->post("/renewals/{$other->id}/answer", ['renewal_on' => '2027-02-01', 'state' => 'notified'])->assertSessionHasNoErrors();
+    $this->post("/renewals/{$other->id}/answer", ['renewal_on' => '2027-02-01', 'state' => 'confirmed'])->assertSessionHasNoErrors();
+    expect(Due::query()->where('contract_id', $other->id)->sole()->renewal_state)->toBe(RenewalState::Confirmed);
+});
+
+test('a late renewal says how late it is, apart from the notice step it reached', function () {
+    $this->actingAsRole(Role::Owner);
+    // Monthly, its 10 Nov renewal still unpaid on 3 Dec: the ladder is at its "5 days after" notice.
+    $contract = renewalContract(['cycle' => Cycle::Monthly, 'starts_on' => '2026-10-10']);
+    app(GenerateDues::class)->ensurePeriod($contract, renewalDay('2026-11-10'));
+    $ahead = renewalContract();
+
+    $this->get('/renewals?tab=overdue')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('rows', 1)
+        ->where('rows.0.contractId', $contract->id)
+        ->where('rows.0.renewalOn', '2026-11-10')
+        ->where('rows.0.timingLabel', '23 days late')
+        ->where('rows.0.step', 5)
+        ->where('rows.0.stepLabel', 'Notice 5 days after the date'));
+
+    $this->get('/renewals?tab=later')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('rows.0.contractId', $ahead->id)
+        ->where('rows.0.timingLabel', 'in 60 days')
+        ->where('rows.0.stepLabel', 'Notice 60 days before the date'));
+});
+
 test('scenario 2: a declined renewal cancels its due, schedules the services to end on the paid-through date, and the nightly job ends them', function () {
     $this->actingAsRole(Role::Owner);
     $client = Client::factory()->create();
@@ -283,8 +326,14 @@ test('declining needs the right to stop the contract, and a due with payments ca
 
     $this->actingAsRole(Role::Owner);
     $due = app(GenerateDues::class)->ensurePeriod($contract, renewalDay('2027-02-01'));
+    $this->get('/renewals')->assertInertia(fn (AssertableInertia $page) => $page->where('rows.0.canDecline', true));
+
     renewalPay($due, 1_000_000);
 
+    // The page stops offering what the server refuses.
+    $this->get('/renewals')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('rows.0.contractId', $contract->id)
+        ->where('rows.0.canDecline', false));
     $this->post("/renewals/{$contract->id}/decline", ['renewal_on' => '2027-02-01', 'reason' => 'price'])->assertSessionHasErrors('reason');
     expect($contract->refresh()->status)->toBe(ContractStatus::Active)
         ->and($service->refresh()->scheduled_end_on)->toBeNull();

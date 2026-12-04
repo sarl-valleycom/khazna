@@ -6,9 +6,11 @@ use App\Actions\Timeline\TimelineWriter;
 use App\Enums\Capability;
 use App\Models\User;
 use App\Support\AuditContext;
+use App\Support\Monitors\AddressResolver;
 use App\Support\Monitors\CertificateReader;
 use App\Support\Monitors\DnsResolver;
 use App\Support\Monitors\StreamCertificateReader;
+use App\Support\Monitors\SystemAddressResolver;
 use App\Support\Monitors\SystemDnsResolver;
 use App\Support\SettingsStore;
 use Carbon\CarbonImmutable;
@@ -30,9 +32,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(SettingsStore::class);
         $this->app->scoped(TimelineWriter::class);
 
-        // Monitors read certificates and DNS through these, so tests can stand in for the network.
+        // Monitors read certificates and DNS, and find the addresses they may connect to,
+        // through these, so tests can stand in for the network.
         $this->app->bind(CertificateReader::class, StreamCertificateReader::class);
         $this->app->bind(DnsResolver::class, SystemDnsResolver::class);
+        $this->app->bind(AddressResolver::class, SystemAddressResolver::class);
     }
 
     /**

@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import ConfirmDialog from '@/components/kit/ConfirmDialog.vue';
 import EmptyState from '@/components/kit/EmptyState.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
 import { formatDate } from '@/lib/format';
 import { updateQuery } from '@/lib/query';
+import { toastOnFailure } from '@/lib/visits';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Follow-ups', href: '/follow-ups' }] },
@@ -27,11 +30,34 @@ const sections = [
     { key: 'upcoming', title: 'Coming up', empty: 'Nothing planned yet.' },
 ] as const;
 
-function complete(followUp: App.Data.InteractionData) {
+// "Done" cannot be undone: ask first, then wait for the answer.
+const completing = ref<App.Data.InteractionData | null>(null);
+const confirmOpen = ref(false);
+const processing = ref(false);
+
+function ask(followUp: App.Data.InteractionData) {
+    completing.value = followUp;
+    confirmOpen.value = true;
+}
+
+function complete() {
+    if (!completing.value || processing.value) {
+        return;
+    }
+
+    processing.value = true;
+
     router.post(
-        `/interactions/${followUp.id}/complete`,
+        `/interactions/${completing.value.id}/complete`,
         {},
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            ...toastOnFailure(),
+            onFinish: () => {
+                processing.value = false;
+                confirmOpen.value = false;
+            },
+        },
     );
 }
 </script>
@@ -120,7 +146,7 @@ function complete(followUp: App.Data.InteractionData) {
                         <Button
                             size="sm"
                             variant="outline"
-                            @click="complete(followUp)"
+                            @click="ask(followUp)"
                             >Done</Button
                         >
                     </div>
@@ -131,4 +157,13 @@ function complete(followUp: App.Data.InteractionData) {
             </CardContent>
         </Card>
     </div>
+
+    <ConfirmDialog
+        v-model:open="confirmOpen"
+        title="Mark this follow-up as done?"
+        :description="`“${completing?.summary ?? ''}” for ${completing?.clientName ?? 'this client'} leaves the follow-up lists. This cannot be undone.`"
+        confirm-label="Mark as done"
+        :processing="processing"
+        @confirm="complete"
+    />
 </template>

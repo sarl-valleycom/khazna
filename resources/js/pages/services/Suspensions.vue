@@ -42,7 +42,7 @@ const props = defineProps<Props>();
     <div class="flex flex-1 flex-col gap-4 p-4">
         <PageHeader
             title="Unpaid services"
-            :description="`Active services whose due has been unpaid for more than ${props.thresholdDays} days. Nothing is suspended automatically: a person decides.`"
+            :description="`Active services whose due has been unpaid for ${props.thresholdDays} days or more. Nothing is suspended automatically: a person decides.`"
         />
 
         <Card>

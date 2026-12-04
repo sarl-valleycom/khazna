@@ -2,6 +2,7 @@
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { ref } from 'vue';
+import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -17,7 +18,14 @@ defineOptions({
     layout: { breadcrumbs: [{ title: 'Offices', href: '/offices' }] },
 });
 
-type Props = { offices: App.Data.OfficeRowData[] };
+type Props = {
+    offices: App.Data.OfficeRowData[];
+    total: number;
+    page: number;
+    perPage: number;
+    sort: string;
+    direction: 'asc' | 'desc';
+};
 
 const props = defineProps<Props>();
 const columns: DataTableColumn[] = [
@@ -32,6 +40,7 @@ const dialogOpen = ref(false);
 const editing = ref<App.Data.OfficeRowData | null>(null);
 const confirmOpen = ref(false);
 const target = ref<App.Data.OfficeRowData | null>(null);
+const deactivating = ref(false);
 const form = useForm({ name: '', city: '', active: true });
 
 function openCreate() {
@@ -76,10 +85,26 @@ function deactivate() {
         return;
     }
 
+    deactivating.value = true;
+
     router.patch(
         `/offices/${target.value.id}`,
         { name: target.value.name, city: target.value.city, active: false },
-        { preserveScroll: true, onSuccess: () => (confirmOpen.value = false) },
+        {
+            preserveScroll: true,
+            onSuccess: () => (confirmOpen.value = false),
+            // The dialog has no field to show it on, e.g. "At least one active office is required."
+            onError: (errors) => {
+                const message = Object.values(errors)[0];
+
+                confirmOpen.value = false;
+
+                if (message) {
+                    toast.error(message);
+                }
+            },
+            onFinish: () => (deactivating.value = false),
+        },
     );
 }
 </script>
@@ -99,7 +124,15 @@ function deactivate() {
             </template>
         </PageHeader>
 
-        <DataTable :data="props.offices" :columns="columns">
+        <DataTable
+            :data="props.offices"
+            :columns="columns"
+            :total="props.total"
+            :page="props.page"
+            :per-page="props.perPage"
+            :sort="props.sort"
+            :direction="props.direction"
+        >
             <template #cell="{ row, column }">
                 <template v-if="column.key === 'active'">
                     <StatusBadge :status="row.active ? 'active' : 'inactive'" />
@@ -163,7 +196,7 @@ function deactivate() {
         description="The office stays in history but will no longer be offered for new records."
         confirm-label="Deactivate"
         destructive
-        :processing="false"
+        :processing="deactivating"
         @confirm="deactivate"
     />
 </template>

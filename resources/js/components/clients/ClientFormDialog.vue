@@ -56,6 +56,17 @@ useClearErrorsOnEdit(form);
 const tagInput = ref('');
 const today = toCalendarDate(new Date());
 const editing = computed(() => props.client !== null);
+
+// A number that could not be read is shown as it was typed (a valid one is shown
+// formatted). The server keeps it as it is while it is sent back unchanged.
+const oldPhone = computed(() => {
+    const client = props.client;
+
+    return client?.phone && client.phoneDisplay === client.phone
+        ? client.phone
+        : null;
+});
+
 const others = computed(() =>
     props.clientOptions.filter((option) => option.id !== props.client?.id),
 );
@@ -119,21 +130,31 @@ function removeTag(name: string) {
     form.tags = form.tags.filter((tag) => tag !== name);
 }
 
+const legalFields = ['nif', 'nis', 'rc', 'ai', 'rib'] as const;
+
 function submit() {
     form.transform((data) => {
+        const company = data.kind === 'company';
         const payload: Record<string, unknown> = {
             ...data,
             source: data.source || null,
-            referred_by_client_id: data.referred_by_client_id || null,
+            // Hidden fields keep what was typed before; a hidden value is not the client's.
+            referred_by_client_id:
+                data.source === 'referral'
+                    ? data.referred_by_client_id || null
+                    : null,
+            legal_name: company ? data.legal_name : null,
             parent_id: data.parent_id || null,
             client_since_precision: data.client_since
                 ? data.client_since_precision
                 : null,
         };
 
-        if (!props.canEditLegal) {
-            for (const field of ['nif', 'nis', 'rc', 'ai', 'rib']) {
+        for (const field of legalFields) {
+            if (!props.canEditLegal) {
                 delete payload[field];
+            } else if (!company) {
+                payload[field] = null;
             }
         }
 
@@ -168,10 +189,12 @@ const selectClass =
             'name',
             'phone',
             'email',
+            'website',
             'client_since',
             'client_since_precision',
             'referred_by_client_id',
             'parent_id',
+            ...legalFields,
         ]"
         wide
         @submit="submit"
@@ -249,8 +272,16 @@ const selectClass =
                     inputmode="tel"
                     placeholder="0550 12 34 56"
                 />
-                <p class="text-xs text-muted-foreground">
-                    The company line. People's own numbers go in Contacts.
+                <p
+                    v-if="oldPhone && form.phone === oldPhone"
+                    class="text-xs text-amber-700 dark:text-amber-400"
+                >
+                    Saved before numbers were checked. It is kept as it is until
+                    you change it.
+                </p>
+                <p v-else class="text-xs text-muted-foreground">
+                    The company line, a landline or a mobile. People's own
+                    numbers go in Contacts.
                 </p>
                 <InputError :message="form.errors.phone" />
             </div>
@@ -266,6 +297,7 @@ const selectClass =
                     v-model="form.website"
                     placeholder="example.dz"
                 />
+                <InputError :message="form.errors.website" />
             </div>
             <div class="space-y-2">
                 <Label for="client-language">Language for messages</Label>
@@ -425,14 +457,19 @@ const selectClass =
             </p>
             <div class="grid gap-4 sm:grid-cols-3">
                 <div
-                    v-for="field in ['nif', 'nis', 'rc', 'ai', 'rib'] as const"
+                    v-for="field in legalFields"
                     :key="field"
                     class="space-y-2"
                 >
                     <Label :for="`client-${field}`">{{
                         field.toUpperCase()
                     }}</Label>
-                    <Input :id="`client-${field}`" v-model="form[field]" />
+                    <Input
+                        :id="`client-${field}`"
+                        v-model="form[field]"
+                        :inputmode="field === 'rc' ? undefined : 'numeric'"
+                    />
+                    <InputError :message="form.errors[field]" />
                 </div>
             </div>
         </template>

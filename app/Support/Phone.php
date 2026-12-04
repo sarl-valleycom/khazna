@@ -3,12 +3,19 @@
 namespace App\Support;
 
 /**
- * Algerian mobile phone helpers. Numbers are stored canonically as
- * 213XXXXXXXXX (digits only), which is also the form wa.me needs.
+ * Algerian phone helpers, for mobiles (05…, 06…, 07…) and landlines (021…, 031…, 041…).
+ * Numbers are stored canonically as 213 + the national number (digits only), which is
+ * also the form wa.me needs. Only a mobile can be on WhatsApp.
  */
 final class Phone
 {
     public const ALGERIA_CODE = '213';
+
+    /** Nine digits after the leading 0: 0550 12 34 56. */
+    private const MOBILE = '/^[567]\d{8}$/';
+
+    /** Eight digits after the leading 0, the area code first: 021 23 45 67. */
+    private const LANDLINE = '/^[234]\d{7}$/';
 
     public static function normalize(?string $phone): ?string
     {
@@ -42,11 +49,19 @@ final class Phone
             return null;
         }
 
-        if (preg_match('/^[567]\d{8}$/', $national) !== 1) {
+        if (preg_match(self::MOBILE, $national) !== 1 && preg_match(self::LANDLINE, $national) !== 1) {
             return null;
         }
 
         return self::ALGERIA_CODE.$national;
+    }
+
+    public static function isMobile(?string $phone): bool
+    {
+        $normalized = self::normalize($phone);
+
+        return $normalized !== null
+            && preg_match(self::MOBILE, substr($normalized, strlen(self::ALGERIA_CODE))) === 1;
     }
 
     public static function toE164(?string $phone): ?string
@@ -63,11 +78,10 @@ final class Phone
         return $normalized === null ? null : '0'.substr($normalized, strlen(self::ALGERIA_CODE));
     }
 
+    /** A landline is never on WhatsApp, so it gets no link. */
     public static function whatsappUrl(?string $phone): ?string
     {
-        $normalized = self::normalize($phone);
-
-        return $normalized === null ? null : 'https://wa.me/'.$normalized;
+        return self::isMobile($phone) ? 'https://wa.me/'.self::normalize($phone) : null;
     }
 
     public static function formatLocal(?string $phone): ?string
@@ -78,6 +92,9 @@ final class Phone
             return null;
         }
 
-        return substr($local, 0, 4).' '.substr($local, 4, 2).' '.substr($local, 6, 2).' '.substr($local, 8, 2);
+        // The area code of a landline is three digits with its 0, a mobile prefix four.
+        $prefix = strlen($local) === 9 ? 3 : 4;
+
+        return implode(' ', [substr($local, 0, $prefix), ...str_split(substr($local, $prefix), 2)]);
     }
 }

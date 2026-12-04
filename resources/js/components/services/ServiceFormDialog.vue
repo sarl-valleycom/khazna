@@ -25,9 +25,20 @@ type Props = {
     clientId: number;
     options: ServiceFormOptions;
     service?: App.Data.ServiceShowData | null;
+    /** A running contract bills the service (edit and replace). */
+    billed?: boolean;
+    /**
+     * The person may change those contracts. Otherwise a replacement or a new mailbox count
+     * leaves billing as it is, so the form does not offer to move it.
+     */
+    canChangeBilling?: boolean;
 };
 
-const props = withDefaults(defineProps<Props>(), { service: null });
+const props = withDefaults(defineProps<Props>(), {
+    service: null,
+    billed: false,
+    canChangeBilling: true,
+});
 const open = defineModel<boolean>('open', { default: false });
 const page = usePage();
 const today = toCalendarDate(new Date());
@@ -301,11 +312,24 @@ const title = computed(() =>
           : 'Add a service',
 );
 
+const replaceDescription = computed(() => {
+    const ends =
+        'Describe the service that takes over. The current one ends with the reason "Replaced"';
+
+    if (!props.billed) {
+        return `${ends}.`;
+    }
+
+    return props.canChangeBilling
+        ? `${ends}, and its billing moves to the new one at the same price.`
+        : `${ends}. Its contract keeps billing it until finance moves the line to the new one.`;
+});
+
 const description = computed(() =>
     props.mode === 'edit'
         ? 'Changes to the name, domain, plan, mailboxes, supplier or who manages it appear on the timeline.'
         : props.mode === 'replace'
-          ? 'Describe the service that takes over. The current one ends with the reason "Replaced", and its billing moves to the new one at the same price.'
+          ? replaceDescription.value
           : 'What we run for this client, and what pays for it.',
 );
 </script>
@@ -543,7 +567,7 @@ const description = computed(() =>
         </div>
 
         <div
-            v-if="mailboxChanged"
+            v-if="mailboxChanged && billed && canChangeBilling"
             class="flex items-start gap-2 rounded-lg border bg-muted/30 p-3"
         >
             <Checkbox
@@ -562,8 +586,16 @@ const description = computed(() =>
             </div>
         </div>
 
+        <p
+            v-if="mailboxChanged && billed && !canChangeBilling"
+            class="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground"
+        >
+            Billing is not changed: its contract keeps the old number of
+            mailboxes until finance changes it.
+        </p>
+
         <div
-            v-if="mode === 'replace'"
+            v-if="mode === 'replace' && billed && canChangeBilling"
             class="flex items-start gap-2 rounded-lg border bg-muted/30 p-3"
         >
             <Checkbox

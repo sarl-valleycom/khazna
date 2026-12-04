@@ -124,7 +124,8 @@ function toggle(category: Category) {
                                 used by the system
                             </span>
                         </div>
-                        <div class="flex gap-2">
+                        <!-- The server refuses to rename or deactivate a category the system relies on. -->
+                        <div v-if="!category.system" class="flex gap-2">
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -133,7 +134,6 @@ function toggle(category: Category) {
                                 Rename
                             </Button>
                             <Button
-                                v-if="!category.system"
                                 variant="ghost"
                                 size="sm"
                                 @click="toggle(category)"
