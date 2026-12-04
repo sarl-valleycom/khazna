@@ -278,6 +278,37 @@ test('a CSV preview separates valid, invalid and duplicate rows', function () {
             ->where('preview.rows.5.phoneDisplay', '021 23 45 67'));
 });
 
+test('a CSV row without a phone is a duplicate when its name is already a client or an earlier row', function () {
+    $this->actingAsRole(Role::Owner);
+    Client::factory()->create(['name' => 'Atlas Travel', 'phone' => null]);
+    $contents = clientCsv(['name', 'phone'], [['ATLAS TRAVEL', ''], ['New Shop', ''], ['new  shop', ''], ['Late Comer', '']]);
+
+    $token = importToken((string) $this->post(route('clients.import.preview'), ['file' => clientCsvFile($contents)])->headers->get('Location'));
+
+    $this->get(route('clients.import.show', $token))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('preview.validCount', 2)
+            ->where('preview.duplicateCount', 2)
+            ->where('preview.rows.0.reason', 'A client with this name already exists: Atlas Travel.')
+            ->where('preview.rows.2.reason', 'Same name as line 3.'));
+
+    // Added by someone else between the preview and the confirmation.
+    Client::factory()->create(['name' => 'Late Comer', 'phone' => null]);
+
+    $this->post(route('clients.import.confirm'), ['token' => $token])
+        ->assertSessionHas('success', 'Imported 1 client. 1 skipped because the same client was added in the meantime.');
+
+    expect(Client::query()->where('name', 'New Shop')->count())->toBe(1)
+        ->and(Client::query()->where('name', 'Late Comer')->count())->toBe(1)
+        ->and(Client::query()->where('name', 'Atlas Travel')->count())->toBe(1);
+
+    // The same file a second time adds nobody.
+    $again = importToken((string) $this->post(route('clients.import.preview'), ['file' => clientCsvFile($contents)])->headers->get('Location'));
+
+    $this->get(route('clients.import.show', $again))
+        ->assertInertia(fn (Assert $page) => $page->where('preview.validCount', 0));
+});
+
 test('a CSV import needs no phone, like the client form', function () {
     $this->actingAsRole(Role::Owner);
     $contents = clientCsv(

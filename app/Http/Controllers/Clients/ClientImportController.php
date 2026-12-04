@@ -143,7 +143,7 @@ class ClientImportController extends Controller
             : __('Imported :count clients.', ['count' => $result['imported']]);
 
         if ($result['skipped'] > 0) {
-            $message .= ' '.__(':count skipped because the phone number was added in the meantime.', ['count' => $result['skipped']]);
+            $message .= ' '.__(':count skipped because the same client was added in the meantime.', ['count' => $result['skipped']]);
         }
 
         return to_route('clients.index', [], 303)->with('success', $message);

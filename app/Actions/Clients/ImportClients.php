@@ -12,7 +12,7 @@ class ImportClients
     /**
      * Insert the previewed rows in one transaction. A phone that has appeared
      * since the preview (another import, a manual client) is skipped rather than
-     * duplicated. Rows without a phone are always imported.
+     * duplicated, and so is a row without a phone whose name has.
      *
      * @param  list<array{name: string, contact: string|null, phone: string|null, email: string|null, address: string|null, notes: string|null}>  $rows
      * @return array{imported: int, skipped: int}
@@ -20,18 +20,24 @@ class ImportClients
     public function handle(array $rows): array
     {
         return DB::transaction(function () use ($rows): array {
-            $existing = Client::query()
+            $known = array_fill_keys(Client::query()
                 ->whereIn('phone', array_values(array_filter(array_column($rows, 'phone'), 'is_string')))
                 ->pluck('phone')
-                ->all();
-            $known = array_fill_keys($existing, true);
+                ->all(), true);
+            $knownNames = [];
+
+            foreach (Client::query()->whereIn('name', array_column(array_filter($rows, fn (array $row): bool => $row['phone'] === null), 'name'))->pluck('name') as $name) {
+                $knownNames[ParseClientCsv::nameKey($name)] = true;
+            }
+
             $imported = 0;
             $skipped = 0;
 
             foreach ($rows as $row) {
                 $phone = $row['phone'] ?? null;
+                $nameKey = ParseClientCsv::nameKey($row['name']);
 
-                if ($phone !== null && isset($known[$phone])) {
+                if ($phone !== null ? isset($known[$phone]) : isset($knownNames[$nameKey])) {
                     $skipped++;
 
                     continue;
@@ -47,6 +53,7 @@ class ImportClients
                     $known[$phone] = true;
                 }
 
+                $knownNames[$nameKey] = true;
                 $imported++;
             }
 
