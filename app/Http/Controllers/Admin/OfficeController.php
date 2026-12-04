@@ -18,15 +18,28 @@ class OfficeController extends Controller
     {
         $this->authorize('viewAny', Office::class);
 
+        // The table pages and sorts on the server, like every other list: 10, 25 or 50 rows
+        // (10 when none is given, as the table assumes), by name either way.
+        $perPage = in_array($request->integer('per_page', 10), [10, 25, 50], true) ? $request->integer('per_page', 10) : 10;
+        $direction = $request->query('direction') === 'desc' ? 'desc' : 'asc';
+
         $offices = Office::query()
             ->withCount('users')
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Office $office): OfficeRowData => OfficeRowData::fromOffice($office))
-            ->all();
+            ->orderBy('name', $direction)
+            ->orderBy('id')
+            ->paginate($perPage)
+            ->withQueryString();
 
         return Inertia::render('admin/Offices', [
-            'offices' => $offices,
+            'offices' => $offices->getCollection()
+                ->map(fn (Office $office): OfficeRowData => OfficeRowData::fromOffice($office))
+                ->values()
+                ->all(),
+            'total' => $offices->total(),
+            'page' => $offices->currentPage(),
+            'perPage' => $offices->perPage(),
+            'sort' => 'name',
+            'direction' => $direction,
         ]);
     }
 

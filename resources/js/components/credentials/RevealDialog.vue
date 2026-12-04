@@ -19,8 +19,9 @@ import { HttpError, postJson } from '@/lib/http';
 /**
  * Reveals one secret (VLT-09, VLT-11). The value comes from a JSON call, never from page
  * props, so it is never in the history state. It stays on screen for 30 seconds with a copy
- * button, then it is cleared from this component's state. Each refusal says what to do: set
- * up two-factor authentication, confirm the password, or give a reason.
+ * button, then it is cleared from this component's state. On opening it first asks what is
+ * missing (two-factor authentication, a recent password), which logs nothing, and starts on
+ * that step; then the reason when one is needed, then the reveal.
  */
 type Props = {
     credential: App.Data.CredentialData;
@@ -79,17 +80,48 @@ watch(
         }
 
         reason.value = props.handover ? 'handover' : '';
-
-        if (needsReason.value && !props.handover) {
-            step.value = 'reason';
-        } else {
-            void reveal();
-        }
+        void check();
     },
     { immediate: true },
 );
 
 onBeforeUnmount(clear);
+
+/**
+ * What stands in the way, before anything is typed. Only a real reveal goes into the
+ * access log: opening the dialog without 2FA or a recent password records nothing.
+ */
+async function check() {
+    const request = generation;
+    step.value = 'loading';
+
+    try {
+        await postJson(`/credentials/${props.credential.id}/reveal`, {
+            check: true,
+        });
+    } catch (error) {
+        if (request === generation && open.value) {
+            refused(error);
+        }
+
+        return;
+    }
+
+    if (request === generation && open.value) {
+        await proceed();
+    }
+}
+
+/** Two-factor authentication and the password are in order: the reason if one is needed, then the secret. */
+async function proceed() {
+    if (needsReason.value && reason.value.trim() === '') {
+        step.value = 'reason';
+
+        return;
+    }
+
+    await reveal();
+}
 
 async function reveal() {
     const request = generation;
@@ -112,31 +144,36 @@ async function reveal() {
             return;
         }
 
-        if (!(error instanceof HttpError)) {
-            step.value = 'error';
-            message.value = 'Something went wrong. Please try again.';
+        refused(error);
+    }
+}
 
-            return;
-        }
+/** Each refusal says what to do: set up 2FA, confirm the password, or give a reason. */
+function refused(error: unknown) {
+    if (!(error instanceof HttpError)) {
+        step.value = 'error';
+        message.value = 'Something went wrong. Please try again.';
 
-        const code = error.data.code;
+        return;
+    }
 
-        if (error.status === 423 || code === 'password') {
-            step.value = 'password';
-        } else if (code === 'two_factor') {
-            step.value = 'twoFactor';
-            message.value = error.message;
-            link.value =
-                typeof error.data.link === 'string'
-                    ? error.data.link
-                    : '/settings/security';
-        } else if (error.status === 422 || code === 'reason') {
-            step.value = 'reason';
-            reasonError.value = error.message;
-        } else {
-            step.value = 'error';
-            message.value = error.message;
-        }
+    const code = error.data.code;
+
+    if (error.status === 423 || code === 'password') {
+        step.value = 'password';
+    } else if (code === 'two_factor') {
+        step.value = 'twoFactor';
+        message.value = error.message;
+        link.value =
+            typeof error.data.link === 'string'
+                ? error.data.link
+                : '/settings/security';
+    } else if (error.status === 422 || code === 'reason') {
+        step.value = 'reason';
+        reasonError.value = error.message;
+    } else {
+        step.value = 'error';
+        message.value = error.message;
     }
 }
 
@@ -175,7 +212,7 @@ async function confirmPassword() {
         password.value = '';
 
         if (request === generation && open.value) {
-            await reveal();
+            await proceed();
         }
     } catch (error) {
         if (request !== generation) {

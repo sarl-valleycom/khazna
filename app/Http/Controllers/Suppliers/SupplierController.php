@@ -28,16 +28,23 @@ class SupplierController extends Controller
             ->when($term !== '', fn ($query) => $query->where('name', 'like', '%'.addcslashes($term, '\\%_').'%'))
             ->orderBy('name')
             ->get()
-            ->map(fn (Supplier $supplier): array => [
-                'id' => $supplier->id,
-                'name' => $supplier->name,
-                'contact' => $supplier->contact,
-                'phone' => $supplier->phone,
-                'email' => $supplier->email,
-                'notes' => $supplier->notes,
-                'liveContracts' => (int) $supplier->getAttribute('live_contracts_count'),
-                'openDues' => (int) $supplier->getAttribute('open_dues_count'),
-            ])
+            ->map(function (Supplier $supplier): array {
+                $liveContracts = (int) $supplier->getAttribute('live_contracts_count');
+                $openDues = (int) $supplier->getAttribute('open_dues_count');
+
+                return [
+                    'id' => $supplier->id,
+                    'name' => $supplier->name,
+                    'contact' => $supplier->contact,
+                    'phone' => $supplier->phone,
+                    'email' => $supplier->email,
+                    'notes' => $supplier->notes,
+                    'liveContracts' => $liveContracts,
+                    'openDues' => $openDues,
+                    // The same rule destroy() enforces, so the page never offers a delete it refuses.
+                    'inUse' => $liveContracts > 0 || $openDues > 0,
+                ];
+            })
             ->values()
             ->all();
 

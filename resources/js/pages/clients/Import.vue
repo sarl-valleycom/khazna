@@ -140,7 +140,7 @@ const statusLabels: Record<string, string> = {
                         </p>
                         <p class="flex gap-2">
                             <Check class="mt-0.5 size-4 text-success" />
-                            Required columns: name, phone. Optional: contact,
+                            Required column: name. Optional: phone, contact,
                             email, address, notes.
                         </p>
                         <p class="flex gap-2">

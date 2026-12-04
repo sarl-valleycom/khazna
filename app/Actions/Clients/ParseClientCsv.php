@@ -11,7 +11,7 @@ class ParseClientCsv
     /**
      * @return array{
      *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>,
-     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>,
+     *     valid_rows: list<array{name: string, contact: string|null, phone: string|null, email: string|null, address: string|null, notes: string|null}>,
      *     total_count: int,
      *     valid_count: int,
      *     invalid_count: int,
@@ -41,7 +41,8 @@ class ParseClientCsv
         }
 
         $columns = $this->columns($header);
-        $missing = array_diff(['name', 'phone'], array_keys($columns));
+        // Only the name, as in the client form: a missing phone is listed on the Data quality page.
+        $missing = array_diff(['name'], array_keys($columns));
 
         if ($missing !== []) {
             fclose($stream);
@@ -54,6 +55,7 @@ class ParseClientCsv
         $rows = [];
         $validData = [];
         $seenPhones = [];
+        $seenNames = [];
         $line = 1;
 
         while (($record = fgetcsv($stream, 0, $delimiter, '"', '\\')) !== false) {
@@ -84,10 +86,8 @@ class ParseClientCsv
 
             $normalizedPhone = Phone::normalize($phone);
 
-            if ($phone === '') {
-                $errors[] = __('Phone is required.');
-            } elseif ($normalizedPhone === null) {
-                $errors[] = __('Enter a valid Algerian mobile number, for example 0550 12 34 56.');
+            if ($phone !== '' && $normalizedPhone === null) {
+                $errors[] = __('Enter a valid Algerian phone number, for example 0550 12 34 56 or 021 23 45 67.');
             }
 
             if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
@@ -105,12 +105,21 @@ class ParseClientCsv
             $status = $errors === [] ? 'valid' : 'invalid';
             $reason = $errors === [] ? null : implode(' ', $errors);
 
-            if ($status === 'valid' && $normalizedPhone !== null) {
-                if (isset($seenPhones[$normalizedPhone])) {
+            if ($status === 'valid') {
+                if ($normalizedPhone !== null && isset($seenPhones[$normalizedPhone])) {
                     $status = 'duplicate';
                     $reason = (string) __('Same phone as line :line.', ['line' => $seenPhones[$normalizedPhone]]);
+                } elseif ($normalizedPhone === null && isset($seenNames[self::nameKey($name)])) {
+                    // Without a phone, the name is all there is to tell two rows apart.
+                    $status = 'duplicate';
+                    $reason = (string) __('Same name as line :line.', ['line' => $seenNames[self::nameKey($name)]]);
                 } else {
-                    $seenPhones[$normalizedPhone] = $line;
+                    if ($normalizedPhone !== null) {
+                        $seenPhones[$normalizedPhone] = $line;
+                    }
+
+                    $seenNames[self::nameKey($name)] ??= $line;
+
                     $validData[$line] = [
                         'name' => $name,
                         'contact' => $contact === '' ? null : $contact,
@@ -138,6 +147,7 @@ class ParseClientCsv
         }
 
         $this->flagExistingPhones($rows, $validData, $seenPhones);
+        $this->flagExistingNames($rows, $validData);
 
         $validRows = [];
 
@@ -267,7 +277,7 @@ class ParseClientCsv
 
     /**
      * @param  list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>  $rows
-     * @param  array<int, array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>  $validData
+     * @param  array<int, array{name: string, contact: string|null, phone: string|null, email: string|null, address: string|null, notes: string|null}>  $validData
      * @param  array<string, int>  $seenPhones
      */
     private function flagExistingPhones(array &$rows, array &$validData, array $seenPhones): void
@@ -296,7 +306,7 @@ class ParseClientCsv
             $line = $row['line'];
             $data = $validData[$line] ?? null;
 
-            if ($data === null || ! isset($existing[$data['phone']])) {
+            if ($data === null || $data['phone'] === null || ! isset($existing[$data['phone']])) {
                 continue;
             }
 
@@ -304,5 +314,47 @@ class ParseClientCsv
             $rows[$index]['reason'] = (string) __('A client with this phone already exists: :name.', ['name' => $existing[$data['phone']]]);
             unset($validData[$line]);
         }
+    }
+
+    /**
+     * A row without a phone whose name is already a client's: importing the same file twice
+     * must not add those clients again.
+     *
+     * @param  list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>  $rows
+     * @param  array<int, array{name: string, contact: string|null, phone: string|null, email: string|null, address: string|null, notes: string|null}>  $validData
+     */
+    private function flagExistingNames(array &$rows, array &$validData): void
+    {
+        $names = array_values(array_map(fn (array $data): string => $data['name'], array_filter($validData, fn (array $data): bool => $data['phone'] === null)));
+
+        if ($names === []) {
+            return;
+        }
+
+        $existing = [];
+
+        foreach (array_chunk($names, 500) as $chunk) {
+            foreach (Client::withTrashed()->whereIn('name', $chunk)->pluck('name') as $name) {
+                $existing[self::nameKey($name)] ??= $name;
+            }
+        }
+
+        foreach ($rows as $index => $row) {
+            $data = $validData[$row['line']] ?? null;
+
+            if ($row['status'] !== 'valid' || $data === null || $data['phone'] !== null || ! isset($existing[self::nameKey($data['name'])])) {
+                continue;
+            }
+
+            $rows[$index]['status'] = 'duplicate';
+            $rows[$index]['reason'] = (string) __('A client with this name already exists: :name.', ['name' => $existing[self::nameKey($data['name'])]]);
+            unset($validData[$row['line']]);
+        }
+    }
+
+    /** A name as compared for duplicates: case and repeated spaces aside. */
+    public static function nameKey(string $name): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $name)));
     }
 }

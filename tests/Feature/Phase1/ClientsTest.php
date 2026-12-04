@@ -92,10 +92,26 @@ test('an invalid phone number is refused', function () {
 
     $this->post(route('clients.store'), [
         'name' => 'Bad phone',
-        'phone' => '021 23 45 67',
-    ])->assertSessionHasErrors('phone');
+        'phone' => '0190 12 34 56',
+    ])->assertSessionHasErrors(['phone' => 'Enter a valid Algerian phone number, for example 0550 12 34 56 or 021 23 45 67.']);
 
     expect(Client::query()->count())->toBe(0);
+});
+
+test('a client can be saved with a landline as its main phone', function () {
+    $this->actingAsRole(Role::Owner);
+
+    $this->post(route('clients.store'), [
+        'name' => 'Office line',
+        'phone' => '021 23 45 67',
+    ])->assertSessionHasNoErrors();
+
+    $client = Client::query()->where('name', 'Office line')->firstOrFail();
+
+    expect($client->phone)->toBe('21321234567');
+
+    $this->get(route('clients.show', $client))
+        ->assertInertia(fn (Assert $page) => $page->where('client.phoneDisplay', '021 23 45 67'));
 });
 
 test('every role, in any office, creates a client with just a name and a phone', function (Role $role) {
@@ -230,10 +246,11 @@ test('a CSV preview separates valid, invalid and duplicate rows', function () {
         ['name', 'contact', 'phone', 'email', 'address', 'notes'],
         [
             ['Alpha', 'Ali', '0550 11 22 33', 'alpha@test.dz', 'Algiers', ''],
-            ['Bad phone', '', '021 00 00 00', '', '', ''],
+            ['Bad phone', '', '0190 00 00 00', '', '', ''],
             ['Bad email', '', '0770 11 22 33', 'not-an-email', '', ''],
             ['Existing phone', '', '0661 00 00 00', '', '', ''],
             ['Duplicate in file', '', '0550 11 22 33', '', '', ''],
+            ['Landline', '', '021 23 45 67', '', '', ''],
         ],
     );
 
@@ -247,15 +264,81 @@ test('a CSV preview separates valid, invalid and duplicate rows', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('clients/Import')
-            ->where('preview.validCount', 1)
+            ->where('preview.validCount', 2)
             ->where('preview.invalidCount', 2)
             ->where('preview.duplicateCount', 2)
-            ->has('preview.rows', 5)
+            ->has('preview.rows', 6)
             ->where('preview.rows.0.status', 'valid')
             ->where('preview.rows.1.status', 'invalid')
+            ->where('preview.rows.1.reason', 'Enter a valid Algerian phone number, for example 0550 12 34 56 or 021 23 45 67.')
             ->where('preview.rows.2.status', 'invalid')
             ->where('preview.rows.3.status', 'duplicate')
-            ->where('preview.rows.4.status', 'duplicate'));
+            ->where('preview.rows.4.status', 'duplicate')
+            ->where('preview.rows.5.status', 'valid')
+            ->where('preview.rows.5.phoneDisplay', '021 23 45 67'));
+});
+
+test('a CSV row without a phone is a duplicate when its name is already a client or an earlier row', function () {
+    $this->actingAsRole(Role::Owner);
+    Client::factory()->create(['name' => 'Atlas Travel', 'phone' => null]);
+    $contents = clientCsv(['name', 'phone'], [['ATLAS TRAVEL', ''], ['New Shop', ''], ['new  shop', ''], ['Late Comer', '']]);
+
+    $token = importToken((string) $this->post(route('clients.import.preview'), ['file' => clientCsvFile($contents)])->headers->get('Location'));
+
+    $this->get(route('clients.import.show', $token))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('preview.validCount', 2)
+            ->where('preview.duplicateCount', 2)
+            ->where('preview.rows.0.reason', 'A client with this name already exists: Atlas Travel.')
+            ->where('preview.rows.2.reason', 'Same name as line 3.'));
+
+    // Added by someone else between the preview and the confirmation.
+    Client::factory()->create(['name' => 'Late Comer', 'phone' => null]);
+
+    $this->post(route('clients.import.confirm'), ['token' => $token])
+        ->assertSessionHas('success', 'Imported 1 client. 1 skipped because the same client was added in the meantime.');
+
+    expect(Client::query()->where('name', 'New Shop')->count())->toBe(1)
+        ->and(Client::query()->where('name', 'Late Comer')->count())->toBe(1)
+        ->and(Client::query()->where('name', 'Atlas Travel')->count())->toBe(1);
+
+    // The same file a second time adds nobody.
+    $again = importToken((string) $this->post(route('clients.import.preview'), ['file' => clientCsvFile($contents)])->headers->get('Location'));
+
+    $this->get(route('clients.import.show', $again))
+        ->assertInertia(fn (Assert $page) => $page->where('preview.validCount', 0));
+});
+
+test('a CSV import needs no phone, like the client form', function () {
+    $this->actingAsRole(Role::Owner);
+    $contents = clientCsv(
+        ['name', 'phone'],
+        [
+            ['No phone one', ''],
+            ['No phone two', ''],
+            ['Alpha', '0550 11 22 33'],
+        ],
+    );
+
+    $response = $this->post(route('clients.import.preview'), ['file' => clientCsvFile($contents)])->assertStatus(303);
+    $token = importToken((string) $response->headers->get('Location'));
+
+    // Two rows without a phone are two clients, not the same number twice.
+    $this->get(route('clients.import.show', $token))
+        ->assertInertia(fn (Assert $page) => $page->where('preview.validCount', 3)->where('preview.duplicateCount', 0));
+
+    $this->post(route('clients.import.confirm'), ['token' => $token])
+        ->assertSessionHas('success', 'Imported 3 clients.');
+
+    expect(Client::query()->whereNull('phone')->pluck('name')->sort()->values()->all())->toBe(['No phone one', 'No phone two']);
+
+    // A file with no phone column at all is fine too.
+    $response = $this->post(route('clients.import.preview'), ['file' => clientCsvFile("name,email\nBeta,beta@test.dz\n")])
+        ->assertSessionHasNoErrors()
+        ->assertStatus(303);
+
+    $this->get(route('clients.import.show', importToken((string) $response->headers->get('Location'))))
+        ->assertInertia(fn (Assert $page) => $page->where('preview.validCount', 1));
 });
 
 test('confirming an import inserts only the valid rows and consumes the preview', function () {
@@ -301,8 +384,8 @@ test('CSV imports reject bad encodings and missing headers', function () {
     ])->assertSessionHasErrors('file');
 
     $this->post(route('clients.import.preview'), [
-        'file' => clientCsvFile("name,email\nAlpha,alpha@test.dz\n"),
-    ])->assertSessionHasErrors('file');
+        'file' => clientCsvFile("phone,email\n0550 11 22 33,alpha@test.dz\n"),
+    ])->assertSessionHasErrors(['file' => 'The CSV is missing the required column: name.']);
 });
 
 test('a CSV import accepts semicolon delimiters and a UTF-8 BOM', function () {

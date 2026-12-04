@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import AddDeadlineDialog from '@/components/deadlines/AddDeadlineDialog.vue';
 import DismissDeadlineDialog from '@/components/deadlines/DismissDeadlineDialog.vue';
 import HandleDeadlineDialog from '@/components/deadlines/HandleDeadlineDialog.vue';
 import { formatDate } from '@/lib/format';
@@ -11,11 +12,17 @@ type Props = {
     deadline: App.Data.ServiceDeadlineData;
     /** On a service's own page the service and client are already known. */
     showService?: boolean;
+    /** Who may handle it, for correcting the deadline. */
+    users?: Array<{ id: number; name: string }>;
 };
 
-const props = withDefaults(defineProps<Props>(), { showService: true });
+const props = withDefaults(defineProps<Props>(), {
+    showService: true,
+    users: () => [],
+});
 const handling = ref(false);
 const dismissing = ref(false);
+const editing = ref(false);
 
 function when(days: number): string {
     if (days === 0) {
@@ -106,6 +113,9 @@ function when(days: number): string {
             <Button size="sm" variant="outline" @click="handling = true">
                 Handled
             </Button>
+            <Button size="sm" variant="ghost" @click="editing = true">
+                Edit
+            </Button>
             <Button size="sm" variant="ghost" @click="dismissing = true">
                 Dismiss
             </Button>
@@ -115,6 +125,12 @@ function when(days: number): string {
             />
             <DismissDeadlineDialog
                 v-model:open="dismissing"
+                :deadline="props.deadline"
+            />
+            <AddDeadlineDialog
+                v-model:open="editing"
+                :service-id="props.deadline.serviceId"
+                :users="props.users"
                 :deadline="props.deadline"
             />
         </div>

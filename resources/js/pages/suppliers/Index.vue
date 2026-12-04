@@ -24,6 +24,8 @@ type Supplier = {
     notes: string | null;
     liveContracts: number;
     openDues: number;
+    /** Live contracts or open dues: the server refuses to delete it. */
+    inUse: boolean;
 };
 
 type Props = {
@@ -38,6 +40,7 @@ const dialogOpen = ref(false);
 const editing = ref<Supplier | null>(null);
 const confirmOpen = ref(false);
 const target = ref<Supplier | null>(null);
+const deleting = ref(false);
 
 const form = useForm({
     name: '',
@@ -93,13 +96,17 @@ function askDelete(supplier: Supplier) {
 }
 
 function destroy() {
-    if (!target.value) {
+    if (!target.value || deleting.value) {
         return;
     }
 
+    deleting.value = true;
     router.delete(`/suppliers/${target.value.id}`, {
         preserveScroll: true,
-        onFinish: () => (confirmOpen.value = false),
+        onFinish: () => {
+            deleting.value = false;
+            confirmOpen.value = false;
+        },
     });
 }
 </script>
@@ -148,6 +155,9 @@ function destroy() {
                                 }}
                                 · {{ supplier.openDues }} open
                                 {{ supplier.openDues === 1 ? 'due' : 'dues' }}
+                                <template v-if="supplier.inUse">
+                                    · can't be deleted while in use
+                                </template>
                             </p>
                         </div>
                         <div class="flex gap-2">
@@ -159,6 +169,7 @@ function destroy() {
                                 Edit
                             </Button>
                             <Button
+                                v-if="!supplier.inUse"
                                 variant="ghost"
                                 size="sm"
                                 class="text-destructive"
@@ -222,7 +233,7 @@ function destroy() {
         description="A supplier with open dues or live contracts cannot be deleted. History is kept."
         confirm-label="Delete"
         destructive
-        :processing="false"
+        :processing="deleting"
         @confirm="destroy"
     />
 </template>

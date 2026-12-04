@@ -76,7 +76,17 @@ class Monitor extends Model
      */
     public function scopeActive(Builder $query): void
     {
-        $query->where('enabled', true)->whereHas('service', fn ($service) => $service->live()->whereHas('client'));
+        $query->where('enabled', true)->onLiveServices();
+    }
+
+    /**
+     * On a service that runs (not ended) for a client that still exists, enabled or not.
+     *
+     * @param  Builder<Monitor>  $query
+     */
+    public function scopeOnLiveServices(Builder $query): void
+    {
+        $query->whereHas('service', fn ($service) => $service->live()->whereHas('client'));
     }
 
     /** The host it talks to, so two checks never hit the same host at once. */

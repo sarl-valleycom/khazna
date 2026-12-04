@@ -23,9 +23,11 @@ class AuditLogController extends Controller
         $from = $this->date($request->query('from'));
         $to = $this->date($request->query('to'));
         $page = max(1, $request->integer('page', 1));
-        $perPage = in_array($request->integer('per_page', 25), [10, 25, 50], true)
-            ? $request->integer('per_page', 25)
-            : 25;
+        // The table's own choice of 10, 25 or 50 rows; 10 when none is given, as it assumes
+        // (it leaves 10 out of the address, so any other default would ignore that choice).
+        $perPage = in_array($request->integer('per_page', 10), [10, 25, 50], true)
+            ? $request->integer('per_page', 10)
+            : 10;
 
         $query = Activity::query()
             ->with('causer')

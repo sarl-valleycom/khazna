@@ -257,3 +257,53 @@ test('the reveal dialog\'s path: refused for the password, confirmed through For
     CarbonImmutable::setTestNow(now()->addMinutes(15));
     $this->postJson("/credentials/{$credential->id}/reveal")->assertStatus(423);
 });
+
+test('a credential address is a web address: a bare host gets https://, any other scheme is refused', function () {
+    safetyOwner();
+    $client = Client::factory()->create();
+    $fields = ['label' => 'cPanel', 'kind' => 'login', 'owner' => 'us', 'sensitivity' => 'normal', 'secret' => 'Panel-Secret-1'];
+
+    $this->post("/clients/{$client->id}/credentials", [...$fields, 'url' => 'cpanel.example.dz'])->assertSessionHasNoErrors();
+    $this->post("/clients/{$client->id}/credentials", [...$fields, 'url' => 'cpanel.example.dz:2083'])->assertSessionHasNoErrors();
+    $this->post("/clients/{$client->id}/credentials", [...$fields, 'url' => 'http://192.168.1.10:8080/admin'])->assertSessionHasNoErrors();
+
+    expect(Credential::query()->orderBy('id')->pluck('url')->all())
+        ->toBe(['https://cpanel.example.dz', 'https://cpanel.example.dz:2083', 'http://192.168.1.10:8080/admin']);
+
+    foreach (['javascript:alert(document.domain)', 'JavaScript://%0aalert(1)', 'data:text/html,<script>alert(1)</script>', 'ftp://files.example.dz'] as $url) {
+        $this->post("/clients/{$client->id}/credentials", [...$fields, 'url' => $url])
+            ->assertSessionHasErrors(['url' => 'Enter a web address that starts with http:// or https://, like https://cpanel.example.dz.']);
+    }
+
+    // Editing goes through the same rule.
+    $credential = Credential::query()->firstOrFail();
+    $this->patch("/credentials/{$credential->id}", [...$fields, 'secret' => null, 'url' => 'javascript:alert(1)'])->assertSessionHasErrors('url');
+
+    expect(Credential::query()->count())->toBe(3)
+        ->and($credential->refresh()->url)->toBe('https://cpanel.example.dz');
+});
+
+test('the reveal dialog\'s first check says what is missing, and logs and reveals nothing', function () {
+    $tech = test()->actingAsRole(Role::Technical, ['vault_access' => true]);
+    $credential = Credential::factory()->secret('Checked-Not-Shown')->create();
+    $check = fn () => $this->postJson("/credentials/{$credential->id}/reveal", ['check' => true]);
+
+    // No two-factor authentication: said straight away, with where to set it up.
+    $check()->assertForbidden()->assertJson(['code' => 'two_factor', 'link' => '/settings/security'])->assertJsonMissingPath('value');
+
+    $tech->forceFill([
+        'two_factor_secret' => encrypt('secret'),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
+        'two_factor_confirmed_at' => now(),
+    ])->save();
+    $check()->assertStatus(423)->assertJson(['code' => 'password']);
+
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
+    $check()->assertOk()->assertExactJson(['ready' => true]);
+
+    expect(CredentialAccessLog::query()->count())->toBe(0);
+
+    // The reveal itself is logged as before.
+    $this->postJson("/credentials/{$credential->id}/reveal")->assertOk()->assertJson(['value' => 'Checked-Not-Shown']);
+    expect(CredentialAccessLog::query()->pluck('action')->all())->toBe([CredentialAction::Revealed]);
+});

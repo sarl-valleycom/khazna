@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue';
+import { computed, nextTick, ref, watchEffect } from 'vue';
 import {
     Head,
     Link,
@@ -48,6 +48,7 @@ import MoneyText from '@/components/kit/MoneyText.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
 import PeriodPdfDialog from '@/components/kit/PeriodPdfDialog.vue';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { toastOnFailure } from '@/lib/visits';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Clients', href: '/clients' }] },
@@ -162,6 +163,30 @@ function show(value: Tab) {
     window.history.replaceState(window.history.state, '', url);
 }
 
+// Arrow keys, Home and End move between the tabs, as in any tab list: only the
+// selected tab is in the Tab order.
+function onTabKey(event: KeyboardEvent) {
+    const values = tabs.value.map((item) => item.value);
+    const current = values.indexOf(tab.value);
+    const moves: Record<string, number | undefined> = {
+        ArrowRight: (current + 1) % values.length,
+        ArrowLeft: (current - 1 + values.length) % values.length,
+        Home: 0,
+        End: values.length - 1,
+    };
+    const next = moves[event.key];
+
+    if (next === undefined) {
+        return;
+    }
+
+    event.preventDefault();
+    show(values[next]);
+    nextTick(() =>
+        document.getElementById(`client-tab-${values[next]}`)?.focus(),
+    );
+}
+
 const warnings = computed(() =>
     props.notes.filter((note) => note.kind === 'warning'),
 );
@@ -207,34 +232,79 @@ function openPastPayments(contract: App.Data.ContractData) {
     pastPaymentsOpen.value = true;
 }
 
-const leaving = ref<App.Data.ContactData | null>(null);
-const leaveOpen = ref(false);
+// The one-click actions of this page (done, left, remove) each ask first, then
+// post. A refusal shows as a toast, and the button waits for the answer.
+type Confirmation = {
+    title: string;
+    description: string;
+    confirmLabel: string;
+    destructive: boolean;
+    method: 'post' | 'delete';
+    url: string;
+};
 
-function confirmLeft() {
-    if (!leaving.value) {
+const confirmation = ref<Confirmation | null>(null);
+const confirmOpen = ref(false);
+const confirming = ref(false);
+
+function ask(next: Confirmation) {
+    confirmation.value = next;
+    confirmOpen.value = true;
+}
+
+function confirmAction() {
+    const action = confirmation.value;
+
+    if (!action || confirming.value) {
         return;
     }
 
-    router.post(
-        `/clients/${props.client.id}/contacts/${leaving.value.id}/left`,
-        {},
-        {
-            preserveScroll: true,
-            onSuccess: () => (leaveOpen.value = false),
+    // Set before the visit starts, so a double click cannot send it twice.
+    confirming.value = true;
+
+    router.visit(action.url, {
+        method: action.method,
+        preserveScroll: true,
+        ...toastOnFailure(),
+        onFinish: () => {
+            confirming.value = false;
+            confirmOpen.value = false;
         },
-    );
+    });
+}
+
+function markLeft(contact: App.Data.ContactData) {
+    ask({
+        title: 'Left the company',
+        description: `Mark ${contact.name} as no longer at ${props.client.name}? They stay in the history; reminders and pickers stop using them.`,
+        confirmLabel: 'Mark as left',
+        destructive: false,
+        method: 'post',
+        url: `/clients/${props.client.id}/contacts/${contact.id}/left`,
+    });
 }
 
 function completeFollowUp(followUp: App.Data.InteractionData) {
-    router.post(
-        `/interactions/${followUp.id}/complete`,
-        {},
-        { preserveScroll: true },
-    );
+    ask({
+        title: 'Mark this follow-up as done?',
+        description: `“${followUp.summary}” leaves the follow-up lists. This cannot be undone.`,
+        confirmLabel: 'Mark as done',
+        destructive: false,
+        method: 'post',
+        url: `/interactions/${followUp.id}/complete`,
+    });
 }
 
 function removeNote(note: App.Data.NoteData) {
-    router.delete(`/notes/${note.id}`, { preserveScroll: true });
+    ask({
+        title: 'Remove this warning?',
+        description:
+            'It no longer shows on this client for anyone. This cannot be undone.',
+        confirmLabel: 'Remove',
+        destructive: true,
+        method: 'delete',
+        url: `/notes/${note.id}`,
+    });
 }
 
 const upload = useForm({ file: null as File | null, kind: 'document' });
@@ -248,7 +318,14 @@ function uploadFile() {
 }
 
 function removeFile(file: App.Data.AttachmentData) {
-    router.delete(`/attachments/${file.id}`, { preserveScroll: true });
+    ask({
+        title: 'Remove this file?',
+        description: `Remove ${file.name} from this client? It is no longer listed or downloadable here.`,
+        confirmLabel: 'Remove',
+        destructive: true,
+        method: 'delete',
+        url: `/attachments/${file.id}`,
+    });
 }
 
 function size(bytes: number): string {
@@ -394,634 +471,673 @@ const recurring = (contract: App.Data.ContractData) =>
             </Button>
         </div>
 
-        <nav
+        <div
+            role="tablist"
             class="flex gap-1 overflow-x-auto border-b"
             aria-label="Client sections"
+            @keydown="onTabKey"
         >
             <button
                 v-for="item in tabs"
+                :id="`client-tab-${item.value}`"
                 :key="item.value"
                 type="button"
+                role="tab"
                 class="-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors"
                 :class="
                     tab === item.value
                         ? 'border-primary font-medium text-foreground'
                         : 'border-transparent text-muted-foreground hover:text-foreground'
                 "
-                :aria-current="tab === item.value ? 'page' : undefined"
+                :aria-selected="tab === item.value"
+                :aria-controls="`client-panel-${item.value}`"
+                :tabindex="tab === item.value ? 0 : -1"
                 @click="show(item.value)"
             >
                 {{ item.label }}
             </button>
-        </nav>
+        </div>
 
+        <!-- One panel, for the selected tab; the same gap as the page keeps the look. -->
         <div
-            v-if="
-                props.client.abilities.annotate &&
-                (tab === 'overview' || tab === 'timeline')
-            "
-            class="flex flex-wrap gap-2"
+            :id="`client-panel-${tab}`"
+            role="tabpanel"
+            :aria-labelledby="`client-tab-${tab}`"
+            class="flex flex-col gap-4"
         >
-            <Button size="sm" variant="outline" @click="logInteraction('call')"
-                ><Phone class="mr-1 size-4" /> Called</Button
+            <div
+                v-if="
+                    props.client.abilities.annotate &&
+                    (tab === 'overview' || tab === 'timeline')
+                "
+                class="flex flex-wrap gap-2"
             >
-            <Button
-                size="sm"
-                variant="outline"
-                @click="logInteraction('whatsapp')"
-                ><MessageCircle class="mr-1 size-4" /> WhatsApp</Button
-            >
-            <Button
-                size="sm"
-                variant="outline"
-                @click="logInteraction('meeting')"
-                ><Users class="mr-1 size-4" /> Meeting</Button
-            >
-            <Button size="sm" variant="outline" @click="addNote('note')"
-                ><StickyNote class="mr-1 size-4" /> Note</Button
-            >
-            <Button size="sm" variant="outline" @click="addNote('decision')"
-                ><Check class="mr-1 size-4" /> Decision</Button
-            >
-            <Button size="sm" variant="outline" @click="addNote('warning')"
-                ><AlertTriangle class="mr-1 size-4" /> Warning</Button
-            >
-            <Button size="sm" variant="outline" @click="pastEventOpen = true"
-                ><History class="mr-1 size-4" /> Past event</Button
-            >
-        </div>
+                <Button
+                    size="sm"
+                    variant="outline"
+                    @click="logInteraction('call')"
+                    ><Phone class="mr-1 size-4" /> Called</Button
+                >
+                <Button
+                    size="sm"
+                    variant="outline"
+                    @click="logInteraction('whatsapp')"
+                    ><MessageCircle class="mr-1 size-4" /> WhatsApp</Button
+                >
+                <Button
+                    size="sm"
+                    variant="outline"
+                    @click="logInteraction('meeting')"
+                    ><Users class="mr-1 size-4" /> Meeting</Button
+                >
+                <Button size="sm" variant="outline" @click="addNote('note')"
+                    ><StickyNote class="mr-1 size-4" /> Note</Button
+                >
+                <Button size="sm" variant="outline" @click="addNote('decision')"
+                    ><Check class="mr-1 size-4" /> Decision</Button
+                >
+                <Button size="sm" variant="outline" @click="addNote('warning')"
+                    ><AlertTriangle class="mr-1 size-4" /> Warning</Button
+                >
+                <Button
+                    size="sm"
+                    variant="outline"
+                    @click="pastEventOpen = true"
+                    ><History class="mr-1 size-4" /> Past event</Button
+                >
+            </div>
 
-        <!-- Overview -->
-        <div v-if="tab === 'overview'" class="grid gap-4 lg:grid-cols-3">
-            <div class="space-y-4 lg:col-span-2">
-                <Card v-if="props.followUps.length > 0">
-                    <CardHeader
-                        ><CardTitle>Open follow-ups</CardTitle></CardHeader
-                    >
-                    <CardContent class="p-0">
-                        <div class="divide-y">
-                            <div
-                                v-for="followUp in props.followUps"
-                                :key="followUp.id"
-                                class="flex items-center justify-between gap-3 p-3"
-                            >
-                                <div class="min-w-0 text-sm">
-                                    <p
-                                        :class="
-                                            followUp.followUpOverdue
-                                                ? 'font-medium text-destructive'
-                                                : 'font-medium'
-                                        "
-                                    >
-                                        {{
-                                            followUp.followUpOn
-                                                ? formatDate(
-                                                      followUp.followUpOn,
-                                                  )
-                                                : ''
-                                        }}
-                                        <span
-                                            class="font-normal text-muted-foreground"
-                                            >·
-                                            {{
-                                                followUp.followUpUserName
-                                            }}</span
+            <!-- Overview -->
+            <div v-if="tab === 'overview'" class="grid gap-4 lg:grid-cols-3">
+                <div class="space-y-4 lg:col-span-2">
+                    <Card v-if="props.followUps.length > 0">
+                        <CardHeader
+                            ><CardTitle>Open follow-ups</CardTitle></CardHeader
+                        >
+                        <CardContent class="p-0">
+                            <div class="divide-y">
+                                <div
+                                    v-for="followUp in props.followUps"
+                                    :key="followUp.id"
+                                    class="flex items-center justify-between gap-3 p-3"
+                                >
+                                    <div class="min-w-0 text-sm">
+                                        <p
+                                            :class="
+                                                followUp.followUpOverdue
+                                                    ? 'font-medium text-destructive'
+                                                    : 'font-medium'
+                                            "
                                         >
-                                    </p>
-                                    <p class="truncate text-muted-foreground">
-                                        {{ followUp.channelLabel }}:
-                                        {{ followUp.summary }}
-                                    </p>
+                                            {{
+                                                followUp.followUpOn
+                                                    ? formatDate(
+                                                          followUp.followUpOn,
+                                                      )
+                                                    : ''
+                                            }}
+                                            <span
+                                                class="font-normal text-muted-foreground"
+                                                >·
+                                                {{
+                                                    followUp.followUpUserName
+                                                }}</span
+                                            >
+                                        </p>
+                                        <p
+                                            class="truncate text-muted-foreground"
+                                        >
+                                            {{ followUp.channelLabel }}:
+                                            {{ followUp.summary }}
+                                        </p>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        @click="completeFollowUp(followUp)"
+                                        >Done</Button
+                                    >
                                 </div>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    @click="completeFollowUp(followUp)"
-                                    >Done</Button
-                                >
                             </div>
-                        </div>
-                    </CardContent>
-                </Card>
+                        </CardContent>
+                    </Card>
 
-                <Card>
-                    <CardHeader
-                        class="flex flex-row items-center justify-between"
-                    >
-                        <CardTitle>Key moments</CardTitle>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            @click="show('timeline')"
-                            >Full timeline</Button
+                    <Card>
+                        <CardHeader
+                            class="flex flex-row items-center justify-between"
                         >
-                    </CardHeader>
-                    <CardContent v-if="props.keyMoments.length > 0">
-                        <ol class="space-y-2 border-l pl-4">
-                            <li
-                                v-for="event in props.keyMoments"
-                                :key="event.id"
-                                class="text-sm"
+                            <CardTitle>Key moments</CardTitle>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                @click="show('timeline')"
+                                >Full timeline</Button
                             >
-                                <p>{{ event.summary }}</p>
-                                <p class="text-xs text-muted-foreground">
-                                    {{ event.dateLabel }}
-                                </p>
-                            </li>
-                        </ol>
-                    </CardContent>
-                    <CardContent v-else class="p-0">
-                        <EmptyState
-                            title="No key moments yet"
-                            description="Becoming a client, decisions and past events you add will appear here."
-                        />
-                    </CardContent>
-                </Card>
-
-                <Card v-if="pinnedNotes.length > 0">
-                    <CardHeader><CardTitle>Pinned notes</CardTitle></CardHeader>
-                    <CardContent class="space-y-3">
-                        <div
-                            v-for="note in pinnedNotes"
-                            :key="note.id"
-                            class="rounded-md bg-muted/40 p-3 text-sm"
-                        >
-                            <p class="whitespace-pre-line">{{ note.body }}</p>
-                            <p class="mt-1 text-xs text-muted-foreground">
-                                {{ note.kindLabel }} · {{ note.authorName }} ·
-                                {{ formatDate(note.createdAt) }}
-                                <template v-if="note.edited">
-                                    · edited</template
+                        </CardHeader>
+                        <CardContent v-if="props.keyMoments.length > 0">
+                            <ol class="space-y-2 border-l pl-4">
+                                <li
+                                    v-for="event in props.keyMoments"
+                                    :key="event.id"
+                                    class="text-sm"
                                 >
-                            </p>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
+                                    <p>{{ event.summary }}</p>
+                                    <p class="text-xs text-muted-foreground">
+                                        {{ event.dateLabel }}
+                                    </p>
+                                </li>
+                            </ol>
+                        </CardContent>
+                        <CardContent v-else class="p-0">
+                            <EmptyState
+                                title="No key moments yet"
+                                description="Becoming a client, decisions and past events you add will appear here."
+                            />
+                        </CardContent>
+                    </Card>
 
-            <div class="space-y-4">
-                <Card>
-                    <CardHeader><CardTitle>Details</CardTitle></CardHeader>
-                    <CardContent class="space-y-2 text-sm">
-                        <p
-                            v-if="props.client.phoneDisplay"
-                            class="flex items-center gap-2"
+                    <Card v-if="pinnedNotes.length > 0">
+                        <CardHeader
+                            ><CardTitle>Pinned notes</CardTitle></CardHeader
                         >
-                            <Phone class="size-4 text-muted-foreground" />
-                            {{ props.client.phoneDisplay }}
-                        </p>
-                        <p
-                            v-if="props.client.email"
-                            class="flex items-center gap-2"
-                        >
-                            <Mail class="size-4 text-muted-foreground" />
-                            {{ props.client.email }}
-                        </p>
-                        <p v-if="props.client.website">
-                            {{ props.client.website }}
-                        </p>
-                        <p
-                            v-if="
-                                props.client.address ||
-                                props.client.city ||
-                                props.client.wilaya
-                            "
-                            class="text-muted-foreground"
-                        >
-                            {{
-                                [
-                                    props.client.address,
-                                    props.client.city,
-                                    props.client.wilaya,
-                                ]
-                                    .filter(Boolean)
-                                    .join(', ')
-                            }}
-                        </p>
-                        <p v-if="props.client.industry">
-                            <span class="text-muted-foreground">Industry:</span>
-                            {{ props.client.industry }}
-                        </p>
-                        <p v-if="props.client.sourceLabel">
-                            <span class="text-muted-foreground"
-                                >Came through:</span
+                        <CardContent class="space-y-3">
+                            <div
+                                v-for="note in pinnedNotes"
+                                :key="note.id"
+                                class="rounded-md bg-muted/40 p-3 text-sm"
                             >
-                            {{ props.client.sourceLabel }}
-                            <template v-if="props.client.referredBy">
-                                (<Link
-                                    :href="`/clients/${props.client.referredBy.id}`"
-                                    class="hover:underline"
-                                    >{{ props.client.referredBy.name }}</Link
-                                >)
-                            </template>
-                        </p>
-                        <template v-if="props.client.legal">
+                                <p class="whitespace-pre-line">
+                                    {{ note.body }}
+                                </p>
+                                <p class="mt-1 text-xs text-muted-foreground">
+                                    {{ note.kindLabel }} ·
+                                    {{ note.authorName }} ·
+                                    {{ formatDate(note.createdAt) }}
+                                    <template v-if="note.edited">
+                                        · edited</template
+                                    >
+                                </p>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+
+                <div class="space-y-4">
+                    <Card>
+                        <CardHeader><CardTitle>Details</CardTitle></CardHeader>
+                        <CardContent class="space-y-2 text-sm">
                             <p
-                                v-for="(value, key) in props.client.legal"
-                                :key="key"
-                                class="font-mono text-xs"
+                                v-if="props.client.phoneDisplay"
+                                class="flex items-center gap-2"
                             >
-                                <template v-if="value"
-                                    >{{ String(key).toUpperCase() }}
-                                    {{ value }}</template
-                                >
+                                <Phone class="size-4 text-muted-foreground" />
+                                {{ props.client.phoneDisplay }}
                             </p>
-                        </template>
-                        <p
-                            v-if="
-                                !props.client.phoneDisplay &&
-                                !props.client.email &&
-                                currentContacts.length === 0
-                            "
-                            class="text-amber-700 dark:text-amber-400"
-                        >
-                            No way to reach this client is recorded yet.
-                        </p>
-                    </CardContent>
-                </Card>
-                <Card v-if="props.client.notes">
-                    <CardHeader><CardTitle>About</CardTitle></CardHeader>
-                    <CardContent class="text-sm whitespace-pre-line">{{
-                        props.client.notes
-                    }}</CardContent>
-                </Card>
-            </div>
-        </div>
-
-        <!-- Timeline -->
-        <ClientTimeline
-            v-if="tab === 'timeline'"
-            :client-id="props.client.id"
-            :categories="props.eventCategories"
-            :pinned="props.pinnedEvents"
-        />
-
-        <!-- Billing -->
-        <ClientServices
-            v-if="tab === 'services' && props.services"
-            :client-id="props.client.id"
-            :services="props.services"
-            :form="props.serviceForm"
-        />
-
-        <div v-if="tab === 'billing' && props.billing" class="space-y-4">
-            <Card>
-                <CardHeader><CardTitle>Contracts</CardTitle></CardHeader>
-                <CardContent
-                    v-if="props.billing.contracts.length > 0"
-                    class="p-0"
-                >
-                    <div class="divide-y">
-                        <div
-                            v-for="contract in props.billing.contracts"
-                            :key="contract.id"
-                            class="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                            <Link
-                                :href="`/contracts/${contract.id}`"
-                                class="hover:underline"
+                            <p
+                                v-if="props.client.email"
+                                class="flex items-center gap-2"
                             >
-                                <p class="font-medium">
-                                    {{ contract.typeLabel }} ·
-                                    {{ contract.cycleLabel }} ·
-                                    {{ formatDate(contract.startsOn) }}
-                                </p>
-                                <p class="text-xs text-muted-foreground">
-                                    {{ contract.statusLabel
-                                    }}<template v-if="contract.endsOn">
-                                        · ends
-                                        {{
-                                            formatDate(contract.endsOn)
-                                        }}</template
+                                <Mail class="size-4 text-muted-foreground" />
+                                {{ props.client.email }}
+                            </p>
+                            <p v-if="props.client.website">
+                                {{ props.client.website }}
+                            </p>
+                            <p
+                                v-if="
+                                    props.client.address ||
+                                    props.client.city ||
+                                    props.client.wilaya
+                                "
+                                class="text-muted-foreground"
+                            >
+                                {{
+                                    [
+                                        props.client.address,
+                                        props.client.city,
+                                        props.client.wilaya,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(', ')
+                                }}
+                            </p>
+                            <p v-if="props.client.industry">
+                                <span class="text-muted-foreground"
+                                    >Industry:</span
+                                >
+                                {{ props.client.industry }}
+                            </p>
+                            <p v-if="props.client.sourceLabel">
+                                <span class="text-muted-foreground"
+                                    >Came through:</span
+                                >
+                                {{ props.client.sourceLabel }}
+                                <template v-if="props.client.referredBy">
+                                    (<Link
+                                        :href="`/clients/${props.client.referredBy.id}`"
+                                        class="hover:underline"
+                                        >{{
+                                            props.client.referredBy.name
+                                        }}</Link
+                                    >)
+                                </template>
+                            </p>
+                            <template v-if="props.client.legal">
+                                <p
+                                    v-for="(value, key) in props.client.legal"
+                                    :key="key"
+                                    class="font-mono text-xs"
+                                >
+                                    <template v-if="value"
+                                        >{{ String(key).toUpperCase() }}
+                                        {{ value }}</template
                                     >
                                 </p>
-                            </Link>
-                            <div class="flex items-center gap-3">
-                                <MoneyText
-                                    :cents="contract.amountCents"
-                                    :symbol="symbol"
-                                    :direction="contract.direction"
-                                />
-                                <Button
-                                    v-if="
-                                        props.billing.canImportHistory &&
-                                        recurring(contract)
-                                    "
-                                    size="sm"
-                                    variant="outline"
-                                    @click="openPastPayments(contract)"
-                                >
-                                    Payments before Khazna
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                </CardContent>
-                <CardContent v-else class="p-0">
-                    <EmptyState
-                        title="No contracts yet"
-                        description="Contracts for this client will appear here."
-                    />
-                </CardContent>
-            </Card>
+                            </template>
+                            <p
+                                v-if="
+                                    !props.client.phoneDisplay &&
+                                    !props.client.email &&
+                                    currentContacts.length === 0
+                                "
+                                class="text-amber-700 dark:text-amber-400"
+                            >
+                                No way to reach this client is recorded yet.
+                            </p>
+                        </CardContent>
+                    </Card>
+                    <Card v-if="props.client.notes">
+                        <CardHeader><CardTitle>About</CardTitle></CardHeader>
+                        <CardContent class="text-sm whitespace-pre-line">{{
+                            props.client.notes
+                        }}</CardContent>
+                    </Card>
+                </div>
+            </div>
 
-            <div class="grid gap-4 lg:grid-cols-2">
+            <!-- Timeline -->
+            <ClientTimeline
+                v-if="tab === 'timeline'"
+                :client-id="props.client.id"
+                :categories="props.eventCategories"
+                :pinned="props.pinnedEvents"
+            />
+
+            <!-- Billing -->
+            <ClientServices
+                v-if="tab === 'services' && props.services"
+                :client-id="props.client.id"
+                :services="props.services"
+                :form="props.serviceForm"
+            />
+
+            <div v-if="tab === 'billing' && props.billing" class="space-y-4">
                 <Card>
-                    <CardHeader
-                        class="flex flex-row items-center justify-between"
-                    >
-                        <CardTitle>Open dues</CardTitle>
-                        <Button
-                            v-if="props.billing.canCreateDue"
-                            variant="outline"
-                            size="sm"
-                            @click="manualDueOpen = true"
-                        >
-                            <Plus class="mr-1 size-4" /> Add due
-                        </Button>
-                    </CardHeader>
+                    <CardHeader><CardTitle>Contracts</CardTitle></CardHeader>
                     <CardContent
-                        v-if="props.billing.openDues.length > 0"
+                        v-if="props.billing.contracts.length > 0"
                         class="p-0"
                     >
                         <div class="divide-y">
-                            <DueRow
-                                v-for="due in props.billing.openDues"
-                                :key="due.id"
-                                :due="due"
-                                :symbol="symbol"
-                            />
-                        </div>
-                    </CardContent>
-                    <CardContent v-else class="p-0">
-                        <EmptyState
-                            title="No open dues"
-                            description="Unpaid and partly paid dues will appear here."
-                        />
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Payment history</CardTitle>
-                        <p
-                            v-if="page.props.auth.user?.officeId"
-                            class="text-xs text-muted-foreground"
-                        >
-                            Only payments into your office's accounts are
-                            listed.
-                        </p>
-                    </CardHeader>
-                    <CardContent
-                        v-if="props.billing.payments.length > 0"
-                        class="p-0"
-                    >
-                        <div class="divide-y">
-                            <PaymentHistoryItem
-                                v-for="payment in props.billing.payments"
-                                :key="payment.id"
-                                :payment="payment"
-                                :symbol="symbol"
-                            />
-                        </div>
-                    </CardContent>
-                    <CardContent v-else class="p-0">
-                        <EmptyState
-                            title="No payments yet"
-                            description="Recorded payments will appear here."
-                        />
-                    </CardContent>
-                </Card>
-            </div>
-        </div>
-
-        <!-- Contacts -->
-        <div v-if="tab === 'contacts'" class="space-y-4">
-            <div v-if="props.client.abilities.update" class="flex justify-end">
-                <Button @click="editContact(null)"
-                    ><Plus class="mr-1 size-4" /> New contact</Button
-                >
-            </div>
-            <Card>
-                <CardContent v-if="currentContacts.length > 0" class="p-0">
-                    <div class="divide-y">
-                        <div
-                            v-for="contact in currentContacts"
-                            :key="contact.id"
-                            class="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between"
-                        >
-                            <div class="min-w-0 text-sm">
-                                <p class="font-medium">
-                                    {{ contact.name }}
-                                    <span
-                                        v-if="contact.jobTitle"
-                                        class="font-normal text-muted-foreground"
-                                        >· {{ contact.jobTitle }}</span
-                                    >
-                                </p>
-                                <p class="mt-1 flex flex-wrap gap-1">
-                                    <span
-                                        v-if="contact.isPrimary"
-                                        class="rounded bg-primary/10 px-1.5 text-xs text-primary"
-                                        >Main</span
-                                    >
-                                    <span
-                                        v-if="contact.isBilling"
-                                        class="rounded bg-muted px-1.5 text-xs"
-                                        >Billing</span
-                                    >
-                                    <span
-                                        v-if="contact.isTechnical"
-                                        class="rounded bg-muted px-1.5 text-xs"
-                                        >Technical</span
-                                    >
-                                    <span
-                                        v-if="contact.isDecisionMaker"
-                                        class="rounded bg-muted px-1.5 text-xs"
-                                        >Decides</span
-                                    >
-                                </p>
-                                <p v-if="contact.phoneDisplay" class="mt-1">
-                                    {{ contact.phoneDisplay }}
-                                    <a
-                                        v-if="
-                                            contact.phoneIsWhatsapp &&
-                                            contact.phone
-                                        "
-                                        :href="`https://wa.me/${contact.phone}`"
-                                        target="_blank"
-                                        rel="noopener"
-                                        class="ml-1 text-xs text-emerald-700 hover:underline dark:text-emerald-400"
-                                        >WhatsApp</a
-                                    >
-                                </p>
-                                <p
-                                    v-if="contact.email"
-                                    class="text-muted-foreground"
-                                >
-                                    {{ contact.email }}
-                                </p>
-                                <p
-                                    v-if="contact.notes"
-                                    class="mt-1 whitespace-pre-line text-muted-foreground"
-                                >
-                                    {{ contact.notes }}
-                                </p>
-                            </div>
                             <div
-                                v-if="props.client.abilities.update"
-                                class="flex gap-1"
+                                v-for="contract in props.billing.contracts"
+                                :key="contract.id"
+                                class="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between"
                             >
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    @click="editContact(contact)"
-                                    >Edit</Button
+                                <Link
+                                    :href="`/contracts/${contract.id}`"
+                                    class="hover:underline"
                                 >
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    @click="
-                                        leaving = contact;
-                                        leaveOpen = true;
-                                    "
-                                    >Left</Button
-                                >
-                            </div>
-                        </div>
-                    </div>
-                </CardContent>
-                <CardContent v-else class="p-0">
-                    <EmptyState
-                        title="No contacts yet"
-                        description="Add the people you deal with: the manager, the accountant, the technical person."
-                    />
-                </CardContent>
-            </Card>
-            <Card v-if="formerContacts.length > 0">
-                <CardHeader
-                    ><CardTitle class="text-sm text-muted-foreground"
-                        >No longer there</CardTitle
-                    ></CardHeader
-                >
-                <CardContent class="space-y-1 text-sm text-muted-foreground">
-                    <p v-for="contact in formerContacts" :key="contact.id">
-                        {{ contact.name
-                        }}<template v-if="contact.jobTitle">
-                            · {{ contact.jobTitle }}</template
-                        >
-                        · left
-                        {{ contact.leftOn ? formatDate(contact.leftOn) : '' }}
-                    </p>
-                </CardContent>
-            </Card>
-        </div>
-
-        <!-- Files -->
-        <div v-if="tab === 'files'" class="space-y-4">
-            <Card v-if="props.client.abilities.update">
-                <CardContent
-                    class="flex flex-col gap-3 pt-6 sm:flex-row sm:items-end"
-                >
-                    <div class="flex-1">
-                        <FileInput
-                            v-model="upload.file"
-                            accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
-                            hint="PDF, images or Office documents"
-                            :max-size-mb="20"
-                        />
-                        <p
-                            v-if="upload.errors.file"
-                            class="mt-1 text-sm text-destructive"
-                        >
-                            {{ upload.errors.file }}
-                        </p>
-                    </div>
-                    <select
-                        v-model="upload.kind"
-                        aria-label="Kind of file"
-                        class="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
-                    >
-                        <option
-                            v-for="kind in props.attachmentKinds"
-                            :key="kind.value"
-                            :value="kind.value"
-                        >
-                            {{ kind.label }}
-                        </option>
-                    </select>
-                    <Button
-                        :disabled="!upload.file || upload.processing"
-                        @click="uploadFile"
-                        >Upload</Button
-                    >
-                </CardContent>
-            </Card>
-            <Card>
-                <CardContent v-if="props.attachments.length > 0" class="p-0">
-                    <div class="divide-y">
-                        <div
-                            v-for="file in props.attachments"
-                            :key="file.id"
-                            class="flex items-center justify-between gap-3 p-3"
-                        >
-                            <div
-                                class="flex min-w-0 items-center gap-2 text-sm"
-                            >
-                                <FileText
-                                    class="size-4 shrink-0 text-muted-foreground"
-                                />
-                                <div class="min-w-0">
-                                    <p class="truncate font-medium">
-                                        {{ file.name }}
+                                    <p class="font-medium">
+                                        {{ contract.typeLabel }} ·
+                                        {{ contract.cycleLabel }} ·
+                                        {{ formatDate(contract.startsOn) }}
                                     </p>
                                     <p class="text-xs text-muted-foreground">
-                                        {{ file.kindLabel }} ·
-                                        {{ size(file.sizeBytes) }} ·
-                                        {{ file.uploadedBy }} ·
-                                        {{ formatDateTime(file.uploadedAt) }}
+                                        {{ contract.statusLabel
+                                        }}<template v-if="contract.endsOn">
+                                            · ends
+                                            {{
+                                                formatDate(contract.endsOn)
+                                            }}</template
+                                        >
                                     </p>
+                                </Link>
+                                <div class="flex items-center gap-3">
+                                    <MoneyText
+                                        :cents="contract.amountCents"
+                                        :symbol="symbol"
+                                        :direction="contract.direction"
+                                    />
+                                    <Button
+                                        v-if="
+                                            props.billing.canImportHistory &&
+                                            recurring(contract)
+                                        "
+                                        size="sm"
+                                        variant="outline"
+                                        @click="openPastPayments(contract)"
+                                    >
+                                        Payments before Khazna
+                                    </Button>
                                 </div>
                             </div>
-                            <div class="flex gap-1">
-                                <Button
-                                    size="icon-sm"
-                                    variant="ghost"
-                                    as-child
-                                    :aria-label="`Download ${file.name}`"
+                        </div>
+                    </CardContent>
+                    <CardContent v-else class="p-0">
+                        <EmptyState
+                            title="No contracts yet"
+                            description="Contracts for this client will appear here."
+                        />
+                    </CardContent>
+                </Card>
+
+                <div class="grid gap-4 lg:grid-cols-2">
+                    <Card>
+                        <CardHeader
+                            class="flex flex-row items-center justify-between"
+                        >
+                            <CardTitle>Open dues</CardTitle>
+                            <Button
+                                v-if="props.billing.canCreateDue"
+                                variant="outline"
+                                size="sm"
+                                @click="manualDueOpen = true"
+                            >
+                                <Plus class="mr-1 size-4" /> Add due
+                            </Button>
+                        </CardHeader>
+                        <CardContent
+                            v-if="props.billing.openDues.length > 0"
+                            class="p-0"
+                        >
+                            <div class="divide-y">
+                                <DueRow
+                                    v-for="due in props.billing.openDues"
+                                    :key="due.id"
+                                    :due="due"
+                                    :symbol="symbol"
+                                />
+                            </div>
+                        </CardContent>
+                        <CardContent v-else class="p-0">
+                            <EmptyState
+                                title="No open dues"
+                                description="Unpaid and partly paid dues will appear here."
+                            />
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Payment history</CardTitle>
+                            <p
+                                v-if="page.props.auth.user?.officeId"
+                                class="text-xs text-muted-foreground"
+                            >
+                                Only payments into your office's accounts are
+                                listed.
+                            </p>
+                        </CardHeader>
+                        <CardContent
+                            v-if="props.billing.payments.length > 0"
+                            class="p-0"
+                        >
+                            <div class="divide-y">
+                                <PaymentHistoryItem
+                                    v-for="payment in props.billing.payments"
+                                    :key="payment.id"
+                                    :payment="payment"
+                                    :symbol="symbol"
+                                />
+                            </div>
+                        </CardContent>
+                        <CardContent v-else class="p-0">
+                            <EmptyState
+                                title="No payments yet"
+                                description="Recorded payments will appear here."
+                            />
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+
+            <!-- Contacts -->
+            <div v-if="tab === 'contacts'" class="space-y-4">
+                <div
+                    v-if="props.client.abilities.update"
+                    class="flex justify-end"
+                >
+                    <Button @click="editContact(null)"
+                        ><Plus class="mr-1 size-4" /> New contact</Button
+                    >
+                </div>
+                <Card>
+                    <CardContent v-if="currentContacts.length > 0" class="p-0">
+                        <div class="divide-y">
+                            <div
+                                v-for="contact in currentContacts"
+                                :key="contact.id"
+                                class="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between"
+                            >
+                                <div class="min-w-0 text-sm">
+                                    <p class="font-medium">
+                                        {{ contact.name }}
+                                        <span
+                                            v-if="contact.jobTitle"
+                                            class="font-normal text-muted-foreground"
+                                            >· {{ contact.jobTitle }}</span
+                                        >
+                                    </p>
+                                    <p class="mt-1 flex flex-wrap gap-1">
+                                        <span
+                                            v-if="contact.isPrimary"
+                                            class="rounded bg-primary/10 px-1.5 text-xs text-primary"
+                                            >Main</span
+                                        >
+                                        <span
+                                            v-if="contact.isBilling"
+                                            class="rounded bg-muted px-1.5 text-xs"
+                                            >Billing</span
+                                        >
+                                        <span
+                                            v-if="contact.isTechnical"
+                                            class="rounded bg-muted px-1.5 text-xs"
+                                            >Technical</span
+                                        >
+                                        <span
+                                            v-if="contact.isDecisionMaker"
+                                            class="rounded bg-muted px-1.5 text-xs"
+                                            >Decides</span
+                                        >
+                                    </p>
+                                    <p v-if="contact.phoneDisplay" class="mt-1">
+                                        {{ contact.phoneDisplay }}
+                                        <a
+                                            v-if="contact.whatsappUrl"
+                                            :href="contact.whatsappUrl"
+                                            target="_blank"
+                                            rel="noopener"
+                                            class="ml-1 text-xs text-emerald-700 hover:underline dark:text-emerald-400"
+                                            >WhatsApp</a
+                                        >
+                                    </p>
+                                    <p
+                                        v-if="contact.email"
+                                        class="text-muted-foreground"
+                                    >
+                                        {{ contact.email }}
+                                    </p>
+                                    <p
+                                        v-if="contact.notes"
+                                        class="mt-1 whitespace-pre-line text-muted-foreground"
+                                    >
+                                        {{ contact.notes }}
+                                    </p>
+                                </div>
+                                <div
+                                    v-if="props.client.abilities.update"
+                                    class="flex gap-1"
                                 >
-                                    <a :href="`/attachments/${file.id}`"
-                                        ><Download class="size-4"
-                                    /></a>
-                                </Button>
-                                <Button
-                                    v-if="file.canDelete"
-                                    size="icon-sm"
-                                    variant="ghost"
-                                    class="text-destructive"
-                                    :aria-label="`Remove ${file.name}`"
-                                    @click="removeFile(file)"
-                                >
-                                    <Trash2 class="size-4" />
-                                </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        @click="editContact(contact)"
+                                        >Edit</Button
+                                    >
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        @click="markLeft(contact)"
+                                        >Left</Button
+                                    >
+                                </div>
                             </div>
                         </div>
-                    </div>
-                </CardContent>
-                <CardContent v-else class="p-0">
-                    <EmptyState
-                        title="No files yet"
-                        description="Signed contracts, specifications, designs: keep them with the client."
-                    />
-                </CardContent>
-            </Card>
-        </div>
+                    </CardContent>
+                    <CardContent v-else class="p-0">
+                        <EmptyState
+                            title="No contacts yet"
+                            description="Add the people you deal with: the manager, the accountant, the technical person."
+                        />
+                    </CardContent>
+                </Card>
+                <Card v-if="formerContacts.length > 0">
+                    <CardHeader
+                        ><CardTitle class="text-sm text-muted-foreground"
+                            >No longer there</CardTitle
+                        ></CardHeader
+                    >
+                    <CardContent
+                        class="space-y-1 text-sm text-muted-foreground"
+                    >
+                        <p v-for="contact in formerContacts" :key="contact.id">
+                            {{ contact.name
+                            }}<template v-if="contact.jobTitle">
+                                · {{ contact.jobTitle }}</template
+                            >
+                            · left
+                            {{
+                                contact.leftOn ? formatDate(contact.leftOn) : ''
+                            }}
+                        </p>
+                    </CardContent>
+                </Card>
+            </div>
 
-        <!-- Credentials (08) -->
-        <CredentialsPanel
-            v-if="tab === 'credentials'"
-            :vault="props.vault"
-            :client-id="props.client.id"
-        />
+            <!-- Files -->
+            <div v-if="tab === 'files'" class="space-y-4">
+                <Card v-if="props.client.abilities.update">
+                    <CardContent
+                        class="flex flex-col gap-3 pt-6 sm:flex-row sm:items-end"
+                    >
+                        <div class="flex-1">
+                            <FileInput
+                                v-model="upload.file"
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+                                hint="PDF, images or Office documents"
+                                :max-size-mb="20"
+                            />
+                            <p
+                                v-if="upload.errors.file"
+                                class="mt-1 text-sm text-destructive"
+                            >
+                                {{ upload.errors.file }}
+                            </p>
+                        </div>
+                        <select
+                            v-model="upload.kind"
+                            aria-label="Kind of file"
+                            class="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
+                        >
+                            <option
+                                v-for="kind in props.attachmentKinds"
+                                :key="kind.value"
+                                :value="kind.value"
+                            >
+                                {{ kind.label }}
+                            </option>
+                        </select>
+                        <Button
+                            :disabled="!upload.file || upload.processing"
+                            @click="uploadFile"
+                            >Upload</Button
+                        >
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardContent
+                        v-if="props.attachments.length > 0"
+                        class="p-0"
+                    >
+                        <div class="divide-y">
+                            <div
+                                v-for="file in props.attachments"
+                                :key="file.id"
+                                class="flex items-center justify-between gap-3 p-3"
+                            >
+                                <div
+                                    class="flex min-w-0 items-center gap-2 text-sm"
+                                >
+                                    <FileText
+                                        class="size-4 shrink-0 text-muted-foreground"
+                                    />
+                                    <div class="min-w-0">
+                                        <p class="truncate font-medium">
+                                            {{ file.name }}
+                                        </p>
+                                        <p
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ file.kindLabel }} ·
+                                            {{ size(file.sizeBytes) }} ·
+                                            {{ file.uploadedBy }} ·
+                                            {{
+                                                formatDateTime(file.uploadedAt)
+                                            }}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-1">
+                                    <Button
+                                        size="icon-sm"
+                                        variant="ghost"
+                                        as-child
+                                        :aria-label="`Download ${file.name}`"
+                                    >
+                                        <a :href="`/attachments/${file.id}`"
+                                            ><Download class="size-4"
+                                        /></a>
+                                    </Button>
+                                    <Button
+                                        v-if="file.canDelete"
+                                        size="icon-sm"
+                                        variant="ghost"
+                                        class="text-destructive"
+                                        :aria-label="`Remove ${file.name}`"
+                                        @click="removeFile(file)"
+                                    >
+                                        <Trash2 class="size-4" />
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </CardContent>
+                    <CardContent v-else class="p-0">
+                        <EmptyState
+                            title="No files yet"
+                            description="Signed contracts, specifications, designs: keep them with the client."
+                        />
+                    </CardContent>
+                </Card>
+            </div>
+
+            <!-- Credentials (08) -->
+            <CredentialsPanel
+                v-if="tab === 'credentials'"
+                :vault="props.vault"
+                :client-id="props.client.id"
+            />
+        </div>
     </div>
 
     <ClientFormDialog
@@ -1074,10 +1190,12 @@ const recurring = (contract: App.Data.ContractData) =>
         :contract="pastPaymentsContract"
     />
     <ConfirmDialog
-        v-model:open="leaveOpen"
-        title="Left the company"
-        :description="`Mark ${leaving?.name ?? 'this person'} as no longer at ${props.client.name}? They stay in the history; reminders and pickers stop using them.`"
-        confirm-label="Mark as left"
-        @confirm="confirmLeft"
+        v-model:open="confirmOpen"
+        :title="confirmation?.title ?? ''"
+        :description="confirmation?.description"
+        :confirm-label="confirmation?.confirmLabel"
+        :destructive="confirmation?.destructive"
+        :processing="confirming"
+        @confirm="confirmAction"
     />
 </template>

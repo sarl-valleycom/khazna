@@ -4,7 +4,7 @@ import { useForm } from '@inertiajs/vue3';
 import { Label } from '@/components/ui/label';
 import DateInput from '@/components/kit/DateInput.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
-import { toCalendarDate } from '@/lib/format';
+import { formatDate, toCalendarDate } from '@/lib/format';
 
 type Props = {
     due: App.Data.DueRowData;
@@ -40,7 +40,7 @@ function submit() {
     <FormDialog
         v-model:open="open"
         title="Postpone due"
-        :description="`Move ${props.due.kindLabel} from ${props.due.dueOn ?? 'no date'}.`"
+        :description="`Move ${props.due.kindLabel} from ${props.due.dueOn ? formatDate(props.due.dueOn) : 'no date'}.`"
         submit-label="Postpone"
         :processing="form.processing"
         :errors="form.errors"

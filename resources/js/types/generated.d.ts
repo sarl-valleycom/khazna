@@ -109,6 +109,7 @@ declare namespace App {
             clientId: number | null;
             clientName: string;
             amountCents: number;
+            direction: App.Enums.Direction;
             cycleLabel: string;
             startsOn: string;
             endsOn: string | null;
@@ -268,6 +269,7 @@ declare namespace App {
             phone: string | null;
             phoneDisplay: string | null;
             phoneIsWhatsapp: boolean;
+            whatsappUrl: string | null;
             email: string | null;
             preferredLanguage: App.Enums.Language | null;
             notes: string | null;
@@ -639,6 +641,7 @@ declare namespace App {
             }[];
             amountCents: number;
             renewalOn: string;
+            timingLabel: string;
             tab: string;
             state: App.Enums.RenewalState | null;
             stateLabel: string | null;

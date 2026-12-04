@@ -136,7 +136,7 @@ function openEdit(contract: App.Data.ContractData) {
                     <MoneyText
                         :cents="Number(row.amountCents)"
                         :symbol="page.props.settings.currencySymbol"
-                        direction="in"
+                        :direction="row.direction === 'out' ? 'out' : 'in'"
                     />
                 </template>
                 <template v-else-if="column.key === 'starts_on'">

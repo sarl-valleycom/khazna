@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
+import { toast } from 'vue-sonner';
+import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -55,7 +57,12 @@ const errors = computed(
 );
 
 function submit() {
-    form.patch('/settings', { preserveScroll: true });
+    form.patch('/settings', {
+        preserveScroll: true,
+        // The Save button is at the bottom; the field at fault may be out of sight.
+        onError: () =>
+            toast.error('Settings not saved. See the message under the field.'),
+    });
 }
 </script>
 
@@ -92,6 +99,7 @@ function submit() {
                 <p class="text-xs text-muted-foreground">
                     Used by the triage "This week" tab.
                 </p>
+                <InputError :message="form.errors.week_start" />
             </div>
 
             <div class="space-y-2">
@@ -101,6 +109,7 @@ function submit() {
                     v-model="form.currency_label"
                     maxlength="10"
                 />
+                <InputError :message="form.errors.currency_label" />
             </div>
 
             <div class="space-y-2">
@@ -115,6 +124,7 @@ function submit() {
                 <p class="text-xs text-muted-foreground">
                     The day of the following month each salary falls due.
                 </p>
+                <InputError :message="form.errors.salary_due_day" />
             </div>
 
             <div class="space-y-2">
@@ -132,6 +142,9 @@ function submit() {
                     How many days after delivery a milestone falls due. 0 means
                     the day it is delivered.
                 </p>
+                <InputError
+                    :message="form.errors.milestone_payment_term_days"
+                />
             </div>
 
             <div class="space-y-2">
@@ -273,6 +286,7 @@ function submit() {
                 >
                     {{ form.errors.store_target_api_day }}
                 </p>
+                <InputError :message="form.errors.store_target_api_month" />
             </div>
 
             <div class="space-y-2">
@@ -291,6 +305,7 @@ function submit() {
                     A service shows on the unpaid list once its due is this
                     late. Nothing is suspended automatically.
                 </p>
+                <InputError :message="form.errors.suspension_after_days" />
             </div>
 
             <div class="space-y-2">
@@ -307,6 +322,7 @@ function submit() {
                     A new monitor notifies nobody for this many days, so false
                     alarms can be fixed first.
                 </p>
+                <InputError :message="form.errors.monitor_quiet_days" />
             </div>
 
             <Button type="submit" :disabled="form.processing">

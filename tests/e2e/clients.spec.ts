@@ -1,13 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-const email = process.env.E2E_EMAIL;
-const password = process.env.E2E_PASSWORD;
-
-test.skip(
-    !email || !password,
-    'Set E2E_EMAIL and E2E_PASSWORD to run the client import smoke test.',
-);
-
 test('the owner can preview a client CSV import', async ({ page }) => {
     await page.goto('/clients/import');
     await expect(
@@ -32,18 +24,38 @@ test('the owner can preview a client CSV import', async ({ page }) => {
     ).toBeVisible();
 });
 
+test('a new client needs a name and a valid phone number', async ({ page }) => {
+    await page.goto('/clients');
+    await page.getByRole('button', { name: 'New client' }).click();
+    const dialog = page.getByRole('dialog');
+
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByText('The name field is required.')).toBeVisible();
+
+    await dialog
+        .getByLabel('Name', { exact: true })
+        .fill(`E2E Client ${Date.now()}`);
+    await dialog.getByLabel('Main phone (optional)').fill('12345');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(
+        dialog.getByText(/Enter a valid Algerian phone number/),
+    ).toBeVisible();
+});
+
 test('the owner can create a client from the list', async ({ page }) => {
     await page.goto('/clients');
     await page.getByRole('button', { name: 'New client' }).click();
 
     const dialog = page.getByRole('dialog');
     const name = `E2E Client ${Date.now()}`;
-    const phone = `06${String(Date.now()).slice(-8)}`;
 
-    await dialog.getByLabel('Name').fill(name);
-    await dialog.getByLabel('Phone').fill(phone);
+    await dialog.getByLabel('Name', { exact: true }).fill(name);
+    await dialog
+        .getByLabel('Main phone (optional)')
+        .fill(`06${String(Date.now()).slice(-8)}`);
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole('link', { name })).toBeVisible();
+    await expect(page.getByText('Client created.')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 });

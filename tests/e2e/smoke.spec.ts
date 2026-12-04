@@ -1,34 +1,39 @@
 import { expect, test } from '@playwright/test';
+import { emailOf, logIn } from './support/users';
 
-const email = process.env.E2E_EMAIL;
-const password = process.env.E2E_PASSWORD;
+// Starts signed out, so it also proves the login screen works.
+test.use({ storageState: { cookies: [], origins: [] } });
 
-test.skip(
-    !email || !password,
-    'Set E2E_EMAIL and E2E_PASSWORD to run the staging smoke test.',
-);
+test('login then reach Today', async ({ page }) => {
+    await logIn(page, 'owner');
 
-test('login then reach the authenticated app', async ({ page }) => {
-    await page.goto('/login');
-
-    await page.getByRole('tab', { name: 'Email & password' }).click();
-    await page.getByLabel('Email address').fill(email!);
-    await page.getByLabel('Password', { exact: true }).fill(password!);
-    await page.getByRole('button', { name: 'Log in' }).click();
-
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+        /Good (morning|afternoon|evening)/,
+    );
 });
 
-test('the landing page is triage with its tabs', async ({ page }) => {
+test('a wrong password is refused with a message', async ({ page }) => {
     await page.goto('/login');
     await page.getByRole('tab', { name: 'Email & password' }).click();
-    await page.getByLabel('Email address').fill(email!);
-    await page.getByLabel('Password', { exact: true }).fill(password!);
+    await page.getByLabel('Email address').fill(emailOf('owner'));
+    await page.getByLabel('Password', { exact: true }).fill('not-the-password');
     await page.getByRole('button', { name: 'Log in' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Triage' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /Overdue/ })).toBeVisible();
     await expect(
-        page.getByRole('tab', { name: /Needs attention/ }),
+        page.getByText('These credentials do not match our records.'),
     ).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
+});
+
+test('a wrong 4-digit code is refused', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel('4-digit code').pressSequentially('9999');
+
+    await expect(page.getByText('That code is not right.')).toBeVisible();
+});
+
+test('guests are sent to the login screen', async ({ page }) => {
+    await page.goto('/clients');
+
+    await expect(page).toHaveURL(/\/login$/);
 });

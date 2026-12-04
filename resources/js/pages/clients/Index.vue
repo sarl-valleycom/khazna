@@ -58,11 +58,14 @@ const columns = computed<DataTableColumn[]>(() => [
     { key: 'actions', label: '', align: 'right' },
 ]);
 
-const missingOptions: Option[] = [
+// NIFs are only for those who may read them, like on Data quality; the server ignores this filter for anyone else.
+const missingOptions = computed<Option[]>(() => [
     { value: 'phone', label: 'No real phone' },
     { value: 'contacts', label: 'No contact person' },
-    { value: 'nif', label: 'Company without NIF' },
-];
+    ...(props.canEditLegal
+        ? [{ value: 'nif', label: 'Company without NIF' }]
+        : []),
+]);
 
 const createOpen = ref(false);
 const deleting = ref<App.Data.ClientRowData | null>(null);
@@ -119,7 +122,11 @@ const selectClass =
 
         <FilterBar
             :search="props.filters.q"
-            search-placeholder="Name, code, NIF, contact or phone"
+            :search-placeholder="
+                props.canEditLegal
+                    ? 'Name, code, NIF, contact or phone'
+                    : 'Name, code, contact or phone'
+            "
         />
 
         <div class="flex flex-wrap items-center gap-2">

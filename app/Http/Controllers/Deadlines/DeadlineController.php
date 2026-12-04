@@ -18,6 +18,7 @@ use App\Support\AlgerianDate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -75,6 +76,11 @@ class DeadlineController extends Controller
     public function store(Request $request, Service $service, SaveDeadline $save): RedirectResponse
     {
         $this->authorize('update', $service);
+
+        // Ending a service closes its deadlines (07.2): a new one would never be told or listed.
+        if (! $service->status->isLive()) {
+            throw ValidationException::withMessages(['kind' => __('This service has ended: it has no deadlines to keep.')]);
+        }
 
         $data = $request->validate([
             'kind' => ['required', Rule::enum(DeadlineKind::class)],

@@ -32,8 +32,12 @@ class UpdateService
     ) {}
 
     /**
+     * After a new mailbox count, says which subscriptions bill it ("amended") and which still
+     * bill the old count ("unchanged": not asked, not this person's to change, or no single
+     * line to follow), so the person is told.
+     *
      * @param  array<string, mixed>  $attributes  From ServiceAttributes.
-     * @return list<int> The contracts whose billed quantity followed the new mailbox count.
+     * @return array{amended: list<int>, unchanged: list<int>}
      */
     public function handle(User $actor, Service $service, array $attributes, bool $syncBilling = true): array
     {
@@ -62,9 +66,9 @@ class UpdateService
             $previous = $changes['mailbox_count'][0] ?? null;
             $count = $changes['mailbox_count'][1] ?? null;
 
-            return $syncBilling && is_int($count) && $service->kind === ServiceKind::Email
-                ? $this->billMailboxes($actor, $service, is_int($previous) ? $previous : null, $count)
-                : [];
+            return is_int($count) && $service->kind === ServiceKind::Email
+                ? $this->billMailboxes($actor, $service, is_int($previous) ? $previous : null, $count, $syncBilling)
+                : ['amended' => [], 'unchanged' => []];
         });
     }
 
@@ -74,11 +78,12 @@ class UpdateService
      * has several lines for the service (say a setup fee and the mailboxes), only the one that
      * was billing the old count follows.
      *
-     * @return list<int>
+     * @return array{amended: list<int>, unchanged: list<int>}
      */
-    private function billMailboxes(User $actor, Service $service, ?int $previous, int $count): array
+    private function billMailboxes(User $actor, Service $service, ?int $previous, int $count, bool $syncBilling): array
     {
         $amended = [];
+        $unchanged = [];
         $contracts = Contract::query()
             ->where('client_id', $service->client_id)
             ->whereIn('status', [ContractStatus::Active->value, ContractStatus::Paused->value])
@@ -89,7 +94,9 @@ class UpdateService
             ->get();
 
         foreach ($contracts as $contract) {
-            if (! $actor->can('update', $contract)) {
+            if (! $syncBilling || ! $actor->can('update', $contract)) {
+                $unchanged[] = $contract->id;
+
                 continue;
             }
 
@@ -98,6 +105,8 @@ class UpdateService
             $follows = $linked->count() === 1 ? $linked : $linked->filter(fn (ContractItem $item): bool => $item->quantity === $previous);
 
             if ($follows->count() !== 1) {
+                $unchanged[] = $contract->id;
+
                 continue;
             }
 
@@ -121,7 +130,7 @@ class UpdateService
             }
         }
 
-        return $amended;
+        return ['amended' => $amended, 'unchanged' => $unchanged];
     }
 
     /**

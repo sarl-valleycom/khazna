@@ -2,6 +2,7 @@
 
 namespace App\Actions\Clients;
 
+use App\Enums\ClientSource;
 use App\Enums\DatePrecision;
 use App\Models\Client;
 use App\Support\Phone;
@@ -45,6 +46,12 @@ final class ClientAttributes
             if (array_key_exists($field, $validated)) {
                 $attributes[$field] = $validated[$field] === '' ? null : $validated[$field];
             }
+        }
+
+        // Only a referral has a referrer: another source drops the one chosen before, so the
+        // page does not say "Came through: Website (<old referrer>)".
+        if (array_key_exists('source', $attributes) && $attributes['source'] !== ClientSource::Referral->value) {
+            $attributes['referred_by_client_id'] = null;
         }
 
         if (array_key_exists('client_since', $validated)) {

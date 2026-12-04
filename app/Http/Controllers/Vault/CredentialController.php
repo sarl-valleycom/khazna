@@ -85,21 +85,36 @@ class CredentialController extends Controller
         $user = $this->actor($request);
         $reason = $request->input('reason');
 
+        // "check" only asks what is missing before a reveal (two-factor authentication, the
+        // password): nothing is revealed, so nothing goes into the access log.
+        if ($request->boolean('check')) {
+            $blocker = $reveal->blocker($user, $credential, $request->session());
+
+            return $blocker === null
+                ? $this->noStore(response()->json(['ready' => true]))
+                : $this->refused(new RevealRefused($blocker));
+        }
+
         try {
             $value = $reveal->handle($user, $credential, is_string($reason) ? mb_substr($reason, 0, 500) : null, $request->session());
         } catch (RevealRefused $refused) {
-            return $this->noStore(response()->json(array_filter([
-                'message' => $refused->getMessage(),
-                'code' => $refused->denial->value,
-                'link' => $refused->link(),
-                'errors' => $refused->status() === 422 ? ['reason' => [$refused->getMessage()]] : null,
-            ], fn (mixed $value): bool => $value !== null), $refused->status()));
+            return $this->refused($refused);
         }
 
         return $this->noStore(response()->json([
             'value' => $value,
             'showSeconds' => (int) config('vault.show_seconds', 30),
         ]));
+    }
+
+    private function refused(RevealRefused $refused): JsonResponse
+    {
+        return $this->noStore(response()->json(array_filter([
+            'message' => $refused->getMessage(),
+            'code' => $refused->denial->value,
+            'link' => $refused->link(),
+            'errors' => $refused->status() === 422 ? ['reason' => [$refused->getMessage()]] : null,
+        ], fn (mixed $value): bool => $value !== null), $refused->status()));
     }
 
     private function noStore(JsonResponse $response): JsonResponse

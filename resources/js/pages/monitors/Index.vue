@@ -25,6 +25,7 @@ type Row = {
     detail: string | null;
     since: string | null;
     target: string;
+    enabled: boolean;
 };
 
 type Props = {
@@ -41,6 +42,7 @@ const tabs = computed<FilterTab[]>(() => [
     { value: 'warning', label: 'Warning', count: props.counts.warning },
     { value: 'up', label: 'Up', count: props.counts.up },
     { value: 'unknown', label: 'Not checked yet', count: props.counts.unknown },
+    { value: 'disabled', label: 'Disabled', count: props.counts.disabled },
 ]);
 
 const badge: Record<string, string> = {
@@ -78,6 +80,7 @@ const badge: Record<string, string> = {
                         v-for="monitor in props.monitors"
                         :key="monitor.id"
                         class="flex items-center justify-between gap-2 px-4 py-3 text-sm"
+                        :class="monitor.enabled ? '' : 'opacity-60'"
                     >
                         <div class="min-w-0">
                             <Link
@@ -107,7 +110,13 @@ const badge: Record<string, string> = {
                                 Since {{ formatDateTime(monitor.since) }}
                             </p>
                         </div>
+                        <span
+                            v-if="!monitor.enabled"
+                            class="shrink-0 text-xs text-muted-foreground"
+                            >Disabled</span
+                        >
                         <StatusBadge
+                            v-else
                             :status="badge[monitor.status] ?? 'pending'"
                             :labels="{
                                 [badge[monitor.status] ?? 'pending']:

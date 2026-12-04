@@ -50,8 +50,22 @@ async function choose(value: Tab, clearErrors: () => void): Promise<void> {
     document.getElementById(value === 'code' ? 'code' : 'email')?.focus();
 }
 
-/** Logs in as soon as the fourth digit is typed. */
-function onCodeInput(processing: boolean, submit: () => void): void {
+/**
+ * Keeps digits only, typed or pasted ("12 34" becomes 1234), and logs in as soon
+ * as the fourth one is there.
+ */
+function onCodeInput(
+    event: Event,
+    processing: boolean,
+    submit: () => void,
+): void {
+    const input = event.target as HTMLInputElement;
+    const digits = input.value.replace(/\D/g, '').slice(0, CODE_LENGTH);
+
+    // The field itself too: the form reads it before Vue renders the change.
+    input.value = digits;
+    code.value = digits;
+
     if (!processing && codeIsComplete()) {
         submit();
     }
@@ -127,13 +141,12 @@ function onCodeInput(processing: boolean, submit: () => void): void {
                 inputmode="numeric"
                 :pattern="`[0-9]{${CODE_LENGTH}}`"
                 title="4 digits"
-                :maxlength="CODE_LENGTH"
                 required
                 autocomplete="off"
                 placeholder="••••"
                 class="h-14 text-center text-3xl tracking-[0.75em]"
                 data-test="login-code"
-                @input="onCodeInput(processing, submit)"
+                @input="onCodeInput($event, processing, submit)"
             />
             <InputError :message="errors.code ?? errors.email" />
             <p class="text-xs text-muted-foreground">

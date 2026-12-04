@@ -54,8 +54,12 @@ class ClientIndexQuery
             'last_interaction_at',
         );
 
+        // NIFs are only for those who may read them: anyone else finding or filtering clients by
+        // one would learn whose it is, or which companies have none.
+        $legal = $viewer?->can('viewLegal', Client::class) === true;
+
         if ($filters->q !== '') {
-            $this->search($query, $filters->q);
+            $this->search($query, $filters->q, $legal);
         }
 
         $query
@@ -67,7 +71,7 @@ class ClientIndexQuery
         match ($filters->missing) {
             'phone' => $this->withoutRealPhone($query),
             'contacts' => $query->whereDoesntHave('contacts', fn (Builder $contacts) => $contacts->whereNull('left_on')),
-            'nif' => $query->where('kind', 'company')->where(fn (Builder $nif) => $nif->whereNull('nif')->orWhere('nif', '')),
+            'nif' => $legal ? $query->where('kind', 'company')->where(fn (Builder $nif) => $nif->whereNull('nif')->orWhere('nif', '')) : null,
             default => null,
         };
 
@@ -100,11 +104,11 @@ class ClientIndexQuery
     }
 
     /**
-     * Name, code, legal name, NIF, or a contact's name or phone.
+     * Name, code, legal name, phone, NIF (when the viewer may read it), or a contact's name or phone.
      *
      * @param  Builder<Client>  $query
      */
-    private function search(Builder $query, string $search): void
+    private function search(Builder $query, string $search, bool $byNif): void
     {
         $term = '%'.addcslashes($search, '\\%_').'%';
         $digits = preg_replace('/\D/', '', $search) ?? '';
@@ -115,7 +119,7 @@ class ClientIndexQuery
             $digits = '';
         }
 
-        $query->where(function (Builder $query) use ($term, $digits): void {
+        $query->where(function (Builder $query) use ($term, $digits, $byNif): void {
             $query->where('clients.name', 'like', $term)
                 ->orWhere('clients.code', 'like', $term)
                 ->orWhere('clients.legal_name', 'like', $term)
@@ -123,7 +127,7 @@ class ClientIndexQuery
 
             if ($digits !== '') {
                 $query->orWhere('clients.phone', 'like', '%'.$digits.'%')
-                    ->orWhere('clients.nif', 'like', '%'.$digits.'%')
+                    ->when($byNif, fn (Builder $query) => $query->orWhere('clients.nif', 'like', '%'.$digits.'%'))
                     ->orWhereHas('contacts', fn (Builder $contacts) => $contacts->where('phone', 'like', '%'.$digits.'%'));
             }
         });

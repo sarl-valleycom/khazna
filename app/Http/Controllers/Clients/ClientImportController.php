@@ -143,7 +143,7 @@ class ClientImportController extends Controller
             : __('Imported :count clients.', ['count' => $result['imported']]);
 
         if ($result['skipped'] > 0) {
-            $message .= ' '.__(':count skipped because the phone number was added in the meantime.', ['count' => $result['skipped']]);
+            $message .= ' '.__(':count skipped because the same client was added in the meantime.', ['count' => $result['skipped']]);
         }
 
         return to_route('clients.index', [], 303)->with('success', $message);
@@ -171,7 +171,7 @@ class ClientImportController extends Controller
     /**
      * @return array{
      *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>,
-     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>,
+     *     valid_rows: list<array{name: string, contact: string|null, phone: string|null, email: string|null, address: string|null, notes: string|null}>,
      *     total_count: int,
      *     valid_count: int,
      *     invalid_count: int,
@@ -188,14 +188,14 @@ class ClientImportController extends Controller
             return null;
         }
 
-        /** @var array{rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>, valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>, total_count: int, valid_count: int, invalid_count: int, duplicate_count: int, user_id: int, file_name: string} $payload */
+        /** @var array{rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>, valid_rows: list<array{name: string, contact: string|null, phone: string|null, email: string|null, address: string|null, notes: string|null}>, total_count: int, valid_count: int, invalid_count: int, duplicate_count: int, user_id: int, file_name: string} $payload */
         return $payload;
     }
 
     /**
      * @param  array{
      *     rows: list<array{line: int, status: string, name: string|null, phone_display: string|null, reason: string|null}>,
-     *     valid_rows: list<array{name: string, contact: string|null, phone: string, email: string|null, address: string|null, notes: string|null}>,
+     *     valid_rows: list<array{name: string, contact: string|null, phone: string|null, email: string|null, address: string|null, notes: string|null}>,
      *     total_count: int,
      *     valid_count: int,
      *     invalid_count: int,

@@ -18,35 +18,44 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const open = ref(false);
-const target = ref<'paused' | 'canceled'>('paused');
+const target = ref<'active' | 'paused' | 'canceled'>('paused');
 const form = useForm({
     status: 'paused',
     reason: '',
     end_services: true,
 });
 
-const asking = computed(() => (target.value === 'paused' ? 'Pause' : 'Cancel'));
+const asking = computed(() => {
+    switch (target.value) {
+        case 'active':
+            return 'Resume';
+        case 'paused':
+            return 'Pause';
+        default:
+            return 'Cancel';
+    }
+});
 
-function ask(status: 'paused' | 'canceled') {
+const description = computed(() => {
+    switch (target.value) {
+        case 'active':
+            return 'Resuming starts billing again from today, and the upcoming dues the pause canceled come back.';
+        case 'paused':
+            return 'Pausing stops new dues. Open future dues are canceled; paid dues are unchanged.';
+        default:
+            return 'Canceling ends the contract. Open future dues are canceled; paid dues are unchanged.';
+    }
+});
+
+// Resuming regenerates dues, so it is confirmed in the same dialog as pause and
+// cancel, which also shows the server's answer when it refuses.
+function ask(status: 'active' | 'paused' | 'canceled') {
     target.value = status;
     form.status = status;
     form.reason = '';
     form.end_services = true;
     form.clearErrors();
     open.value = true;
-}
-
-function resume() {
-    form.status = 'active';
-    form.reason = '';
-    form.clearErrors();
-
-    form.transform((data) => ({ ...data, end_services: false })).patch(
-        `/contracts/${props.contractId}/status`,
-        {
-            preserveScroll: true,
-        },
-    );
 }
 
 function submit() {
@@ -79,7 +88,7 @@ function submit() {
             variant="outline"
             size="sm"
             :disabled="form.processing"
-            @click="resume"
+            @click="ask('active')"
         >
             Resume
         </Button>
@@ -91,24 +100,20 @@ function submit() {
             :disabled="form.processing"
             @click="ask('canceled')"
         >
-            Cancel
+            Cancel contract
         </Button>
     </div>
 
     <FormDialog
         v-model:open="open"
         :title="`${asking} contract`"
-        :description="
-            asking === 'Pause'
-                ? 'Pausing stops new dues. Open future dues are canceled; paid dues are unchanged.'
-                : 'Canceling ends the contract. Open future dues are canceled; paid dues are unchanged.'
-        "
-        :submit-label="asking"
+        :description="description"
+        :submit-label="`${asking} contract`"
         :processing="form.processing"
         :errors="form.errors"
         @submit="submit"
     >
-        <div class="space-y-2">
+        <div v-if="target !== 'active'" class="space-y-2">
             <Label for="contract-status-reason">Reason</Label>
             <textarea
                 id="contract-status-reason"

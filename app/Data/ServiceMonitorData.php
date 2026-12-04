@@ -5,6 +5,7 @@ namespace App\Data;
 use App\Enums\MonitorKind;
 use App\Enums\MonitorStatus;
 use App\Models\Monitor;
+use App\Support\Monitors\Probe;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -53,7 +54,7 @@ class ServiceMonitorData extends Data
             enabled: $monitor->enabled,
             status: $monitor->status,
             statusLabel: $monitor->status->label(),
-            detail: is_string($detail) ? $detail : null,
+            detail: is_string($detail) ? Probe::readable($detail) : null,
             lastCheckedAt: $monitor->last_checked_at?->toIso8601String(),
             lastChangedAt: $monitor->last_changed_at?->toIso8601String(),
             days: $days,

@@ -38,6 +38,40 @@ class PasswordResetTest extends TestCase
         Notification::assertSentTo($user, ResetPassword::class);
     }
 
+    public function test_the_reset_link_answer_does_not_tell_whether_an_email_has_an_account(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+        $message = 'If that email has an account, we have sent a reset link to it.';
+
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => $user->email])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', $message);
+
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => 'nobody@example.com'])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', $message);
+
+        // A second request for the real account is throttled by the broker: still the same answer.
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => $user->email])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', $message);
+
+        $this->postJson(route('password.email'), ['email' => 'nobody@example.com'])
+            ->assertOk()
+            ->assertExactJson(['message' => $message]);
+
+        // Mail still goes only to the real account, once.
+        Notification::assertSentToTimes($user, ResetPassword::class, 1);
+        Notification::assertCount(1);
+    }
+
     public function test_reset_password_screen_can_be_rendered()
     {
         Notification::fake();

@@ -84,6 +84,14 @@ function remove(credential: App.Data.CredentialData) {
     removeOpen.value = true;
 }
 
+/**
+ * Only a web address becomes a link. The server refuses other schemes, but an address saved
+ * before that check could still be javascript: or data:, and must not be clickable.
+ */
+function isWebAddress(url: string | null): url is string {
+    return url !== null && /^https?:\/\//i.test(url);
+}
+
 function plural(count: number): string {
     return count === 1 ? '1 credential' : `${count} credentials`;
 }
@@ -185,7 +193,7 @@ function plural(count: number): string {
                                         credential.username
                                     }}</span>
                                     <a
-                                        v-if="credential.url"
+                                        v-if="isWebAddress(credential.url)"
                                         :href="credential.url"
                                         target="_blank"
                                         rel="noopener noreferrer"
@@ -193,6 +201,11 @@ function plural(count: number): string {
                                         >{{ credential.url
                                         }}<ExternalLink class="size-3 shrink-0"
                                     /></a>
+                                    <span
+                                        v-else-if="credential.url"
+                                        class="max-w-64 truncate"
+                                        >{{ credential.url }}</span
+                                    >
                                     <span
                                         v-if="
                                             props.serviceId === null &&

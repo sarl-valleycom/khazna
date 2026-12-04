@@ -93,7 +93,11 @@ const stateLabel = computed(
 
 const processing = ref(false);
 
-/** The server answered with an error toast: keep the form open to fix it. */
+/**
+ * The server answered with an error toast: keep the form open to fix it. A refused
+ * action comes back as a redirect with a flash error, which Inertia still calls a
+ * success, so every form that resets itself checks this first.
+ */
 function failed(page: Page): boolean {
     return Boolean(
         (page.props as { flash?: { error?: string | null } }).flash?.error,
@@ -114,9 +118,11 @@ const showBreak = ref(false);
 function startBreak() {
     breakForm.post('/work/break', {
         preserveScroll: true,
-        onSuccess: () => {
-            breakForm.reset();
-            showBreak.value = false;
+        onSuccess: (page) => {
+            if (!failed(page)) {
+                breakForm.reset();
+                showBreak.value = false;
+            }
         },
     });
 }
@@ -132,7 +138,11 @@ function saveReport() {
         `/work/sessions/${props.dashboard.reportPrompt.id}/report`,
         {
             preserveScroll: true,
-            onSuccess: () => reportForm.reset(),
+            onSuccess: (page) => {
+                if (!failed(page)) {
+                    reportForm.reset();
+                }
+            },
         },
     );
 }
@@ -148,7 +158,11 @@ function saveCorrection() {
         `/work/sessions/${props.dashboard.correction.id}/correct`,
         {
             preserveScroll: true,
-            onSuccess: () => correctionForm.reset(),
+            onSuccess: (page) => {
+                if (!failed(page)) {
+                    correctionForm.reset();
+                }
+            },
         },
     );
 }

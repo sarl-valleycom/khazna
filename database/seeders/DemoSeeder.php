@@ -78,6 +78,12 @@ class DemoSeeder extends Seeder
                 'role' => Role::AccountManager,
                 'office_id' => $oran->id,
             ],
+            [
+                'name' => 'Riad Mansouri',
+                'email' => 'tech@khazna.test',
+                'role' => Role::Technical,
+                'office_id' => null,
+            ],
         ];
 
         foreach ($users as $attributes) {

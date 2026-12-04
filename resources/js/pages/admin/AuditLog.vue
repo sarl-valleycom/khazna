@@ -58,6 +58,8 @@ function apply() {
             entity: entity.value === 'all' ? undefined : entity.value,
             from: from.value || undefined,
             to: to.value || undefined,
+            // Keep the rows per page the table was set to (10 is its default, left out).
+            per_page: props.perPage === 10 ? undefined : props.perPage,
         },
         { preserveScroll: true, preserveState: true, replace: true },
     );

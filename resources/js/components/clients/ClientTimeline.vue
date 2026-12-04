@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import EmptyState from '@/components/kit/EmptyState.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
 import { getJson } from '@/lib/http';
+import { toastOnFailure } from '@/lib/visits';
 
 type Props = {
     clientId: number;
@@ -186,11 +187,24 @@ const groups = computed<Group[]>(() => {
     return result;
 });
 
+// The event being pinned or unpinned: its button waits for the answer.
+const pinning = ref<number | null>(null);
+
 function pin(event: App.Data.ClientEventData) {
+    if (pinning.value !== null) {
+        return;
+    }
+
+    pinning.value = event.id;
+
     router.post(
         `/timeline/${event.id}/pin`,
         { pinned: !event.pinned },
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            ...toastOnFailure(),
+            onFinish: () => (pinning.value = null),
+        },
     );
 }
 
@@ -412,6 +426,7 @@ function redact() {
                                             ? 'Unpin'
                                             : 'Pin to the top'
                                     "
+                                    :disabled="pinning !== null"
                                     @click="pin(event)"
                                 >
                                     <PinOff

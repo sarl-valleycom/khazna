@@ -8,6 +8,7 @@ use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Models\User;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -75,7 +76,15 @@ class ProfileController extends Controller
         }
 
         // Delete while still signed in so the audit row records who did it.
-        $user->delete();
+        try {
+            $user->delete();
+            // The database refuses to delete a user that postponements or other records still point to.
+            // @phpstan-ignore catch.neverThrown
+        } catch (QueryException) {
+            throw ValidationException::withMessages([
+                'password' => __('Your account is linked to other records and cannot be deleted. An owner can deactivate it instead.'),
+            ]);
+        }
 
         // Not Auth::logout(): that would try to save the remember token of the
         // row we just deleted. Drop the session user and the remember cookie.

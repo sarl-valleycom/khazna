@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { Input } from '@/components/ui/input';
 import { formatMoney, parseMoneyInput } from '@/lib/format';
 
@@ -67,12 +67,31 @@ function onInput(event: Event) {
     model.value = parsed;
 }
 
-function onFocus() {
+function onFocus(event: FocusEvent) {
     focused.value = true;
 
-    if (!invalid.value && model.value !== null) {
-        display.value = (model.value / 100).toFixed(2).replace('.', ',');
+    if (invalid.value || model.value === null) {
+        return;
     }
+
+    const editable = (model.value / 100).toFixed(2);
+
+    if (editable === display.value) {
+        return;
+    }
+
+    display.value = editable;
+
+    // Rewriting the text collapses whatever the browser selected on focus (Tab, paste,
+    // autofocus), so typing would be appended to the old amount. Select it all again
+    // once Vue has put the new text in, so the first keystroke replaces it.
+    const input = event.target as HTMLInputElement;
+
+    void nextTick(() => {
+        if (document.activeElement === input) {
+            input.select();
+        }
+    });
 }
 
 function onBlur() {

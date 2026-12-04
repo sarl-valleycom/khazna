@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watchEffect } from 'vue';
+import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 import { Head, Link, router, setLayoutProps, useForm } from '@inertiajs/vue3';
 import {
     ArrowRight,
@@ -19,6 +19,7 @@ import AddDeadlineDialog from '@/components/deadlines/AddDeadlineDialog.vue';
 import DeadlineItem from '@/components/deadlines/DeadlineItem.vue';
 import MonitorCard from '@/components/monitors/MonitorCard.vue';
 import NoteDialog from '@/components/clients/NoteDialog.vue';
+import ConfirmDialog from '@/components/kit/ConfirmDialog.vue';
 import EmptyState from '@/components/kit/EmptyState.vue';
 import FileInput from '@/components/kit/FileInput.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
@@ -73,6 +74,7 @@ type Props = {
     canAddMonitors: boolean;
     scheduledEnd: { on: string; reasonLabel: string | null } | null;
     suspendReason: string | null;
+    canChangeBilling: boolean;
     vault: App.Data.VaultPanelData;
 };
 
@@ -165,12 +167,24 @@ function addDeadline(kind: string | null = null) {
     deadlineOpen.value = true;
 }
 
+// An ended service keeps no deadline (its open ones were closed), and one not live yet is
+// asked for its dates when it goes live.
+const canAddDeadline = computed(
+    () => props.service.abilities.update && props.service.status !== 'ended',
+);
+const askDates = computed(
+    () =>
+        (props.service.status === 'active' ||
+            props.service.status === 'suspended') &&
+        props.deadlinePrompts.length > 0,
+);
+
 // Links from other pages: "enter the registry expiry date", "suspend for non-payment".
 onMounted(() => {
     const params = new URLSearchParams(window.location.search);
     const kind = params.get('deadline');
 
-    if (kind && props.service.abilities.update) {
+    if (kind && canAddDeadline.value) {
         addDeadline(kind);
     }
 
@@ -194,11 +208,44 @@ function addNote(kind: string) {
     noteOpen.value = true;
 }
 
-function assign(value: string) {
+// Choosing who looks after it asks first: the select would otherwise save on a slip.
+const assignee = ref(String(props.service.assignedTo ?? ''));
+const assigneeOpen = ref(false);
+const assigning = ref(false);
+const assigneeName = computed(
+    () =>
+        props.users.find((user) => String(user.id) === assignee.value)?.name ??
+        null,
+);
+
+watch(
+    () => props.service.assignedTo,
+    (value) => (assignee.value = String(value ?? '')),
+);
+watch(assigneeOpen, (value) => {
+    if (!value) {
+        assignee.value = String(props.service.assignedTo ?? '');
+    }
+});
+
+function chooseAssignee() {
+    if (assignee.value !== String(props.service.assignedTo ?? '')) {
+        assigneeOpen.value = true;
+    }
+}
+
+function assign() {
+    assigning.value = true;
     router.post(
         `/services/${props.service.id}/assign`,
-        { user_id: value === '' ? null : Number(value) },
-        { preserveScroll: true },
+        { user_id: assignee.value === '' ? null : Number(assignee.value) },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                assigning.value = false;
+                assigneeOpen.value = false;
+            },
+        },
     );
 }
 
@@ -322,10 +369,10 @@ const canReplace = computed(
                 <p class="text-xs text-muted-foreground">Looked after by</p>
                 <select
                     v-if="props.service.abilities.update"
+                    v-model="assignee"
                     class="-ml-1 w-full bg-transparent font-medium outline-none"
                     aria-label="Looked after by"
-                    :value="props.service.assignedTo ?? ''"
-                    @change="assign(($event.target as HTMLSelectElement).value)"
+                    @change="chooseAssignee"
                 >
                     <option value="">Nobody</option>
                     <option
@@ -625,7 +672,7 @@ const canReplace = computed(
                     >
                         <CardTitle>Deadlines</CardTitle>
                         <Button
-                            v-if="props.service.abilities.update"
+                            v-if="canAddDeadline"
                             size="sm"
                             variant="ghost"
                             @click="addDeadline()"
@@ -635,7 +682,7 @@ const canReplace = computed(
                     </CardHeader>
                     <CardContent class="p-0">
                         <div
-                            v-if="props.deadlinePrompts.length > 0"
+                            v-if="askDates"
                             class="border-b px-4 pb-3 text-sm text-muted-foreground"
                         >
                             <p
@@ -644,7 +691,7 @@ const canReplace = computed(
                             >
                                 No {{ prompt.label.toLowerCase() }} yet.
                                 <button
-                                    v-if="props.service.abilities.update"
+                                    v-if="canAddDeadline"
                                     type="button"
                                     class="text-primary hover:underline"
                                     @click="addDeadline(prompt.kind)"
@@ -662,10 +709,11 @@ const canReplace = computed(
                                 :key="deadline.id"
                                 :deadline="deadline"
                                 :show-service="false"
+                                :users="props.users"
                             />
                         </div>
                         <p
-                            v-else-if="props.deadlinePrompts.length === 0"
+                            v-else-if="!askDates"
                             class="px-4 pb-4 text-sm text-muted-foreground"
                         >
                             No deadline at a provider.
@@ -1004,7 +1052,7 @@ const canReplace = computed(
     </div>
 
     <AddDeadlineDialog
-        v-if="props.service.abilities.update"
+        v-if="canAddDeadline"
         v-model:open="deadlineOpen"
         :service-id="props.service.id"
         :kinds="props.deadlineKinds"
@@ -1035,6 +1083,8 @@ const canReplace = computed(
         :client-id="props.service.clientId"
         :service="props.service"
         :options="props.form"
+        :billed="soleContracts.length + sharedContracts.length > 0"
+        :can-change-billing="props.canChangeBilling"
     />
 
     <ServiceFormDialog
@@ -1044,6 +1094,21 @@ const canReplace = computed(
         :client-id="props.service.clientId"
         :service="props.service"
         :options="props.form"
+        :billed="soleContracts.length + sharedContracts.length > 0"
+        :can-change-billing="props.canChangeBilling"
+    />
+
+    <ConfirmDialog
+        v-model:open="assigneeOpen"
+        :title="
+            assigneeName
+                ? `Give ${props.service.name} to ${assigneeName}?`
+                : `Nobody looks after ${props.service.name}?`
+        "
+        description="The person who looks after a service is told about its deadlines and monitors."
+        :confirm-label="assigneeName ? 'Give it' : 'Leave it unassigned'"
+        :processing="assigning"
+        @confirm="assign"
     />
 
     <NoteDialog

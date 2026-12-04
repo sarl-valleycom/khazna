@@ -117,6 +117,24 @@ final class RenewalLadder
         };
     }
 
+    /**
+     * The step as a notice on the ladder, e.g. "Notice 5 days after the date". Shown next to
+     * how late the renewal is, so the step is never read as the lateness.
+     */
+    public static function noticeLabel(int $offset): string
+    {
+        return match (true) {
+            $offset === 0 => 'Notice on the day',
+            $offset < 0 => 'Notice '.self::days(abs($offset)).' before the date',
+            default => 'Notice '.self::days($offset).' after the date',
+        };
+    }
+
+    private static function days(int $count): string
+    {
+        return $count === 1 ? '1 day' : $count.' days';
+    }
+
     public static function phase(CarbonImmutable $renewalOn, CarbonImmutable $today): string
     {
         return match ($renewalOn->toDateString() <=> $today->toDateString()) {

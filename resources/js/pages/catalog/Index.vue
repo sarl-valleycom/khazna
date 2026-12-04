@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import ConfirmDialog from '@/components/kit/ConfirmDialog.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
 import MoneyInput from '@/components/kit/MoneyInput.vue';
 import PageHeader from '@/components/kit/PageHeader.vue';
@@ -118,6 +119,41 @@ function toggle(type: CatalogType) {
     );
 }
 
+// Deactivating takes a product out of the service form: asked first. Activating is not.
+const deactivating = ref<CatalogType | null>(null);
+const deactivateOpen = ref(false);
+const deactivateProcessing = ref(false);
+
+function askToggle(type: CatalogType) {
+    if (!type.active) {
+        toggle(type);
+
+        return;
+    }
+
+    deactivating.value = type;
+    deactivateOpen.value = true;
+}
+
+function deactivate() {
+    if (!deactivating.value) {
+        return;
+    }
+
+    deactivateProcessing.value = true;
+    router.patch(
+        `/catalog/${deactivating.value.id}`,
+        { name: deactivating.value.name, active: false },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                deactivateProcessing.value = false;
+                deactivateOpen.value = false;
+            },
+        },
+    );
+}
+
 function move(type: CatalogType, direction: 'up' | 'down') {
     router.post(
         `/catalog/${type.id}/move`,
@@ -170,7 +206,7 @@ function defaults(type: CatalogType): string {
             <CardContent class="p-0">
                 <div class="divide-y">
                     <div
-                        v-for="type in group.types"
+                        v-for="(type, index) in group.types"
                         :key="type.id"
                         class="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
@@ -208,6 +244,7 @@ function defaults(type: CatalogType): string {
                                 variant="ghost"
                                 size="icon-sm"
                                 :aria-label="`Move ${type.name} up`"
+                                :disabled="index === 0"
                                 @click="move(type, 'up')"
                             >
                                 <ArrowUp class="size-4" />
@@ -216,6 +253,7 @@ function defaults(type: CatalogType): string {
                                 variant="ghost"
                                 size="icon-sm"
                                 :aria-label="`Move ${type.name} down`"
+                                :disabled="index === group.types.length - 1"
                                 @click="move(type, 'down')"
                             >
                                 <ArrowDown class="size-4" />
@@ -230,7 +268,7 @@ function defaults(type: CatalogType): string {
                                 v-if="!type.legacy"
                                 variant="ghost"
                                 size="sm"
-                                @click="toggle(type)"
+                                @click="askToggle(type)"
                             >
                                 {{ type.active ? 'Deactivate' : 'Activate' }}
                             </Button>
@@ -240,6 +278,15 @@ function defaults(type: CatalogType): string {
             </CardContent>
         </Card>
     </div>
+
+    <ConfirmDialog
+        v-model:open="deactivateOpen"
+        :title="`Deactivate ${deactivating?.name ?? 'this product'}?`"
+        description="It leaves the form for new services. Services that already use it keep it, and it can be activated again."
+        confirm-label="Deactivate"
+        :processing="deactivateProcessing"
+        @confirm="deactivate"
+    />
 
     <FormDialog
         v-model:open="dialogOpen"

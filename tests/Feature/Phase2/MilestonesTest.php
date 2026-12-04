@@ -240,6 +240,29 @@ test('milestones waiting for delivery sit on no time tab but show on the contrac
         ->where('dues.2.dueOn', null));
 });
 
+test('a milestone due waiting for delivery offers no postpone until it has a date', function () {
+    CarbonImmutable::setTestNow('2026-03-20 09:00:00');
+    ['contract' => $contract] = makeProject();
+    $beta = $contract->milestones()->where('label', 'Beta')->sole();
+
+    $this->get(route('contracts.show', $contract))->assertInertia(fn (Assert $page) => $page
+        ->where('dues.0.abilities.postpone', true)
+        ->where('dues.1.dueOn', null)
+        ->where('dues.1.abilities.postpone', false));
+
+    $this->patch(route('dues.postpone', $beta->due), [
+        'new_due_on' => '2026-04-01',
+        'reason' => 'Client asked for more time.',
+    ])->assertForbidden();
+
+    // Delivering dates the due, and then it can be moved like any other.
+    $this->post(route('contracts.milestones.deliver', [$contract, $beta]))->assertSessionHasNoErrors();
+
+    $this->get(route('contracts.show', $contract))->assertInertia(fn (Assert $page) => $page
+        ->where('dues.1.dueOn', '2026-03-20')
+        ->where('dues.1.abilities.postpone', true));
+});
+
 test('a milestone due is paid like any other due', function () {
     CarbonImmutable::setTestNow('2026-03-20 09:00:00');
     ['contract' => $contract, 'client' => $client] = makeProject();

@@ -332,7 +332,7 @@ function submit() {
 
         <div class="grid gap-4 sm:grid-cols-2">
             <div v-if="!isCost" class="space-y-2">
-                <Label>Client</Label>
+                <Label for="contract-client">Client</Label>
                 <Select
                     :model-value="
                         form.client_id === null
@@ -342,7 +342,7 @@ function submit() {
                     :disabled="editing"
                     @update:model-value="chooseClient"
                 >
-                    <SelectTrigger>
+                    <SelectTrigger id="contract-client">
                         <SelectValue placeholder="Choose a client" />
                     </SelectTrigger>
                     <SelectContent>

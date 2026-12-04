@@ -19,6 +19,7 @@ use App\Data\ServiceRowData;
 use App\Data\ServiceShowData;
 use App\Enums\AttachmentKind;
 use App\Enums\Capability;
+use App\Enums\ContractStatus;
 use App\Enums\Cycle;
 use App\Enums\DeadlineKind;
 use App\Enums\EventCategory;
@@ -51,6 +52,7 @@ use App\Support\Deadlines\DefaultDeadlines;
 use App\Support\Deadlines\Mismatch;
 use App\Support\PaidThrough;
 use App\Support\Vault\VaultPanel;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -181,16 +183,22 @@ class ServiceController extends Controller
             )),
             'deadlineKinds' => array_map(fn (DeadlineKind $kind): array => ['value' => $kind->value, 'label' => $kind->label()], DeadlineKind::cases()),
             'mismatches' => Mismatch::find([$service->id])->map(fn (Mismatch $mismatch): string => $mismatch->message())->values()->all(),
-            'monitors' => $monitors->forService($service, $canManage),
+            // An ended service is no longer checked: its monitors stay as a record only.
+            'monitors' => $monitors->forService($service, $canManage && $service->status->isLive()),
             'canAddMonitors' => $canManage && $service->status->isLive() && collect($defaultMonitors->defaults($service))
                 ->contains(fn (array $default): bool => $default[1] !== null && ! $service->monitors()->where('kind', $default[0]->value)->exists()),
             'scheduledEnd' => $service->scheduled_end_on !== null && $service->status !== ServiceStatus::Ended ? [
                 'on' => $service->scheduled_end_on->toDateString(),
                 'reasonLabel' => $service->scheduled_end_reason?->label(),
             ] : null,
-            'suspendReason' => $canManage && $service->status === ServiceStatus::Active && $request->query('suspend') === 'non_payment'
+            // The prefilled reason tells when a due fell and how late it is: billing timing,
+            // for people who may see billing only.
+            'suspendReason' => $canManage && $canSeeMoney && $service->status === ServiceStatus::Active && $request->query('suspend') === 'non_payment'
                 ? $suspensions->reasonFor($service)
                 : null,
+            // A replacement or a new mailbox count reaches the contracts that bill this service
+            // only for someone who may change them (ReplaceService, UpdateService).
+            'canChangeBilling' => $this->billingContracts($service)->every(fn (Contract $contract): bool => $actor->can('update', $contract)),
             // The Credentials tab (VLT-05): never a secret, only a count without vault access.
             'vault' => $vault->forService($actor, $service),
         ]);
@@ -248,9 +256,15 @@ class ServiceController extends Controller
             $attributes['name'] = $service->kind->suggestedName($attributes['hostname'] ?? $service->hostname, $type->name ?? null);
         }
 
-        $amended = $update->handle($actor, $service, $attributes, (bool) ($validated['sync_billing'] ?? true));
+        $billing = $update->handle($actor, $service, $attributes, (bool) ($validated['sync_billing'] ?? true));
+        $unchanged = Contract::query()->whereKey($billing['unchanged'])->get();
 
-        return back(303)->with('success', $amended === [] ? __('Service updated.') : __('Service updated. The billed quantity follows the new mailbox count.'));
+        return back(303)->with('success', match (true) {
+            $unchanged->isNotEmpty() && $unchanged->contains(fn (Contract $contract): bool => ! $actor->can('update', $contract)) => __('Service updated. Billing was not changed: its contract still bills the old number of mailboxes. Ask finance to change it.'),
+            $unchanged->isNotEmpty() => __('Service updated. Billing was not changed: its contract still bills the old number of mailboxes.'),
+            $billing['amended'] !== [] => __('Service updated. The billed quantity follows the new mailbox count.'),
+            default => __('Service updated.'),
+        });
     }
 
     /** Start, go live, suspend, resume, end or reactivate (SVC-05). */
@@ -313,7 +327,15 @@ class ServiceController extends Controller
             $validated['deadlines'] ?? [],
         );
 
-        return to_route('services.show', $successor, 303)->with('success', __('Service replaced.'));
+        // Lines not moved (unticked, or on a contract this person may not change) keep billing
+        // the ended service until someone moves them: say so, the toast is the only hint.
+        $stillBilling = $this->billingContracts($service);
+
+        return to_route('services.show', $successor, 303)->with('success', match (true) {
+            $stillBilling->isEmpty() => __('Service replaced.'),
+            $stillBilling->contains(fn (Contract $contract): bool => ! $actor->can('update', $contract)) => __('Service replaced. Billing was not moved: its contract still bills the old service. Ask finance to move the line to the new one.'),
+            default => __('Service replaced. Billing was not moved: its contract still bills the old service.'),
+        });
     }
 
     public function assign(Request $request, Service $service, AssignService $assign): RedirectResponse
@@ -370,6 +392,20 @@ class ServiceController extends Controller
                     'mailboxCount' => $service->kind === ServiceKind::Email ? ($service->details['mailbox_count'] ?? null) : null,
                 ])->values()->all(),
         ]);
+    }
+
+    /**
+     * The running contracts that bill a service now.
+     *
+     * @return Collection<int, Contract>
+     */
+    private function billingContracts(Service $service): Collection
+    {
+        return Contract::query()
+            ->where('client_id', $service->client_id)
+            ->whereIn('status', [ContractStatus::Active->value, ContractStatus::Paused->value])
+            ->whereHas('items', fn ($query) => $query->where('service_id', $service->id)->current())
+            ->get();
     }
 
     private function activeType(int $id): ServiceType

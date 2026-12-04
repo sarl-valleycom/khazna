@@ -167,6 +167,7 @@ const selectClass =
                             v-for="deadline in props.rows"
                             :key="deadline.id"
                             :deadline="deadline"
+                            :users="props.users"
                         />
                     </div>
                 </template>

@@ -108,7 +108,7 @@ async function remind() {
             class="h-10 text-destructive sm:h-8"
             @click="cancelOpen = true"
         >
-            Cancel
+            Cancel due
         </Button>
     </div>
 

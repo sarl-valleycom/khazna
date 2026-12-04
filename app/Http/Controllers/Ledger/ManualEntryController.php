@@ -28,7 +28,7 @@ class ManualEntryController extends Controller
         $actor = $this->actor($request);
 
         $entries = ManualEntry::query()
-            ->with(['account' => fn ($account) => $account->select('id', 'name', 'office_id')->with('office:id,name'), 'category:id,name', 'creator:id,name'])
+            ->with(['account' => fn ($account) => $account->select('id', 'name', 'office_id')->with('office:id,name'), 'category:id,name,kind', 'creator:id,name'])
             ->whereHas('account', fn ($account) => $account->visibleTo($actor))
             // Payroll entries are for people with the salary permission, here as everywhere.
             ->when(! $actor->can('view-salaries'), fn ($query) => $query->whereHas('category', fn ($category) => $category->where('name', '!=', Category::SALARIES)))
@@ -84,7 +84,7 @@ class ManualEntryController extends Controller
 
     public function reverse(ReversalRequest $request, ManualEntry $entry, ReverseManualEntry $reverse): RedirectResponse
     {
-        $entry->loadMissing('account:id,office_id');
+        $entry->loadMissing(['account:id,office_id', 'category']);
         $this->authorize('reverse', $entry);
 
         $reverse->handle($this->actor($request), $entry, (string) $request->validated('reason'));

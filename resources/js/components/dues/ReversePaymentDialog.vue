@@ -3,6 +3,7 @@ import { watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import { Label } from '@/components/ui/label';
 import FormDialog from '@/components/kit/FormDialog.vue';
+import { formatDate } from '@/lib/format';
 
 type Props = {
     payment: App.Data.PaymentRowData;
@@ -32,7 +33,7 @@ function submit() {
     <FormDialog
         v-model:open="open"
         title="Reverse payment"
-        :description="`Reverse ${props.payment.amountFormatted} paid on ${props.payment.paidOn}. The original entry stays in the account statement and an opposite entry is added.`"
+        :description="`Reverse ${props.payment.amountFormatted} paid on ${formatDate(props.payment.paidOn)}. The original entry stays in the account statement and an opposite entry is added.`"
         submit-label="Reverse payment"
         :processing="form.processing"
         :errors="form.errors"

@@ -110,6 +110,25 @@ test('a supplier with a live contract or an open due cannot be deleted', functio
     expect(Supplier::query()->count())->toBe(2);
 });
 
+test('the suppliers page says which suppliers are still in use, so it only offers the deletes the server allows', function () {
+    $this->actingAsRole(Role::Owner);
+    $withContract = costContract();
+    $withDue = Supplier::factory()->create(['name' => 'B with a due']);
+    Due::factory()->forSupplier($withDue)->create();
+    $free = Supplier::factory()->create(['name' => 'C free']);
+    $withContract->supplier->update(['name' => 'A with a contract']);
+
+    $this->get(route('suppliers.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('suppliers.0.name', 'A with a contract')
+        ->where('suppliers.0.inUse', true)
+        ->where('suppliers.1.name', 'B with a due')
+        ->where('suppliers.1.inUse', true)
+        ->where('suppliers.2.name', 'C free')
+        ->where('suppliers.2.inUse', false));
+
+    $this->delete(route('suppliers.destroy', $free))->assertSessionHas('success');
+});
+
 test('categories can be added and renamed but never change kind', function () {
     $this->actingAsRole(Role::Finance);
 
@@ -272,8 +291,11 @@ test('Needs attention lists contracts that end within thirty days until they are
             ->has('attention', 2)
             ->where('attention.0.id', $ending->id)
             ->where('attention.0.reason', 'Ends on 05 Apr 2026. Renew it, or let it end.')
+            ->where('attention.0.direction', 'in')
             ->where('attention.1.id', $endingCost->id)
-            ->where('attention.1.clientName', $endingCost->supplier->name));
+            ->where('attention.1.clientName', $endingCost->supplier->name)
+            // A cost is money out, so the page colours its amount as such.
+            ->where('attention.1.direction', 'out'));
 
     // Money-in only: the cost drops out.
     $this->actingAs($owner)->get(route('dues.index', ['tab' => 'attention', 'direction' => 'in']))

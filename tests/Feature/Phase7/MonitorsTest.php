@@ -17,11 +17,17 @@ use App\Models\Service;
 use App\Models\ServiceDeadline;
 use App\Models\ServiceType;
 use App\Models\User;
+use App\Support\Monitors\AddressResolver;
+use App\Support\Monitors\BlockedHost;
 use App\Support\Monitors\CertificateReader;
 use App\Support\Monitors\DnsResolver;
 use App\Support\Monitors\Probe;
+use App\Support\Monitors\PublicHost;
+use App\Support\Monitors\StreamCertificateReader;
+use App\Support\Today\MonitorRows;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
@@ -31,7 +37,34 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-03 10:00:00', 'Africa/Algiers'));
     Http::preventStrayRequests();
+    fakeAddresses();
 });
+
+/**
+ * Names resolve without the network: to a public address, unless listed.
+ *
+ * @param  array<string, list<string>>  $addresses
+ */
+/** A new fake for each step: Http::fake() adds stubs and the first match wins, so an earlier catch-all would answer instead. */
+function freshHttp(array $stubs): void
+{
+    Http::swap(new HttpFactory(app('events')));
+    Http::fake($stubs);
+}
+
+function fakeAddresses(array $addresses = []): void
+{
+    app()->instance(AddressResolver::class, new class($addresses) implements AddressResolver
+    {
+        /** @param array<string, list<string>> $addresses */
+        public function __construct(private readonly array $addresses) {}
+
+        public function addresses(string $host): array
+        {
+            return $this->addresses[$host] ?? ['93.184.216.34'];
+        }
+    });
+}
 
 afterEach(function () {
     CarbonImmutable::setTestNow();
@@ -269,4 +302,213 @@ test('the monitors tab shows the last 7 days and the 30-day uptime, and old resu
     expect($monitor->refresh()->target)->toBe('https://new.atlas-travel.dz')
         ->and($monitor->enabled)->toBeFalse()
         ->and($monitor->status)->toBe(MonitorStatus::Unknown);
+});
+
+test('a monitor target inside our own network is refused when it is saved', function () {
+    $this->actingAsRole(Role::Technical);
+    $client = Client::factory()->create();
+    $site = monitorService($client, ServiceKind::Website);
+    $http = monitorOf($site, MonitorKind::Http);
+    $ssl = monitorOf($site, MonitorKind::Ssl);
+    fakeAddresses(['intranet.atlas-travel.dz' => ['10.0.0.5'], 'mixed.atlas-travel.dz' => ['93.184.216.34', 'fd00:ec2::254']]);
+
+    $save = fn (Monitor $monitor, string $target) => $this->patch("/monitors/{$monitor->id}", ['target' => $target, 'interval_minutes' => 5, 'enabled' => true]);
+
+    foreach ([
+        'http://127.0.0.1/',
+        'http://localhost:8080/admin',
+        'http://169.254.169.254/latest/meta-data/',
+        'http://[::1]/',
+        'http://[::ffff:192.168.1.1]/',
+        'http://2130706433/',
+        'http://0x7f.1/',
+        'https://intranet.atlas-travel.dz/',
+        'https://mixed.atlas-travel.dz/',
+    ] as $target) {
+        $save($http, $target)->assertSessionHasErrors(['target' => 'Monitors only check public addresses: this one is private or local.']);
+    }
+
+    $save($ssl, '192.168.1.1')->assertSessionHasErrors('target');
+    $save($http, 'file:///etc/passwd')->assertSessionHasErrors(['target' => 'Enter a web address starting with https:// or http://.']);
+    expect($http->refresh()->target)->toBe('https://atlas-travel.dz');
+
+    // A public address, or a name not found yet (a new site), is fine.
+    fakeAddresses(['new.atlas-travel.dz' => []]);
+    $save($http, 'https://www.atlas-travel.dz/')->assertSessionHasNoErrors();
+    $save($http, 'https://new.atlas-travel.dz/')->assertSessionHasNoErrors();
+    expect($http->refresh()->target)->toBe('https://new.atlas-travel.dz/');
+});
+
+test('the checks refuse a private address before connecting, and a redirect into our network is not followed', function () {
+    $this->actingAsRole(Role::Owner);
+    $client = Client::factory()->create();
+    $site = monitorService($client, ServiceKind::Website);
+    $http = monitorOf($site, MonitorKind::Http);
+    $ssl = monitorOf($site, MonitorKind::Ssl);
+    Http::fake(['*' => Http::response('ok', 200)]);
+
+    // The name now points inside the network (set before the guard, or moved since).
+    fakeAddresses(['atlas-travel.dz' => ['192.168.1.10']]);
+    app(RunMonitor::class)->handle($http);
+    app(RunMonitor::class)->handle($ssl);
+
+    Http::assertNothingSent();
+    expect($http->refresh()->last_value['detail'])->toStartWith('Not a public address')
+        ->and($ssl->refresh()->last_value['detail'])->toStartWith('Not a public address');
+    expect(fn () => app(StreamCertificateReader::class)->read('localhost'))->toThrow(BlockedHost::class);
+
+    // A public site that sends the check to the cloud metadata address: only the first hop goes out.
+    fakeAddresses();
+    freshHttp([
+        'https://atlas-travel.dz*' => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data/']),
+        '*' => Http::response('secret', 200),
+    ]);
+    app(RunMonitor::class)->handle($http);
+
+    Http::assertSentCount(1);
+    expect($http->refresh()->last_value['detail'])->toStartWith('Not a public address');
+
+    // A redirect to a public page is followed, each hop checked, at most 3 of them.
+    freshHttp([
+        // The first matching stub answers, so the specific pages come before the wildcard.
+        'https://atlas-travel.dz/home' => Http::response('', 301, ['Location' => 'https://www.atlas-travel.dz/']),
+        'https://www.atlas-travel.dz/' => Http::response('ok', 200),
+        'https://atlas-travel.dz*' => Http::response('', 301, ['Location' => '/home']),
+    ]);
+    app(RunMonitor::class)->handle($http);
+    expect($http->refresh()->last_value)->toBe(['code' => 200]);
+
+    freshHttp(['*' => Http::response('', 302, ['Location' => 'https://www.atlas-travel.dz/again'])]);
+    app(RunMonitor::class)->handle($http);
+    Http::assertSentCount(4);
+    expect($http->refresh()->last_value['detail'])->toBe('Too many redirects');
+});
+
+test('an internationalized host is looked up and asked for by its xn-- name', function () {
+    $this->actingAsRole(Role::Owner);
+    $http = monitorOf(monitorService(Client::factory()->create(), ServiceKind::Website), MonitorKind::Http);
+    $http->update(['target' => 'https://Café.example/menu']);
+    // The system resolver knows only the xn-- form: the unicode one is not found.
+    fakeAddresses(['café.example' => [], 'xn--caf-dma.example' => ['93.184.216.34']]);
+    freshHttp(['*' => Http::response('ok', 200)]);
+
+    app(RunMonitor::class)->handle($http);
+
+    expect($http->refresh()->last_value)->toBe(['code' => 200])
+        ->and(PublicHost::ascii('مثال.dz.'))->toBe('xn--mgbh0fb.dz')
+        ->and(PublicHost::ascii('[2a00:1450::1]'))->toBe('2a00:1450::1');
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://xn--caf-dma.example/menu');
+});
+
+test('a monitor saved with a private target before the rule can still be paused', function () {
+    $this->actingAsRole(Role::Owner);
+    $monitor = monitorOf(monitorService(Client::factory()->create(), ServiceKind::Website), MonitorKind::Http);
+    $monitor->update(['target' => 'http://192.168.1.10']);
+
+    $this->patch("/monitors/{$monitor->id}", ['target' => 'http://192.168.1.10', 'interval_minutes' => 60, 'enabled' => false])
+        ->assertSessionHasNoErrors();
+    expect($monitor->refresh()->enabled)->toBeFalse();
+
+    // A new private target is still refused.
+    $this->patch("/monitors/{$monitor->id}", ['target' => 'http://10.0.0.5', 'interval_minutes' => 60, 'enabled' => true])
+        ->assertSessionHasErrors('target');
+});
+
+test('the public address rule', function (string $address, bool $public) {
+    expect(PublicHost::isPublic($address))->toBe($public);
+})->with([
+    ['93.184.216.34', true],
+    ['2606:2800:220:1:248:1893:25c8:1946', true],
+    ['127.0.0.1', false],
+    ['10.1.2.3', false],
+    ['172.16.0.1', false],
+    ['172.31.255.255', false],
+    ['172.32.0.1', true],
+    ['192.168.0.1', false],
+    ['169.254.169.254', false],
+    ['100.100.100.200', false],
+    ['0.0.0.0', false],
+    ['255.255.255.255', false],
+    ['::1', false],
+    ['::', false],
+    ['::ffff:127.0.0.1', false],
+    ['64:ff9b::a9fe:a9fe', false],
+    ['fd00:ec2::254', false],
+    ['fe80::1', false],
+    ['not an address', false],
+]);
+
+test('a failed check says what went wrong in plain words', function () {
+    $this->actingAsRole(Role::Owner);
+    $client = Client::factory()->create();
+    $site = monitorService($client, ServiceKind::Website);
+    $monitor = monitorOf($site, MonitorKind::Http);
+
+    expect(Probe::reason('cURL error 28: Connection timed out after 10001 milliseconds (see https://curl.se/libcurl/c/libcurl-errors.html) for https://atlas-travel.dz'))->toBe('No answer within 10 seconds')
+        ->and(Probe::reason('cURL error 6: Could not resolve host: atlas-travel.dz'))->toBe('Name not found')
+        ->and(Probe::reason('cURL error 7: Failed to connect to atlas-travel.dz port 443'))->toBe('Could not connect')
+        ->and(Probe::reason('cURL error 60: SSL certificate problem: certificate has expired'))->toBe('Certificate problem')
+        ->and(Probe::reason('cURL error 35: OpenSSL SSL_connect: SSL_ERROR_SYSCALL'))->toBe('Certificate problem')
+        ->and(Probe::reason('Something odd'))->toBe('Could not connect');
+
+    Http::fake(['*' => Http::failedConnection('cURL error 28: Connection timed out after 10001 milliseconds (see https://curl.se/libcurl/c/libcurl-errors.html) for https://atlas-travel.dz')]);
+    app(RunMonitor::class)->handle($monitor);
+    app(RunMonitor::class)->handle($monitor);
+
+    expect($monitor->refresh()->status)->toBe(MonitorStatus::Down)
+        ->and($monitor->last_value['detail'])->toBe('No answer within 10 seconds')
+        ->and(ClientEvent::query()->where('type', ClientEventType::MonitorDown->value)->sole()->payload['detail'])->toBe('No answer within 10 seconds');
+
+    $this->get('/')->assertInertia(fn (AssertableInertia $page) => $page->where('sections.monitors.rows.0.detail', 'No answer within 10 seconds'));
+
+    // A detail kept from before reads the same way.
+    $monitor->forceFill(['last_value' => ['detail' => 'No answer: cURL error 6: Could not resolve host: atlas-travel.dz (see https://curl.se/libcurl/c/libcurl-errors.html) for htt…']])->save();
+    expect(MonitorRows::row($monitor->refresh())['detail'])->toBe('Name not found');
+});
+
+test('an ended service\'s monitors are no longer checked, edited or added', function () {
+    $this->actingAsRole(Role::Technical);
+    $client = Client::factory()->create();
+    $site = monitorService($client, ServiceKind::Website);
+    $monitor = monitorOf($site, MonitorKind::Http);
+    $this->post("/services/{$site->id}/status", ['transition' => 'end', 'end_reason' => 'canceled_by_client'])->assertSessionHasNoErrors();
+    Http::fake();
+
+    $this->post("/monitors/{$monitor->id}/check")->assertSessionHas('error', 'This service has ended: its monitors are no longer checked.');
+    $this->patch("/monitors/{$monitor->id}", ['target' => 'https://www.atlas-travel.dz', 'interval_minutes' => 5, 'enabled' => true])
+        ->assertSessionHasErrors(['target' => 'This service has ended: its monitors are no longer checked.']);
+    $monitor->delete();
+    $this->post("/services/{$site->id}/monitors")->assertSessionHas('error', 'This service has ended: its monitors are no longer checked.');
+
+    Http::assertNothingSent();
+    expect(MonitorResult::query()->count())->toBe(0)
+        ->and(Monitor::query()->where('service_id', $site->id)->count())->toBe(1);
+
+    $this->get("/services/{$site->id}")->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('monitors.0.canManage', false)
+        ->where('canAddMonitors', false));
+});
+
+test('disabled monitors are listed last on the monitors page, with their own tab', function () {
+    $this->actingAsRole(Role::Owner);
+    $client = Client::factory()->create();
+    $site = monitorService($client, ServiceKind::Website);
+    $http = monitorOf($site, MonitorKind::Http);
+    $ssl = monitorOf($site, MonitorKind::Ssl);
+    $ssl->forceFill(['enabled' => false, 'status' => MonitorStatus::Down])->save();
+
+    $this->get('/monitors')->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('monitors', 2)
+        ->where('monitors.0.id', $http->id)
+        ->where('monitors.1.id', $ssl->id)
+        ->where('monitors.1.enabled', false)
+        ->where('counts.disabled', 1)
+        // The status tabs count what runs.
+        ->where('counts.down', 0));
+
+    $this->get('/monitors?tab=disabled')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('status', 'disabled')
+        ->has('monitors', 1)
+        ->where('monitors.0.id', $ssl->id));
+    $this->get('/monitors?tab=down')->assertInertia(fn (AssertableInertia $page) => $page->has('monitors', 0));
 });
