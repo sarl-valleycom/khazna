@@ -20,14 +20,20 @@ class ImportClients
     public function handle(array $rows): array
     {
         return DB::transaction(function () use ($rows): array {
-            $known = array_fill_keys(Client::query()
-                ->whereIn('phone', array_values(array_filter(array_column($rows, 'phone'), 'is_string')))
-                ->pluck('phone')
-                ->all(), true);
+            $known = [];
             $knownNames = [];
 
-            foreach (Client::query()->whereIn('name', array_column(array_filter($rows, fn (array $row): bool => $row['phone'] === null), 'name'))->pluck('name') as $name) {
-                $knownNames[ParseClientCsv::nameKey($name)] = true;
+            // In batches, like the preview: a large file would pass too many values at once.
+            foreach (array_chunk(array_values(array_filter(array_column($rows, 'phone'), 'is_string')), 500) as $phones) {
+                foreach (Client::query()->whereIn('phone', $phones)->pluck('phone') as $phone) {
+                    $known[$phone] = true;
+                }
+            }
+
+            foreach (array_chunk(array_column(array_filter($rows, fn (array $row): bool => $row['phone'] === null), 'name'), 500) as $names) {
+                foreach (Client::query()->whereIn('name', $names)->pluck('name') as $name) {
+                    $knownNames[ParseClientCsv::nameKey($name)] = true;
+                }
             }
 
             $imported = 0;

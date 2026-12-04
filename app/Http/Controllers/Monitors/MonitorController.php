@@ -47,7 +47,11 @@ class MonitorController extends Controller
         }
 
         $data = $request->validate([
-            'target' => ['required', 'string', 'max:255', $this->publicTarget($monitor->kind, $hosts)],
+            // An unchanged target is not checked again here: a monitor saved before the rule can
+            // still be paused or slowed down. Every check still refuses a private address.
+            'target' => $monitor->target === trim((string) $request->input('target'))
+                ? ['required', 'string', 'max:255']
+                : ['required', 'string', 'max:255', $this->publicTarget($monitor->kind, $hosts)],
             'expected' => ['nullable', 'string', 'max:2000'],
             'interval_minutes' => ['required', 'integer', Rule::in([1, 5, 15, 30, 60, 180, 360, 720, 1440])],
             'enabled' => ['required', 'boolean'],

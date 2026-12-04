@@ -50,7 +50,7 @@ class PublicHost
      */
     public function addresses(string $host): array
     {
-        $host = rtrim(mb_strtolower(trim($host, " \t\n\r\0\x0B[]")), '.');
+        $host = self::ascii($host);
 
         if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost')) {
             throw self::blocked();
@@ -80,6 +80,23 @@ class PublicHost
         }
 
         return $addresses;
+    }
+
+    /**
+     * The host as DNS and TLS know it: lower case, no trailing dot, and an internationalized
+     * name ("café.example", "مثال.dz") in its xn-- form, which the system resolver needs.
+     */
+    public static function ascii(string $host): string
+    {
+        $host = rtrim(mb_strtolower(trim($host, " \t\n\r\0\x0B[]")), '.');
+
+        if ($host === '' || mb_check_encoding($host, 'ASCII')) {
+            return $host;
+        }
+
+        $ascii = idn_to_ascii($host, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+
+        return is_string($ascii) && $ascii !== '' ? $ascii : $host;
     }
 
     public static function isPublic(string $address): bool

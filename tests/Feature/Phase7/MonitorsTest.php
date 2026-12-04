@@ -384,6 +384,36 @@ test('the checks refuse a private address before connecting, and a redirect into
     expect($http->refresh()->last_value['detail'])->toBe('Too many redirects');
 });
 
+test('an internationalized host is looked up and asked for by its xn-- name', function () {
+    $this->actingAsRole(Role::Owner);
+    $http = monitorOf(monitorService(Client::factory()->create(), ServiceKind::Website), MonitorKind::Http);
+    $http->update(['target' => 'https://Café.example/menu']);
+    // The system resolver knows only the xn-- form: the unicode one is not found.
+    fakeAddresses(['café.example' => [], 'xn--caf-dma.example' => ['93.184.216.34']]);
+    freshHttp(['*' => Http::response('ok', 200)]);
+
+    app(RunMonitor::class)->handle($http);
+
+    expect($http->refresh()->last_value)->toBe(['code' => 200])
+        ->and(PublicHost::ascii('مثال.dz.'))->toBe('xn--mgbh0fb.dz')
+        ->and(PublicHost::ascii('[2a00:1450::1]'))->toBe('2a00:1450::1');
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://xn--caf-dma.example/menu');
+});
+
+test('a monitor saved with a private target before the rule can still be paused', function () {
+    $this->actingAsRole(Role::Owner);
+    $monitor = monitorOf(monitorService(Client::factory()->create(), ServiceKind::Website), MonitorKind::Http);
+    $monitor->update(['target' => 'http://192.168.1.10']);
+
+    $this->patch("/monitors/{$monitor->id}", ['target' => 'http://192.168.1.10', 'interval_minutes' => 60, 'enabled' => false])
+        ->assertSessionHasNoErrors();
+    expect($monitor->refresh()->enabled)->toBeFalse();
+
+    // A new private target is still refused.
+    $this->patch("/monitors/{$monitor->id}", ['target' => 'http://10.0.0.5', 'interval_minutes' => 60, 'enabled' => true])
+        ->assertSessionHasErrors('target');
+});
+
 test('the public address rule', function (string $address, bool $public) {
     expect(PublicHost::isPublic($address))->toBe($public);
 })->with([

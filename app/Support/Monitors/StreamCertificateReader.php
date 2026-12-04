@@ -15,6 +15,9 @@ class StreamCertificateReader implements CertificateReader
 
     public function read(string $host, int $port = 443): array
     {
+        // The certificate names the xn-- form of an internationalized host.
+        $host = PublicHost::ascii($host);
+
         // Throws BlockedHost, a RuntimeException: the check reads it as down, with its message.
         $addresses = $this->hosts->addresses($host);
 

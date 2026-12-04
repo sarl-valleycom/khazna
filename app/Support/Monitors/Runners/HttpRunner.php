@@ -30,10 +30,19 @@ class HttpRunner implements MonitorRunner
         for ($redirects = 0; ; $redirects++) {
             $parts = parse_url($url);
             $scheme = mb_strtolower((string) ($parts['scheme'] ?? ''));
-            $host = (string) ($parts['host'] ?? '');
+            $host = PublicHost::ascii((string) ($parts['host'] ?? ''));
 
             if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
                 return CheckResult::down(__('Not a valid web address'));
+            }
+
+            // Asked and pinned by the same (xn--) name, or cURL would look the name up itself.
+            if (! mb_check_encoding((string) ($parts['host'] ?? ''), 'ASCII')) {
+                try {
+                    $url = (string) (new Uri($url))->withHost($host);
+                } catch (InvalidArgumentException) {
+                    return CheckResult::down(__('Not a valid web address'));
+                }
             }
 
             try {

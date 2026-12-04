@@ -6,6 +6,7 @@ use App\Enums\DueKind;
 use App\Enums\DueStatus;
 use App\Models\Account;
 use App\Models\Client;
+use App\Models\Contact;
 use App\Models\Contract;
 use App\Models\Due;
 use App\Models\DueReminder;
@@ -363,6 +364,26 @@ test('a reminder needs a valid phone and an open due the user can see', function
         ->assertJsonValidationErrors('phone');
 
     expect(DueReminder::query()->count())->toBe(0);
+});
+
+test('a WhatsApp reminder never goes to a landline', function () {
+    triageNow();
+    $client = triageClient(['phone' => '021 23 45 67']);
+    $due = triageDue($client, '2026-03-15');
+    $owner = User::factory()->owner()->create();
+    Contact::factory()->create(['client_id' => $client->id, 'is_billing' => true, 'phone' => '213 21 98 76 54']);
+
+    $this->actingAs($owner)->postJson(route('dues.reminders.store', $due))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['phone' => 'This client has no mobile number, so no WhatsApp reminder can be prepared.']);
+
+    expect(DueReminder::query()->count())->toBe(0);
+
+    // A primary contact with a mobile is reached instead of the billing contact's landline.
+    Contact::factory()->create(['client_id' => $client->id, 'is_primary' => true, 'phone' => '0770 11 22 33']);
+
+    expect($this->actingAs($owner)->postJson(route('dues.reminders.store', $due))->assertOk()->json('url'))
+        ->toStartWith('https://wa.me/213770112233?text=');
 });
 
 test('money to collect and money to pay are never added together', function () {

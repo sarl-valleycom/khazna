@@ -41,7 +41,7 @@ class BuildDueReminder
 
         if ($client === null || $phone === null) {
             throw ValidationException::withMessages([
-                'phone' => __('This client has no valid phone number, so no WhatsApp reminder can be prepared.'),
+                'phone' => __('This client has no mobile number, so no WhatsApp reminder can be prepared.'),
             ]);
         }
 
@@ -103,12 +103,14 @@ class BuildDueReminder
             ->orderBy('id')
             ->get();
 
-        $preferred = $contacts->first(fn (Contact $contact): bool => $contact->is_billing || $contact->is_primary);
-        $phone = Phone::normalize($preferred?->phone);
+        // Only a mobile can be on WhatsApp: a landline is skipped, so no link goes nowhere.
+        $preferred = $contacts->first(fn (Contact $contact): bool => ($contact->is_billing || $contact->is_primary) && Phone::isMobile($contact->phone));
 
-        return $phone !== null
-            ? ['phone' => $phone, 'language' => $preferred->preferred_language ?? $client->preferred_language]
-            : ['phone' => Phone::normalize($client->phone), 'language' => $client->preferred_language];
+        if ($preferred !== null) {
+            return ['phone' => Phone::normalize($preferred->phone), 'language' => $preferred->preferred_language ?? $client->preferred_language];
+        }
+
+        return ['phone' => Phone::isMobile($client->phone) ? Phone::normalize($client->phone) : null, 'language' => $client->preferred_language];
     }
 
     private function subject(Due $due): string
