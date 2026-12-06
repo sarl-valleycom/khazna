@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -6,9 +7,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-const CODE_LENGTH = 4;
+// Codes are 4 digits. Ones made before are 6 and still work until the owner
+// makes a new one, so Continue waits for a whole code of either length.
+const CODE_LENGTHS = [4, 6];
 
 const form = useForm({ code: '' });
+
+const ready = computed(() =>
+    CODE_LENGTHS.includes(form.code.replace(/\D/g, '').length),
+);
 
 function submit() {
     form.post('/work/enter', {
@@ -27,7 +34,8 @@ function submit() {
                     Enter your code
                 </CardTitle>
                 <p class="text-center text-sm text-muted-foreground">
-                    The 4-digit code the owner gave you.
+                    The 4-digit code the owner gave you (or your old 6-digit
+                    one).
                 </p>
             </CardHeader>
             <CardContent>
@@ -50,10 +58,7 @@ function submit() {
                     <Button
                         type="submit"
                         class="h-12 w-full text-base"
-                        :disabled="
-                            form.processing ||
-                            form.code.replace(/\D/g, '').length < CODE_LENGTH
-                        "
+                        :disabled="form.processing || !ready"
                     >
                         Continue
                     </Button>

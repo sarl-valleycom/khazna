@@ -1,11 +1,12 @@
 <?php
 
 use App\Attendance\AttendanceCode;
-use App\Auth\LoginCode;
+use App\Attendance\CodeEntryLimits;
 use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceSource;
 use App\Enums\AttendanceStatus;
 use App\Enums\EmployeeStatus;
+use App\Enums\NotificationType;
 use App\Enums\Role;
 use App\Models\Activity;
 use App\Models\AttendanceBreak;
@@ -13,6 +14,8 @@ use App\Models\AttendanceSession;
 use App\Models\AttendanceSetting;
 use App\Models\CorrectionRequest;
 use App\Models\Employee;
+use App\Models\User;
+use App\Support\ShortCode;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -115,7 +118,7 @@ test('codes are 4 digits and never an easy one like 1111 or 1234', function () {
         $code = $codes->generate(Employee::factory()->create());
 
         expect($code)->toMatch('/^\d{4}$/')
-            ->and(LoginCode::isTooEasy($code))->toBeFalse();
+            ->and(ShortCode::isTooEasy($code))->toBeFalse();
     }
 });
 
@@ -129,17 +132,27 @@ test('a 6-digit code made before codes were shortened still works', function () 
     workSignIn($this, '482 913');
 });
 
-test('a guesser spread over many addresses is paused for everyone, and the owner hears about it', function () {
+/** Clears every limit the work page keeps for these addresses. */
+function workClearLimits(string ...$addresses): void
+{
     RateLimiter::clear('work-fail-all');
     RateLimiter::clear('work-fail-day-all');
+
+    foreach ($addresses as $address) {
+        RateLimiter::clear('work-fail-minute:'.$address);
+        RateLimiter::clear('work-fail-hour:'.$address);
+    }
+}
+
+test('a guesser spread over many addresses pauses code entry for everyone, and owners are told', function () {
+    workClearLimits('10.0.0.99', ...array_map(fn (int $n): string => '10.0.0.'.$n, range(1, 6)));
     Log::spy();
     [, $code] = workEmployee();
+    $owner = User::factory()->create(['role' => Role::Owner]);
+    $finance = User::factory()->create(['role' => Role::Finance]);
 
     // Six addresses, five wrong codes each: the site-wide hourly limit is 30.
     foreach (range(1, 6) as $address) {
-        RateLimiter::clear('work-fail-minute:10.0.0.'.$address);
-        RateLimiter::clear('work-fail-hour:10.0.0.'.$address);
-
         foreach (range(1, 5) as $attempt) {
             $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.'.$address])
                 ->post(route('work.enter'), ['code' => '1111'])
@@ -147,6 +160,7 @@ test('a guesser spread over many addresses is paused for everyone, and the owner
         }
     }
 
+    // Even a right code from a new address waits.
     $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
         ->post(route('work.enter'), ['code' => $code])
         ->assertSessionHasErrors(['code' => __('attendance.errors.code_entry_paused')]);
@@ -154,6 +168,79 @@ test('a guesser spread over many addresses is paused for everyone, and the owner
     Log::shouldHaveReceived('warning')
         ->withArgs(fn (string $message) => str_contains($message, 'Attendance page'))
         ->once();
+
+    // Once, when the pause starts, and only to people who manage attendance.
+    expect($owner->notifications()->where('type', NotificationType::CheckInPaused->value)->count())->toBe(1)
+        ->and($finance->notifications()->count())->toBe(0);
+});
+
+test('the daily site-wide limit pauses code entry too', function () {
+    workClearLimits('127.0.0.1');
+    [, $code] = workEmployee();
+    RateLimiter::increment('work-fail-day-all', 86400, CodeEntryLimits::FAILS_PER_DAY_ALL);
+
+    $this->post(route('work.enter'), ['code' => $code])
+        ->assertSessionHasErrors(['code' => __('attendance.errors.code_entry_paused')]);
+
+    // A refused try counts for nothing.
+    expect(RateLimiter::attempts('work-fail-minute:127.0.0.1'))->toBe(0)
+        ->and((int) RateLimiter::attempts('work-fail-day-all'))->toBe(CodeEntryLimits::FAILS_PER_DAY_ALL);
+});
+
+test('one address is held back after 20 wrong codes in an hour', function () {
+    workClearLimits('127.0.0.1');
+    [, $code] = workEmployee();
+    RateLimiter::increment('work-fail-hour:127.0.0.1', 3600, CodeEntryLimits::FAILS_PER_HOUR);
+
+    $this->post(route('work.enter'), ['code' => $code])
+        ->assertSessionHasErrors(['code' => __('attendance.errors.too_many_attempts')]);
+});
+
+test('a right code gives back its count, so only wrong codes add up', function () {
+    workClearLimits('127.0.0.1');
+    [, $code] = workEmployee();
+
+    $this->post(route('work.enter'), ['code' => '1111']);
+    $this->post(route('work.enter'), ['code' => '1111']);
+    workSignIn($this, $code);
+
+    expect((int) RateLimiter::attempts('work-fail-minute:127.0.0.1'))->toBe(2)
+        ->and((int) RateLimiter::attempts('work-fail-hour:127.0.0.1'))->toBe(2)
+        ->and((int) RateLimiter::attempts('work-fail-all'))->toBe(2)
+        ->and((int) RateLimiter::attempts('work-fail-day-all'))->toBe(2);
+});
+
+test('the owner sees the pause on the presence page and can resume check-in', function () {
+    workClearLimits('127.0.0.1');
+    [, $code] = workEmployee();
+    RateLimiter::increment('work-fail-all', 3600, CodeEntryLimits::FAILS_PER_HOUR_ALL);
+    $owner = User::factory()->create(['role' => Role::Owner]);
+
+    $this->actingAs($owner)
+        ->get(route('attendance.presence.index'))
+        ->assertInertia(fn ($page) => $page->where('codeEntryPausedUntil', fn ($time) => preg_match('/^\d{2}:\d{2}$/', (string) $time) === 1));
+
+    $this->actingAs($owner)
+        ->post(route('attendance.code-entry.resume'))
+        ->assertSessionHas('success', 'Employees can enter their code again.');
+
+    $this->get(route('attendance.presence.index'))
+        ->assertInertia(fn ($page) => $page->where('codeEntryPausedUntil', null));
+
+    auth()->logout();
+    workSignIn($this, $code);
+});
+
+test('only someone who manages attendance can resume check-in', function () {
+    workClearLimits();
+    RateLimiter::increment('work-fail-all', 3600, CodeEntryLimits::FAILS_PER_HOUR_ALL);
+
+    $this->post(route('attendance.code-entry.resume'))->assertRedirect(route('login'));
+
+    $this->actingAsRole(Role::Finance);
+    $this->post(route('attendance.code-entry.resume'))->assertForbidden();
+
+    expect((int) RateLimiter::attempts('work-fail-all'))->toBe(CodeEntryLimits::FAILS_PER_HOUR_ALL);
 });
 
 test('right codes never count, so a whole office behind one address can sign in', function () {

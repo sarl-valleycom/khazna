@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Auth\LoginCode;
 use App\Models\User;
+use App\Support\ShortCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
@@ -71,7 +72,7 @@ class LoginCodeTest extends TestCase
         foreach (range(1, 40) as $i) {
             [, $code] = $this->userWithCode();
             $this->assertMatchesRegularExpression('/^\d{4}$/', $code);
-            $this->assertFalse(LoginCode::isTooEasy($code));
+            $this->assertFalse(ShortCode::isTooEasy($code));
             $codes[] = $code;
         }
 
@@ -263,11 +264,11 @@ class LoginCodeTest extends TestCase
     public function test_easy_codes_are_recognised()
     {
         foreach (['0000', '7777', '1234', '6789', '9876', '3210'] as $easy) {
-            $this->assertTrue(LoginCode::isTooEasy($easy), $easy);
+            $this->assertTrue(ShortCode::isTooEasy($easy), $easy);
         }
 
         foreach (['4831', '1243', '2468', '1122'] as $fine) {
-            $this->assertFalse(LoginCode::isTooEasy($fine), $fine);
+            $this->assertFalse(ShortCode::isTooEasy($fine), $fine);
         }
     }
 }

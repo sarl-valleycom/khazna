@@ -2,13 +2,14 @@
 
 namespace App\Attendance;
 
-use App\Auth\LoginCode;
 use App\Enums\EmployeeStatus;
 use App\Models\Employee;
 use App\Support\AlgerianDate;
+use App\Support\ShortCode;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * The personal code an employee types on the attendance page. Lookups use a
@@ -16,8 +17,9 @@ use Illuminate\Support\Facades\DB;
  * itself is kept encrypted with the app key so the owner can read it again; a
  * database copy alone does not reveal it.
  *
- * Codes are short so they are quick to type, which is why the attendance page
- * limits wrong codes as tightly as the 4-digit login code does.
+ * Codes are 4 digits so they are quick to type at every check-in. That makes
+ * them guessable, so the attendance page limits wrong codes as tightly as the
+ * login code does (see WorkController::codeLimits).
  */
 final class AttendanceCode
 {
@@ -26,23 +28,33 @@ final class AttendanceCode
     /** Codes used to be 6 digits. Those still work until the owner makes a new one. */
     public const OLD_LENGTH = 6;
 
-    /** Makes a new code and returns it. */
+    /** Makes a new code, replacing any old one, and returns it. */
     public function generate(Employee $employee): string
     {
-        return DB::transaction(function () use ($employee): string {
-            do {
-                $code = str_pad((string) random_int(0, (10 ** self::LENGTH) - 1), self::LENGTH, '0', STR_PAD_LEFT);
-                $hash = $this->hash($code);
-            } while (LoginCode::isTooEasy($code) || Employee::withTrashed()->where('attendance_code_hash', $hash)->exists());
+        for ($try = 0; $try < 50; $try++) {
+            $code = ShortCode::random(self::LENGTH);
+            $hash = $this->hash($code);
 
-            $employee->forceFill([
-                'attendance_code_hash' => $hash,
-                'attendance_code_encrypted' => Crypt::encryptString($code),
-                'attendance_code_set_at' => AlgerianDate::now()->utc(),
-            ])->save();
+            // Codes of former employees stay taken, so they never open someone else's day.
+            if (Employee::withTrashed()->where('attendance_code_hash', $hash)->exists()) {
+                continue;
+            }
+
+            try {
+                $employee->forceFill([
+                    'attendance_code_hash' => $hash,
+                    'attendance_code_encrypted' => Crypt::encryptString($code),
+                    'attendance_code_set_at' => AlgerianDate::now()->utc(),
+                ])->save();
+            } catch (UniqueConstraintViolationException) {
+                // Someone else got the same code at the same moment: pick again.
+                continue;
+            }
 
             return $code;
-        });
+        }
+
+        throw new RuntimeException('Could not find a free attendance code.');
     }
 
     public function revoke(Employee $employee): void
