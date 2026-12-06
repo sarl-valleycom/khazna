@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, useForm, usePoll } from '@inertiajs/vue3';
+import { Head, router, useForm, usePoll } from '@inertiajs/vue3';
 import AttendanceNav from '@/components/attendance/AttendanceNav.vue';
 import EmptyState from '@/components/kit/EmptyState.vue';
 import FormDialog from '@/components/kit/FormDialog.vue';
@@ -22,13 +22,29 @@ defineOptions({
 
 type Props = {
     presence: App.Data.AttendancePresenceData[];
+    // Too many wrong codes paused check-in for everyone, until this time (HH:MM).
+    codeEntryPausedUntil: string | null;
 };
 
 const props = defineProps<Props>();
 
 const canManage = useAbilities().can('manage-attendance');
 
-usePoll(30000, { only: ['presence'] });
+usePoll(30000, { only: ['presence', 'codeEntryPausedUntil'] });
+
+const resuming = ref(false);
+
+function resumeCodeEntry() {
+    router.post(
+        '/attendance/code-entry/resume',
+        {},
+        {
+            preserveScroll: true,
+            onStart: () => (resuming.value = true),
+            onFinish: () => (resuming.value = false),
+        },
+    );
+}
 
 const counts = computed(() => ({
     working: props.presence.filter((row) => row.state === 'working').length,
@@ -82,6 +98,29 @@ function tone(state: string): string {
         />
 
         <AttendanceNav />
+
+        <div
+            v-if="props.codeEntryPausedUntil"
+            class="flex flex-col gap-3 rounded-xl border border-warning-border bg-warning/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+            data-testid="code-entry-paused"
+        >
+            <div class="space-y-1">
+                <p class="font-medium">Check-in is paused</p>
+                <p class="text-sm text-muted-foreground">
+                    Too many wrong attendance codes were typed, so nobody can
+                    enter their code until
+                    {{ props.codeEntryPausedUntil }}. Someone may be guessing
+                    codes.
+                </p>
+            </div>
+            <Button
+                v-if="canManage"
+                :disabled="resuming"
+                @click="resumeCodeEntry"
+            >
+                Resume check-in
+            </Button>
+        </div>
 
         <div class="grid gap-3 sm:grid-cols-3">
             <div class="rounded-xl border bg-card p-4">

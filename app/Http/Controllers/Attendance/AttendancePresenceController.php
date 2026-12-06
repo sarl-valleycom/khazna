@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Attendance;
 
+use App\Attendance\CodeEntryLimits;
 use App\Attendance\PlannedEnd;
 use App\Attendance\WorkedTime;
 use App\Data\AttendancePresenceData;
@@ -99,8 +100,12 @@ class AttendancePresenceController extends Controller
             ))
             ->values();
 
+        $pausedUntil = app(CodeEntryLimits::class)->pausedUntil();
+
         return Inertia::render('attendance/Presence', [
             'presence' => $rows->all(),
+            // Too many wrong codes paused check-in for everyone: until when (HH:MM), for the banner.
+            'codeEntryPausedUntil' => $pausedUntil?->setTimezone(AlgerianDate::TZ)->format('H:i'),
         ]);
     }
 }
