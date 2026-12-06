@@ -14,6 +14,8 @@ return [
         'invalid_end_time' => 'The end time must be after the start time and not in the future.',
         'invalid_time_format' => 'Use HH:MM in Algiers time.',
         'overlaps_another_session' => 'Those times overlap another of your sessions.',
+        'break_outside_session' => 'A break must be between your check-in at :start and your check-out at :end.',
+        'breaks_overlap' => 'The break from :time overlaps another break.',
         'fix_too_old' => 'You can only fix sessions from the last :days days. Ask the owner.',
         'fix_unchanged' => 'Those are already the recorded times.',
         'not_checked_out' => 'Check out before writing your report.',

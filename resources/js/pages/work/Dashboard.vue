@@ -176,17 +176,45 @@ const askStopTime = computed(
             Date.parse(props.dashboard.askStopTimeAfter),
 );
 
-const stopForm = useForm({ ended_at: '' });
+// Breaks the employee forgot to start, added when checking out.
+type ForgottenBreak = { from: string; to: string; reason: string };
+const FORGOTTEN_BREAKS_MAX = 5;
+
+const stopForm = useForm({ ended_at: '', breaks: [] as ForgottenBreak[] });
 const showStop = ref(false);
 
-function openStop() {
+function openStop(withBreak = false) {
     stopForm.clearErrors();
     stopForm.ended_at = askStopTime.value
         ? (props.dashboard.plannedEndLabel ?? '')
         : '';
+    stopForm.breaks = withBreak ? [{ from: '', to: '', reason: '' }] : [];
     showStop.value = true;
     showBreak.value = false;
 }
+
+function addForgottenBreak() {
+    stopForm.breaks.push({ from: '', to: '', reason: '' });
+}
+
+function removeForgottenBreak(index: number) {
+    stopForm.breaks.splice(index, 1);
+}
+
+const breaksReady = computed(() =>
+    stopForm.breaks.every(
+        (item) =>
+            item.from !== '' && item.to !== '' && item.reason.trim() !== '',
+    ),
+);
+
+// The server checks each break as breaks.0.from and so on: show the first problem.
+const breakError = computed(
+    () =>
+        Object.entries(stopForm.errors as Record<string, string>).find(
+            ([key]) => key.startsWith('breaks'),
+        )?.[1] ?? null,
+);
 
 function checkOut() {
     if (askStopTime.value && !showStop.value) {
@@ -199,7 +227,15 @@ function checkOut() {
 }
 
 function checkOutAt() {
-    stopForm.post('/work/check-out', { preserveScroll: true });
+    stopForm
+        .transform((data) => data)
+        .post('/work/check-out', { preserveScroll: true });
+}
+
+function checkOutNow() {
+    stopForm
+        .transform((data) => ({ ...data, ended_at: '' }))
+        .post('/work/check-out', { preserveScroll: true });
 }
 
 watch(
@@ -372,7 +408,8 @@ const textarea =
                                     {{ dashboard.plannedEndLabel }}.
                                 </template>
                                 If you forgot to check out, give the time you
-                                really stopped.
+                                really stopped. If you forgot to start a break,
+                                add it below.
                             </p>
                         </div>
                         <div class="space-y-1">
@@ -384,6 +421,77 @@ const textarea =
                                 class="h-11"
                             />
                         </div>
+                        <div class="space-y-2">
+                            <p class="text-sm font-medium">
+                                Breaks you forgot to start
+                            </p>
+                            <div
+                                v-for="(item, index) in stopForm.breaks"
+                                :key="index"
+                                class="space-y-2 rounded-md border bg-background p-2"
+                                data-testid="forgotten-break"
+                            >
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div class="space-y-1">
+                                        <Label :for="`break-from-${index}`">
+                                            From
+                                        </Label>
+                                        <Input
+                                            :id="`break-from-${index}`"
+                                            v-model="item.from"
+                                            type="time"
+                                            class="h-11"
+                                        />
+                                    </div>
+                                    <div class="space-y-1">
+                                        <Label :for="`break-to-${index}`">
+                                            To
+                                        </Label>
+                                        <Input
+                                            :id="`break-to-${index}`"
+                                            v-model="item.to"
+                                            type="time"
+                                            class="h-11"
+                                        />
+                                    </div>
+                                </div>
+                                <div class="flex gap-2">
+                                    <Input
+                                        v-model="item.reason"
+                                        :aria-label="`Why, break ${index + 1}`"
+                                        placeholder="Why? (lunch, prayer...)"
+                                        maxlength="500"
+                                        class="h-11"
+                                    />
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        class="h-11"
+                                        @click="removeForgottenBreak(index)"
+                                    >
+                                        Remove
+                                    </Button>
+                                </div>
+                            </div>
+                            <p
+                                v-if="breakError"
+                                class="text-sm text-destructive"
+                            >
+                                {{ breakError }}
+                            </p>
+                            <Button
+                                v-if="
+                                    stopForm.breaks.length <
+                                    FORGOTTEN_BREAKS_MAX
+                                "
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                @click="addForgottenBreak"
+                            >
+                                Add a break
+                            </Button>
+                        </div>
                         <div class="grid gap-2 sm:grid-cols-2">
                             <Button
                                 type="submit"
@@ -391,7 +499,8 @@ const textarea =
                                 class="h-11"
                                 :disabled="
                                     stopForm.processing ||
-                                    stopForm.ended_at === ''
+                                    stopForm.ended_at === '' ||
+                                    !breaksReady
                                 "
                             >
                                 Check out at {{ stopForm.ended_at || '...' }}
@@ -400,8 +509,12 @@ const textarea =
                                 type="button"
                                 variant="outline"
                                 class="h-11"
-                                :disabled="processing || stopForm.processing"
-                                @click="post('/work/check-out')"
+                                :disabled="
+                                    processing ||
+                                    stopForm.processing ||
+                                    !breaksReady
+                                "
+                                @click="checkOutNow"
                             >
                                 I worked until now
                             </Button>
@@ -427,9 +540,16 @@ const textarea =
                         <button
                             type="button"
                             class="text-xs text-muted-foreground underline underline-offset-2"
-                            @click="openStop"
+                            @click="openStop()"
                         >
                             Forgot to check out? Give the time you stopped
+                        </button>
+                        <button
+                            type="button"
+                            class="text-xs text-muted-foreground underline underline-offset-2"
+                            @click="openStop(true)"
+                        >
+                            Forgot to start a break? Add it when you check out
                         </button>
                     </template>
                 </template>

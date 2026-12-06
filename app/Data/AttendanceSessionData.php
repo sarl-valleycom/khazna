@@ -6,6 +6,7 @@ use App\Attendance\WorkedTime;
 use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceSource;
 use App\Enums\AttendanceStatus;
+use App\Models\AttendanceBreak;
 use App\Models\AttendanceSession;
 use App\Support\AlgerianDate;
 use Carbon\CarbonImmutable;
@@ -34,6 +35,8 @@ class AttendanceSessionData extends Data
         public ?string $report,
         public ?string $blockers,
         public bool $isOpen,
+        /** @var list<AttendanceBreakData> */
+        public array $breaks = [],
     ) {}
 
     /**
@@ -69,6 +72,10 @@ class AttendanceSessionData extends Data
             report: $session->report,
             blockers: $session->blockers,
             isOpen: $session->isOpen(),
+            breaks: array_values($session->breaks
+                ->sortBy('started_at')
+                ->map(fn (AttendanceBreak $break): AttendanceBreakData => AttendanceBreakData::fromBreak($break))
+                ->all()),
         );
     }
 }

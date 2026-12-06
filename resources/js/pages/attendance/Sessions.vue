@@ -56,6 +56,7 @@ const columns: DataTableColumn[] = [
     { key: 'startedAt', label: 'Started', sortable: true },
     { key: 'endedAt', label: 'Ended' },
     { key: 'workedFormatted', label: 'Worked', align: 'right' },
+    { key: 'notes', label: 'Breaks and report' },
     { key: 'status', label: 'Status', sortable: true },
     { key: 'reviewStatus', label: 'Review' },
     { key: 'sourceLabel', label: 'Source' },
@@ -63,6 +64,11 @@ const columns: DataTableColumn[] = [
         ? [{ key: 'actions', label: '', align: 'right' as const }]
         : []),
 ];
+
+// What the employee wrote: why they took each break, their report and blockers.
+function sessionOf(row: unknown): App.Data.AttendanceSessionData {
+    return row as App.Data.AttendanceSessionData;
+}
 
 const dialogOpen = ref(false);
 const editing = ref<App.Data.AttendanceSessionData | null>(null);
@@ -323,6 +329,51 @@ function reviewTone(status: string): string {
                             ? formatDateTime(String(row.endedAt))
                             : 'Still open'
                     }}
+                </template>
+                <template v-else-if="column.key === 'notes'">
+                    <div
+                        class="max-w-xs space-y-1 text-xs"
+                        data-testid="session-notes"
+                    >
+                        <p
+                            v-for="(item, index) in sessionOf(row).breaks"
+                            :key="index"
+                            class="text-muted-foreground"
+                        >
+                            Break {{ item.fromLabel }}–{{ item.toLabel ?? 'now'
+                            }}<template v-if="item.reason"
+                                >:
+                                <span class="text-foreground">{{
+                                    item.reason
+                                }}</span></template
+                            >
+                        </p>
+                        <p
+                            v-if="sessionOf(row).report"
+                            class="line-clamp-3 whitespace-pre-line"
+                            :title="sessionOf(row).report ?? undefined"
+                        >
+                            <span class="font-medium">Report:</span>
+                            {{ sessionOf(row).report }}
+                        </p>
+                        <p
+                            v-if="sessionOf(row).blockers"
+                            class="line-clamp-3 whitespace-pre-line text-warning"
+                            :title="sessionOf(row).blockers ?? undefined"
+                        >
+                            <span class="font-medium">Blockers:</span>
+                            {{ sessionOf(row).blockers }}
+                        </p>
+                        <span
+                            v-if="
+                                sessionOf(row).breaks.length === 0 &&
+                                !sessionOf(row).report &&
+                                !sessionOf(row).blockers
+                            "
+                            class="text-muted-foreground"
+                            >–</span
+                        >
+                    </div>
                 </template>
                 <template v-else-if="column.key === 'status'">
                     <StatusBadge

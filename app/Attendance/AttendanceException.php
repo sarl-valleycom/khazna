@@ -100,6 +100,21 @@ final class AttendanceException extends RuntimeException
         return new self('attendance.errors.overlaps_another_session');
     }
 
+    public static function breakOutsideSession(CarbonImmutable $start, CarbonImmutable $end): self
+    {
+        return new self('attendance.errors.break_outside_session', [
+            'start' => $start->setTimezone('Africa/Algiers')->format('H:i'),
+            'end' => $end->setTimezone('Africa/Algiers')->format('H:i'),
+        ]);
+    }
+
+    public static function breaksOverlap(CarbonImmutable $start): self
+    {
+        return new self('attendance.errors.breaks_overlap', [
+            'time' => $start->setTimezone('Africa/Algiers')->format('H:i'),
+        ]);
+    }
+
     public static function fixTooOld(int $days): self
     {
         return new self('attendance.errors.fix_too_old', ['days' => (string) $days]);

@@ -48,6 +48,9 @@ class WorkController extends Controller
 
     private const FINGERPRINT_KEY = 'work.code_fingerprint';
 
+    /** Breaks the employee can add at check-out, enough for lunch, prayers and an errand. */
+    private const FORGOTTEN_BREAKS_MAX = 5;
+
     /** A working day, so a phone left logged in does not stay open for ever. */
     private const SESSION_HOURS = 14;
 
@@ -122,20 +125,34 @@ class WorkController extends Controller
 
     /**
      * Checks out now, or at the earlier time the employee says they stopped
-     * working ("I forgot to check out at 17:00"). An earlier end only takes
-     * hours away, so it needs no approval; the audit row keeps both times.
+     * working ("I forgot to check out at 17:00"), with any breaks they forgot
+     * to start ("lunch from 12:30 to 13:15"). An earlier end or an extra break
+     * only takes hours away, so it needs no approval; the audit row keeps both.
      */
     public function checkOut(Request $request, EndSession $endSession): RedirectResponse
     {
-        $validated = $request->validate(['ended_at' => ['nullable', 'string', 'max:5']]);
+        $validated = $request->validate([
+            'ended_at' => ['nullable', 'string', 'max:5'],
+            'breaks' => ['nullable', 'array', 'max:'.self::FORGOTTEN_BREAKS_MAX],
+            'breaks.*.from' => ['required', 'string', 'max:5'],
+            'breaks.*.to' => ['required', 'string', 'max:5'],
+            'breaks.*.reason' => ['required', 'string', 'max:500'],
+        ], [
+            'breaks.*.from.required' => __('Give the time each break started.'),
+            'breaks.*.to.required' => __('Give the time each break ended.'),
+            'breaks.*.reason.required' => __('Say why for each break (lunch, prayer...).'),
+        ]);
 
         return $this->perform($request, function (Employee $employee) use ($endSession, $validated): string {
             $at = null;
-            $reason = null;
+            $notes = [];
             $sessionId = null;
+            $breaks = [];
             $value = $validated['ended_at'] ?? null;
+            $given = is_string($value) && trim($value) !== '';
+            $forgotten = $validated['breaks'] ?? [];
 
-            if (is_string($value) && trim($value) !== '') {
+            if ($given || $forgotten !== []) {
                 $open = AttendanceSession::query()
                     ->where('employee_id', $employee->id)
                     ->open()
@@ -146,21 +163,37 @@ class WorkController extends Controller
                 }
 
                 $now = AlgerianDate::now()->utc();
-                $at = $this->nextAfter($open->started_at, $value);
-                // The time was worked out for this session: never apply it to another.
+                // The times were worked out for this session: never apply them to another.
                 $sessionId = $open->id;
 
-                if ($at->format('Y-m-d H:i') === $now->format('Y-m-d H:i')) {
-                    $at = null;
-                } elseif ($at->lt($now)) {
-                    $reason = (string) __('Checked out at :now and said they stopped working at :time.', [
-                        'now' => $this->time($now),
-                        'time' => $this->time($at),
+                if ($given) {
+                    $at = $this->nextAfter($open->started_at, $value);
+
+                    if ($at->format('Y-m-d H:i') === $now->format('Y-m-d H:i')) {
+                        $at = null;
+                    } elseif ($at->lt($now)) {
+                        $notes[] = (string) __('Checked out at :now and said they stopped working at :time.', [
+                            'now' => $this->time($now),
+                            'time' => $this->time($at),
+                        ]);
+                    }
+                }
+
+                foreach ($forgotten as $break) {
+                    // Same reading as a stop time: the first such moment after check-in.
+                    $from = $this->nextAfter($open->started_at, $break['from']);
+                    $to = $this->nextAfter($from, $break['to']);
+                    $breaks[] = ['started_at' => $from, 'ended_at' => $to, 'reason' => $break['reason']];
+                    $notes[] = (string) __('Added a break they forgot to start: :from to :to (:reason).', [
+                        'from' => $this->time($from),
+                        'to' => $this->time($to),
+                        'reason' => trim($break['reason']),
                     ]);
                 }
             }
 
-            $session = $endSession->handle($employee, $at, null, $reason, $sessionId);
+            $reason = $notes === [] ? null : implode(' ', $notes);
+            $session = $endSession->handle($employee, $at, null, $reason, $sessionId, $breaks);
             $minutes = WorkedTime::todayMinutes($employee);
 
             return (string) __('attendance.replies.checked_out', [

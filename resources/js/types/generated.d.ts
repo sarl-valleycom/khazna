@@ -49,6 +49,11 @@ declare namespace App {
             uploadedAt: string;
             canDelete: boolean;
         };
+        export type AttendanceBreakData = {
+            fromLabel: string;
+            toLabel: string | null;
+            reason: string | null;
+        };
         export type AttendanceEmployeeOptionData = {
             id: number;
             name: string;
@@ -77,6 +82,7 @@ declare namespace App {
             plannedEndLabel: string | null;
             overdue: boolean;
             suggestedEndLocal: string | null;
+            breakReason: string | null;
         };
         export type AttendanceSessionData = {
             id: number;
@@ -97,6 +103,7 @@ declare namespace App {
             report: string | null;
             blockers: string | null;
             isOpen: boolean;
+            breaks: App.Data.AttendanceBreakData[];
         };
         export type AttendanceSettingsData = {
             autoCloseTime: string;
