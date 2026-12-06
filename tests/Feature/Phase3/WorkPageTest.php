@@ -1,10 +1,12 @@
 <?php
 
 use App\Attendance\AttendanceCode;
+use App\Attendance\CodeEntryLimits;
 use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceSource;
 use App\Enums\AttendanceStatus;
 use App\Enums\EmployeeStatus;
+use App\Enums\NotificationType;
 use App\Enums\Role;
 use App\Models\Activity;
 use App\Models\AttendanceBreak;
@@ -12,9 +14,13 @@ use App\Models\AttendanceSession;
 use App\Models\AttendanceSetting;
 use App\Models\CorrectionRequest;
 use App\Models\Employee;
+use App\Models\User;
+use App\Support\ShortCode;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 
 uses(RefreshDatabase::class);
@@ -55,7 +61,7 @@ test('the page asks for a code when nobody is signed in', function () {
 test('a valid code opens the employee page and a wrong one does not', function () {
     [$employee, $code] = workEmployee(['name' => 'Karim']);
 
-    $this->post(route('work.enter'), ['code' => '000000'])->assertSessionHasErrors('code');
+    $this->post(route('work.enter'), ['code' => '0000'])->assertSessionHasErrors('code');
     $this->get(route('work.show'))->assertInertia(fn ($page) => $page->component('work/Enter'));
 
     workSignIn($this, $code);
@@ -70,7 +76,7 @@ test('a valid code opens the employee page and a wrong one does not', function (
 test('spaces and dashes in the code are ignored', function () {
     [, $code] = workEmployee();
 
-    workSignIn($this, substr($code, 0, 3).' - '.substr($code, 3));
+    workSignIn($this, substr($code, 0, 2).' - '.substr($code, 2));
 });
 
 test('a deactivated employee cannot use a code', function () {
@@ -91,10 +97,11 @@ test('wrong codes are limited with a friendly message, not a raw error', functio
     RateLimiter::clear('work-fail-minute:127.0.0.1');
     RateLimiter::clear('work-fail-hour:127.0.0.1');
     RateLimiter::clear('work-fail-all');
+    RateLimiter::clear('work-fail-day-all');
     [, $code] = workEmployee();
 
-    foreach (range(1, 10) as $attempt) {
-        $this->post(route('work.enter'), ['code' => '111111'])
+    foreach (range(1, 5) as $attempt) {
+        $this->post(route('work.enter'), ['code' => '1111'])
             ->assertSessionHasErrors(['code' => __('attendance.errors.invalid_code')]);
     }
 
@@ -104,12 +111,145 @@ test('wrong codes are limited with a friendly message, not a raw error', functio
         ->assertSessionHasErrors(['code' => __('attendance.errors.too_many_attempts')]);
 });
 
+test('codes are 4 digits and never an easy one like 1111 or 1234', function () {
+    $codes = app(AttendanceCode::class);
+
+    foreach (range(1, 30) as $number) {
+        $code = $codes->generate(Employee::factory()->create());
+
+        expect($code)->toMatch('/^\d{4}$/')
+            ->and(ShortCode::isTooEasy($code))->toBeFalse();
+    }
+});
+
+test('a 6-digit code made before codes were shortened still works', function () {
+    $employee = Employee::factory()->create();
+    $employee->forceFill([
+        'attendance_code_hash' => hash_hmac('sha256', '482913', (string) config('app.key')),
+        'attendance_code_encrypted' => Crypt::encryptString('482913'),
+    ])->save();
+
+    workSignIn($this, '482 913');
+});
+
+/** Clears every limit the work page keeps for these addresses. */
+function workClearLimits(string ...$addresses): void
+{
+    RateLimiter::clear('work-fail-all');
+    RateLimiter::clear('work-fail-day-all');
+
+    foreach ($addresses as $address) {
+        RateLimiter::clear('work-fail-minute:'.$address);
+        RateLimiter::clear('work-fail-hour:'.$address);
+    }
+}
+
+test('a guesser spread over many addresses pauses code entry for everyone, and owners are told', function () {
+    workClearLimits('10.0.0.99', ...array_map(fn (int $n): string => '10.0.0.'.$n, range(1, 6)));
+    Log::spy();
+    [, $code] = workEmployee();
+    $owner = User::factory()->create(['role' => Role::Owner]);
+    $finance = User::factory()->create(['role' => Role::Finance]);
+
+    // Six addresses, five wrong codes each: the site-wide hourly limit is 30.
+    foreach (range(1, 6) as $address) {
+        foreach (range(1, 5) as $attempt) {
+            $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.'.$address])
+                ->post(route('work.enter'), ['code' => '1111'])
+                ->assertSessionHasErrors(['code' => __('attendance.errors.invalid_code')]);
+        }
+    }
+
+    // Even a right code from a new address waits.
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
+        ->post(route('work.enter'), ['code' => $code])
+        ->assertSessionHasErrors(['code' => __('attendance.errors.code_entry_paused')]);
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message) => str_contains($message, 'Attendance page'))
+        ->once();
+
+    // Once, when the pause starts, and only to people who manage attendance.
+    expect($owner->notifications()->where('type', NotificationType::CheckInPaused->value)->count())->toBe(1)
+        ->and($finance->notifications()->count())->toBe(0);
+});
+
+test('the daily site-wide limit pauses code entry too', function () {
+    workClearLimits('127.0.0.1');
+    [, $code] = workEmployee();
+    RateLimiter::increment('work-fail-day-all', 86400, CodeEntryLimits::FAILS_PER_DAY_ALL);
+
+    $this->post(route('work.enter'), ['code' => $code])
+        ->assertSessionHasErrors(['code' => __('attendance.errors.code_entry_paused')]);
+
+    // A refused try counts for nothing.
+    expect(RateLimiter::attempts('work-fail-minute:127.0.0.1'))->toBe(0)
+        ->and((int) RateLimiter::attempts('work-fail-day-all'))->toBe(CodeEntryLimits::FAILS_PER_DAY_ALL);
+});
+
+test('one address is held back after 20 wrong codes in an hour', function () {
+    workClearLimits('127.0.0.1');
+    [, $code] = workEmployee();
+    RateLimiter::increment('work-fail-hour:127.0.0.1', 3600, CodeEntryLimits::FAILS_PER_HOUR);
+
+    $this->post(route('work.enter'), ['code' => $code])
+        ->assertSessionHasErrors(['code' => __('attendance.errors.too_many_attempts')]);
+});
+
+test('a right code gives back its count, so only wrong codes add up', function () {
+    workClearLimits('127.0.0.1');
+    [, $code] = workEmployee();
+
+    $this->post(route('work.enter'), ['code' => '1111']);
+    $this->post(route('work.enter'), ['code' => '1111']);
+    workSignIn($this, $code);
+
+    expect((int) RateLimiter::attempts('work-fail-minute:127.0.0.1'))->toBe(2)
+        ->and((int) RateLimiter::attempts('work-fail-hour:127.0.0.1'))->toBe(2)
+        ->and((int) RateLimiter::attempts('work-fail-all'))->toBe(2)
+        ->and((int) RateLimiter::attempts('work-fail-day-all'))->toBe(2);
+});
+
+test('the owner sees the pause on the presence page and can resume check-in', function () {
+    workClearLimits('127.0.0.1');
+    [, $code] = workEmployee();
+    RateLimiter::increment('work-fail-all', 3600, CodeEntryLimits::FAILS_PER_HOUR_ALL);
+    $owner = User::factory()->create(['role' => Role::Owner]);
+
+    $this->actingAs($owner)
+        ->get(route('attendance.presence.index'))
+        ->assertInertia(fn ($page) => $page->where('codeEntryPausedUntil', fn ($time) => preg_match('/^\d{2}:\d{2}$/', (string) $time) === 1));
+
+    $this->actingAs($owner)
+        ->post(route('attendance.code-entry.resume'))
+        ->assertSessionHas('success', 'Employees can enter their code again.');
+
+    $this->get(route('attendance.presence.index'))
+        ->assertInertia(fn ($page) => $page->where('codeEntryPausedUntil', null));
+
+    auth()->logout();
+    workSignIn($this, $code);
+});
+
+test('only someone who manages attendance can resume check-in', function () {
+    workClearLimits();
+    RateLimiter::increment('work-fail-all', 3600, CodeEntryLimits::FAILS_PER_HOUR_ALL);
+
+    $this->post(route('attendance.code-entry.resume'))->assertRedirect(route('login'));
+
+    $this->actingAsRole(Role::Finance);
+    $this->post(route('attendance.code-entry.resume'))->assertForbidden();
+
+    expect((int) RateLimiter::attempts('work-fail-all'))->toBe(CodeEntryLimits::FAILS_PER_HOUR_ALL);
+});
+
 test('right codes never count, so a whole office behind one address can sign in', function () {
     RateLimiter::clear('work-fail-minute:127.0.0.1');
     RateLimiter::clear('work-fail-hour:127.0.0.1');
     RateLimiter::clear('work-fail-all');
+    RateLimiter::clear('work-fail-day-all');
 
-    foreach (range(1, 15) as $number) {
+    foreach (range(1, 25) as $number) {
         [, $code] = workEmployee();
         $this->post(route('work.enter'), ['code' => $code])->assertRedirect(route('work.show'));
         $this->post(route('work.leave'));
@@ -350,11 +490,11 @@ test('the owner makes a code, can read it again and can remove it', function () 
     expect($employee->hasAttendanceCode())->toBeTrue();
 
     $this->get(route('employees.show', $employee))
-        ->assertInertia(fn ($page) => $page->where('attendanceCode', fn ($code) => preg_match('/^\d{6}$/', (string) $code) === 1));
+        ->assertInertia(fn ($page) => $page->where('attendanceCode', fn ($code) => preg_match('/^\d{4}$/', (string) $code) === 1));
 
     // Still readable on a later visit.
     $this->get(route('employees.show', $employee))
-        ->assertInertia(fn ($page) => $page->where('attendanceCode', fn ($code) => preg_match('/^\d{6}$/', (string) $code) === 1));
+        ->assertInertia(fn ($page) => $page->where('attendanceCode', fn ($code) => preg_match('/^\d{4}$/', (string) $code) === 1));
 
     $this->delete(route('employees.attendance-code.destroy', $employee))->assertStatus(303);
 

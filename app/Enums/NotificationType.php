@@ -21,6 +21,7 @@ enum NotificationType: string
     case ServiceResume = 'service_resume';
     case RotationDue = 'rotation_due';
     case VaultOffboarding = 'vault_offboarding';
+    case CheckInPaused = 'check_in_paused';
 
     public function label(): string
     {
@@ -35,6 +36,7 @@ enum NotificationType: string
             self::ServiceResume => 'Services to resume',
             self::RotationDue => 'Secrets to change',
             self::VaultOffboarding => 'Vault offboarding',
+            self::CheckInPaused => 'Check-in paused',
         };
     }
 
@@ -51,6 +53,7 @@ enum NotificationType: string
             self::ServiceResume => 'A suspended service was paid for and can be resumed.',
             self::RotationDue => 'A credential\'s secret is due to be changed.',
             self::VaultOffboarding => 'Someone lost vault access: the secrets they saw, to change.',
+            self::CheckInPaused => 'Too many wrong attendance codes paused check-in for everyone.',
         };
     }
 
@@ -64,6 +67,7 @@ enum NotificationType: string
             self::FollowUp => Capability::ClientsView,
             self::RotationDue => Capability::VaultUse,
             self::VaultOffboarding => Capability::VaultAudit,
+            self::CheckInPaused => Capability::TeamManage,
         };
     }
 

@@ -1164,7 +1164,8 @@ declare namespace App {
             | "suspension"
             | "service_resume"
             | "rotation_due"
-            | "vault_offboarding";
+            | "vault_offboarding"
+            | "check_in_paused";
         export type PaymentMethod =
             | "cash"
             | "ccp"

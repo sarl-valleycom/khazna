@@ -170,7 +170,11 @@ function saveSalary() {
                             class="text-2xl font-semibold tracking-[0.3em] tabular-nums"
                             data-testid="attendance-code"
                         >
-                            {{ codeVisible ? props.attendanceCode : '••••••' }}
+                            {{
+                                codeVisible
+                                    ? props.attendanceCode
+                                    : '•'.repeat(props.attendanceCode.length)
+                            }}
                         </p>
                         <Button
                             size="icon"

@@ -330,8 +330,8 @@ Every refusal and every reveal writes an access-log row. The secret is shown for
 
 | Element | Rule |
 |---|---|
-| Code field | type password, numeric, maxlength 12. "Continue" disabled until ≥6 chars or while processing (`Enter.vue:35-52`). Server: code **required** ≤20 (`WorkController.php:75`) |
-| Rate limits | wrong codes: 10/min/IP, 40/h/IP, 400/h for all IPs → "too many attempts" error under the field (`:50-56,77-97`). Right codes never count |
+| Code field | type password, numeric, maxlength 12. "Continue" enabled only at exactly 4 or 6 digits (new codes are 4, old 6-digit ones still work), disabled while processing (`Enter.vue`). Server: code **required** ≤20 (`WorkController.php` enter) |
+| Rate limits | wrong codes: 5/min/IP, 20/h/IP → "too many attempts"; 30/h or 100/day for all IPs → "Code entry is paused… Ask the owner to resume it." (`CodeEntryLimits.php`, `GuessLimiter.php`). Right codes and refused tries never count. When a site-wide limit is reached, owners get a "Check-in paused" notification and can **Resume check-in** on the presence page |
 
 **work/Dashboard.vue**
 

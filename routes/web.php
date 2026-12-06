@@ -12,6 +12,7 @@ use App\Http\Controllers\Attendance\AttendanceSettingsController;
 use App\Http\Controllers\Attendance\AttendanceSummaryController;
 use App\Http\Controllers\Attendance\HolidayController;
 use App\Http\Controllers\Attendance\LeaveController;
+use App\Http\Controllers\Attendance\ResumeCodeEntryController;
 use App\Http\Controllers\Categories\CategoryController;
 use App\Http\Controllers\Clients\ClientAttachmentController;
 use App\Http\Controllers\Clients\ClientContactController;
@@ -240,6 +241,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('sessions/{attendanceSession}/check-out', [AttendanceSessionController::class, 'checkOut'])->whereNumber('attendanceSession')->name('sessions.check-out');
 
         Route::get('presence', AttendancePresenceController::class)->name('presence.index');
+        Route::post('code-entry/resume', ResumeCodeEntryController::class)->middleware('throttle:10,1')->name('code-entry.resume');
 
         Route::get('summary', AttendanceSummaryController::class)->name('summary.index');
         Route::get('summary/export', [AttendanceReportController::class, 'team'])->name('summary.export');

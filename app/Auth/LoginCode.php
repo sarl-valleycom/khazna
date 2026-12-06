@@ -3,11 +3,14 @@
 namespace App\Auth;
 
 use App\Models\User;
+use App\Support\GuessLimiter;
+use App\Support\ShortCode;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Throwable;
 
 /**
  * The 4-digit code a user can log in with on its own, without their email.
@@ -20,9 +23,8 @@ use RuntimeException;
  *
  * Only 10,000 codes exist, so wrong codes are tightly limited, per address and
  * across the whole site. When the site-wide limit is hit, code login pauses for
- * everyone until the window ends; email and password still work. Each try is
- * counted before the code is looked up, so many tries sent at once cannot slip
- * past a limit; a right code takes its count back.
+ * everyone until the window ends; email and password still work. The counting
+ * itself is GuessLimiter's, shared with the attendance page.
  */
 final class LoginCode
 {
@@ -42,10 +44,10 @@ final class LoginCode
     public function generate(User $user): string
     {
         for ($try = 0; $try < 50; $try++) {
-            $code = str_pad((string) random_int(0, (10 ** self::LENGTH) - 1), self::LENGTH, '0', STR_PAD_LEFT);
+            $code = ShortCode::random(self::LENGTH);
             $hash = $this->hash($code);
 
-            if (self::isTooEasy($code) || User::query()->where('login_code_hash', $hash)->exists()) {
+            if (User::query()->where('login_code_hash', $hash)->exists()) {
                 continue;
             }
 
@@ -81,44 +83,35 @@ final class LoginCode
      */
     public function attempt(string $input, string $ip): ?User
     {
-        $limits = $this->limits($ip);
+        $limiter = new GuessLimiter($this->limits($ip));
+        $refused = $limiter->begin();
 
-        // A paused try is refused before it is counted, so knocking on a
-        // closed door does not add to the site-wide count.
-        foreach ($limits as $key => [$max, , $scope]) {
-            if (RateLimiter::tooManyAttempts($key, $max)) {
-                $this->refuse($key, $scope);
-            }
-        }
-
-        // Count this try before looking the code up; tries sent at the same
-        // moment can then go over a limit by a little but never get through.
-        foreach ($limits as $key => [$max, $seconds, $scope]) {
-            if (RateLimiter::increment($key, $seconds) > $max) {
-                $this->refuse($key, $scope);
-            }
+        if ($refused !== null) {
+            $this->refuse($refused, $limiter->scope($refused));
         }
 
         $code = preg_replace('/\D/', '', $input) ?? '';
-        $user = strlen($code) === self::LENGTH
-            ? User::query()->where('login_code_hash', $this->hash($code))->first()
-            : null;
+
+        try {
+            $user = strlen($code) === self::LENGTH
+                ? User::query()->where('login_code_hash', $this->hash($code))->first()
+                : null;
+        } catch (Throwable $exception) {
+            $limiter->refund();
+
+            throw $exception;
+        }
 
         if ($user !== null) {
-            // Right codes never count against anyone.
-            foreach ($limits as $key => [, $seconds]) {
-                RateLimiter::decrement($key, $seconds);
-            }
+            $limiter->refund();
 
             return $user;
         }
 
-        foreach ($limits as $key => [$max, , $scope]) {
-            if ($scope === 'all' && RateLimiter::attempts($key) === $max) {
-                Log::warning('Login code: too many wrong codes across all addresses, code login is paused.', [
-                    'limit' => $key,
-                ]);
-            }
+        foreach ($limiter->failed() as $key) {
+            Log::warning('Login code: too many wrong codes across all addresses, code login is paused.', [
+                'limit' => $key,
+            ]);
         }
 
         return null;
@@ -128,22 +121,12 @@ final class LoginCode
     private function refuse(string $key, string $scope): never
     {
         throw ValidationException::withMessages([
-            'code' => $scope === 'all'
+            'code' => $scope === GuessLimiter::ALL
                 ? __('Code login is paused for a while after too many wrong codes. Log in with your email and password.')
                 : __('Too many wrong codes. Try again in :minutes min, or log in with your email and password.', [
                     'minutes' => max(1, (int) ceil(RateLimiter::availableIn($key) / 60)),
                 ]),
         ]);
-    }
-
-    /** Whether the code is too easy to guess: one digit repeated, or a straight run like 1234 or 9876. */
-    public static function isTooEasy(string $code): bool
-    {
-        if (count(array_unique(str_split($code))) === 1) {
-            return true;
-        }
-
-        return str_contains('0123456789', $code) || str_contains('9876543210', $code);
     }
 
     /**
@@ -152,10 +135,10 @@ final class LoginCode
     private function limits(string $ip): array
     {
         return [
-            'login-code-fail-minute:'.$ip => [self::FAILS_PER_MINUTE, 60, 'address'],
-            'login-code-fail-hour:'.$ip => [self::FAILS_PER_HOUR, 3600, 'address'],
-            'login-code-fail-hour-all' => [self::FAILS_PER_HOUR_ALL, 3600, 'all'],
-            'login-code-fail-day-all' => [self::FAILS_PER_DAY_ALL, 86400, 'all'],
+            'login-code-fail-minute:'.$ip => [self::FAILS_PER_MINUTE, 60, GuessLimiter::ADDRESS],
+            'login-code-fail-hour:'.$ip => [self::FAILS_PER_HOUR, 3600, GuessLimiter::ADDRESS],
+            'login-code-fail-hour-all' => [self::FAILS_PER_HOUR_ALL, 3600, GuessLimiter::ALL],
+            'login-code-fail-day-all' => [self::FAILS_PER_DAY_ALL, 86400, GuessLimiter::ALL],
         ];
     }
 

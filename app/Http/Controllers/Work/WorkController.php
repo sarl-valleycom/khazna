@@ -10,6 +10,7 @@ use App\Actions\Attendance\StartSession;
 use App\Actions\Attendance\SubmitCorrection;
 use App\Attendance\AttendanceCode;
 use App\Attendance\AttendanceException;
+use App\Attendance\CodeEntryLimits;
 use App\Attendance\HoursBalance;
 use App\Attendance\PlannedEnd;
 use App\Attendance\WorkedTime;
@@ -25,12 +26,13 @@ use App\Models\AttendanceSession;
 use App\Models\AttendanceSetting;
 use App\Models\Employee;
 use App\Support\AlgerianDate;
+use App\Support\GuessLimiter;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 /**
  * The employee page: no login, just a personal code. After the code is
@@ -45,14 +47,6 @@ class WorkController extends Controller
     private const EXPIRES_KEY = 'work.expires_at';
 
     private const FINGERPRINT_KEY = 'work.code_fingerprint';
-
-    /** Wrong codes allowed per address, then a pause. Right codes never count. */
-    private const FAILS_PER_MINUTE = 10;
-
-    private const FAILS_PER_HOUR = 40;
-
-    /** Wrong codes across every address, so a spread-out guesser still cannot get through. */
-    private const FAILS_PER_HOUR_ALL = 400;
 
     /** A working day, so a phone left logged in does not stay open for ever. */
     private const SESSION_HOURS = 14;
@@ -70,32 +64,35 @@ class WorkController extends Controller
         ]);
     }
 
-    public function enter(Request $request, AttendanceCode $codes): RedirectResponse
+    public function enter(Request $request, AttendanceCode $codes, CodeEntryLimits $limits): RedirectResponse
     {
         $validated = $request->validate(['code' => ['required', 'string', 'max:20']]);
 
-        $keys = [
-            'work-fail-minute:'.$request->ip() => [self::FAILS_PER_MINUTE, 60],
-            'work-fail-hour:'.$request->ip() => [self::FAILS_PER_HOUR, 3600],
-            'work-fail-all' => [self::FAILS_PER_HOUR_ALL, 3600],
-        ];
+        $limiter = $limits->limiter((string) $request->ip());
+        $refused = $limiter->begin();
 
-        // Only wrong codes count, so a whole office behind one address can sign in together.
-        foreach ($keys as $key => [$max]) {
-            if (RateLimiter::tooManyAttempts($key, $max)) {
-                return back(303)->withErrors(['code' => __('attendance.errors.too_many_attempts')]);
-            }
+        if ($refused !== null) {
+            return back(303)->withErrors(['code' => __($limiter->scope($refused) === GuessLimiter::ALL
+                ? 'attendance.errors.code_entry_paused'
+                : 'attendance.errors.too_many_attempts')]);
         }
 
-        $employee = $codes->find($validated['code']);
+        try {
+            $employee = $codes->find($validated['code']);
+        } catch (Throwable $exception) {
+            $limiter->refund();
+
+            throw $exception;
+        }
 
         if ($employee === null) {
-            foreach ($keys as $key => [, $seconds]) {
-                RateLimiter::hit($key, $seconds);
-            }
+            $limits->reportPause($limiter->failed());
 
             return back(303)->withErrors(['code' => __('attendance.errors.invalid_code')]);
         }
+
+        // Right codes never count, so a whole office behind one address can sign in together.
+        $limiter->refund();
 
         $request->session()->regenerate();
         $request->session()->put(self::SESSION_KEY, $employee->id);
