@@ -22,6 +22,7 @@ return [
         'report_too_old' => 'It is too late to add a report to this session. Ask the owner.',
         'invalid_code' => 'That code is not right. Check it with the owner.',
         'too_many_attempts' => 'Too many wrong codes. Wait a few minutes and try again.',
+        'code_entry_paused' => 'Codes are paused for a while after too many wrong tries. Tell the owner so they can record your time.',
         'session_expired' => 'Enter your code again.',
     ],
 

@@ -2,6 +2,7 @@
 
 namespace App\Attendance;
 
+use App\Auth\LoginCode;
 use App\Enums\EmployeeStatus;
 use App\Models\Employee;
 use App\Support\AlgerianDate;
@@ -14,10 +15,16 @@ use Illuminate\Support\Facades\DB;
  * keyed hash (HMAC with the app key), which also keeps a code unique. The code
  * itself is kept encrypted with the app key so the owner can read it again; a
  * database copy alone does not reveal it.
+ *
+ * Codes are short so they are quick to type, which is why the attendance page
+ * limits wrong codes as tightly as the 4-digit login code does.
  */
 final class AttendanceCode
 {
-    public const LENGTH = 6;
+    public const LENGTH = 4;
+
+    /** Codes used to be 6 digits. Those still work until the owner makes a new one. */
+    public const OLD_LENGTH = 6;
 
     /** Makes a new code and returns it. */
     public function generate(Employee $employee): string
@@ -26,7 +33,7 @@ final class AttendanceCode
             do {
                 $code = str_pad((string) random_int(0, (10 ** self::LENGTH) - 1), self::LENGTH, '0', STR_PAD_LEFT);
                 $hash = $this->hash($code);
-            } while (Employee::withTrashed()->where('attendance_code_hash', $hash)->exists());
+            } while (LoginCode::isTooEasy($code) || Employee::withTrashed()->where('attendance_code_hash', $hash)->exists());
 
             $employee->forceFill([
                 'attendance_code_hash' => $hash,
@@ -66,7 +73,7 @@ final class AttendanceCode
     {
         $code = preg_replace('/\D/', '', $input) ?? '';
 
-        if (strlen($code) !== self::LENGTH) {
+        if (! in_array(strlen($code), [self::LENGTH, self::OLD_LENGTH], true)) {
             return null;
         }
 

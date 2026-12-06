@@ -292,7 +292,7 @@ Rules (AttendanceSettingsRequest): auto_close_time req H:i; paid_break_minutes r
 | Remove | can manage AND active AND has code | DELETE, **no confirmation**, toast "Attendance code removed." |
 
 ### 3.9 /work (work/Enter.vue) — employee check-in entry, **no login** (web.php:75-87)
-Shown when no valid work session (WorkController show). Field: 6-digit code (password input, maxlength 12); Continue disabled until 6 chars. POST /work/enter: wrong → "That code is not right. Check it with the owner."; limits per IP 10/min, 40/h, **400/h site-wide** → "Too many wrong codes. Wait a few minutes and try again." (WorkController.php:50-55,78-95). Only active employees' codes match. Session lasts 14 h. After entry → work/Dashboard (out of scope here).
+Shown when no valid work session (WorkController show). Field: 4-digit code (password input, maxlength 12; old 6-digit codes still accepted); Continue disabled until 4 digits. POST /work/enter: wrong → "That code is not right. Check it with the owner."; limits per IP 5/min, 20/h → "Too many wrong codes. Wait a few minutes and try again."; **site-wide 30/h, 100/day** → "Codes are paused for a while after too many wrong tries. Tell the owner so they can record your time." (WorkController.php). Only active employees' codes match. Session lasts 14 h. After entry → work/Dashboard (out of scope here).
 
 ---
 

@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
+const CODE_LENGTH = 4;
+
 const form = useForm({ code: '' });
 
 function submit() {
@@ -25,7 +27,7 @@ function submit() {
                     Enter your code
                 </CardTitle>
                 <p class="text-center text-sm text-muted-foreground">
-                    The 6 digit code the owner gave you.
+                    The 4-digit code the owner gave you.
                 </p>
             </CardHeader>
             <CardContent>
@@ -40,7 +42,7 @@ function submit() {
                             inputmode="numeric"
                             autocomplete="one-time-code"
                             maxlength="12"
-                            placeholder="------"
+                            placeholder="----"
                             class="h-14 text-center text-2xl tracking-[0.5em]"
                         />
                         <InputError :message="form.errors.code" />
@@ -48,7 +50,10 @@ function submit() {
                     <Button
                         type="submit"
                         class="h-12 w-full text-base"
-                        :disabled="form.processing || form.code.length < 6"
+                        :disabled="
+                            form.processing ||
+                            form.code.replace(/\D/g, '').length < CODE_LENGTH
+                        "
                     >
                         Continue
                     </Button>

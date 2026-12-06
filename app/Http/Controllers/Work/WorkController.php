@@ -28,6 +28,7 @@ use App\Support\AlgerianDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,13 +47,21 @@ class WorkController extends Controller
 
     private const FINGERPRINT_KEY = 'work.code_fingerprint';
 
-    /** Wrong codes allowed per address, then a pause. Right codes never count. */
-    private const FAILS_PER_MINUTE = 10;
+    /**
+     * Wrong codes allowed per address, then a pause. Right codes never count.
+     * Codes are 4 digits (10,000 in all), so these match the login code's limits.
+     */
+    private const FAILS_PER_MINUTE = 5;
 
-    private const FAILS_PER_HOUR = 40;
+    private const FAILS_PER_HOUR = 20;
 
-    /** Wrong codes across every address, so a spread-out guesser still cannot get through. */
-    private const FAILS_PER_HOUR_ALL = 400;
+    /**
+     * Wrong codes across every address, so a spread-out guesser still cannot
+     * get through: at most 100 guesses a day, out of 10,000 codes.
+     */
+    private const FAILS_PER_HOUR_ALL = 30;
+
+    private const FAILS_PER_DAY_ALL = 100;
 
     /** A working day, so a phone left logged in does not stay open for ever. */
     private const SESSION_HOURS = 14;
@@ -74,27 +83,41 @@ class WorkController extends Controller
     {
         $validated = $request->validate(['code' => ['required', 'string', 'max:20']]);
 
-        $keys = [
-            'work-fail-minute:'.$request->ip() => [self::FAILS_PER_MINUTE, 60],
-            'work-fail-hour:'.$request->ip() => [self::FAILS_PER_HOUR, 3600],
-            'work-fail-all' => [self::FAILS_PER_HOUR_ALL, 3600],
-        ];
+        $keys = $this->codeLimits((string) $request->ip());
 
-        // Only wrong codes count, so a whole office behind one address can sign in together.
-        foreach ($keys as $key => [$max]) {
+        // A paused try is refused before it is counted, so knocking on a
+        // closed door does not add to the site-wide count.
+        foreach ($keys as $key => [$max, , $scope]) {
             if (RateLimiter::tooManyAttempts($key, $max)) {
-                return back(303)->withErrors(['code' => __('attendance.errors.too_many_attempts')]);
+                return $this->tooManyCodes($scope);
+            }
+        }
+
+        // Count this try before looking the code up; tries sent at the same
+        // moment can then go over a limit by a little but never get through.
+        foreach ($keys as $key => [$max, $seconds, $scope]) {
+            if (RateLimiter::increment($key, $seconds) > $max) {
+                return $this->tooManyCodes($scope);
             }
         }
 
         $employee = $codes->find($validated['code']);
 
         if ($employee === null) {
-            foreach ($keys as $key => [, $seconds]) {
-                RateLimiter::hit($key, $seconds);
+            foreach ($keys as $key => [$max, , $scope]) {
+                if ($scope === 'all' && RateLimiter::attempts($key) === $max) {
+                    Log::warning('Attendance page: too many wrong codes across all addresses, code entry is paused.', [
+                        'limit' => $key,
+                    ]);
+                }
             }
 
             return back(303)->withErrors(['code' => __('attendance.errors.invalid_code')]);
+        }
+
+        // Right codes never count, so a whole office behind one address can sign in together.
+        foreach ($keys as $key => [, $seconds]) {
+            RateLimiter::decrement($key, $seconds);
         }
 
         $request->session()->regenerate();
@@ -483,6 +506,27 @@ class WorkController extends Controller
             fixWindowDays: SubmitCorrection::FIX_WINDOW_DAYS,
             selfCorrectionEnabled: $settings->self_correction_enabled,
         );
+    }
+
+    /**
+     * @return array<string, array{int, int, string}> limiter key => [max wrong codes, window in seconds, scope]
+     */
+    private function codeLimits(string $ip): array
+    {
+        return [
+            'work-fail-minute:'.$ip => [self::FAILS_PER_MINUTE, 60, 'address'],
+            'work-fail-hour:'.$ip => [self::FAILS_PER_HOUR, 3600, 'address'],
+            'work-fail-all' => [self::FAILS_PER_HOUR_ALL, 3600, 'all'],
+            'work-fail-day-all' => [self::FAILS_PER_DAY_ALL, 86400, 'all'],
+        ];
+    }
+
+    /** The refusal once a limit is reached: a short wait for one address, a longer pause for everyone. */
+    private function tooManyCodes(string $scope): RedirectResponse
+    {
+        return back(303)->withErrors(['code' => __($scope === 'all'
+            ? 'attendance.errors.code_entry_paused'
+            : 'attendance.errors.too_many_attempts')]);
     }
 
     private function time(CarbonImmutable $at): string
