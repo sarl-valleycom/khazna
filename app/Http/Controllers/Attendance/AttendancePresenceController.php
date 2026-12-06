@@ -89,6 +89,7 @@ class AttendancePresenceController extends Controller
                     overdue: $plannedEnd !== null
                         && $now->gte($plannedEnd->addMinutes(PlannedEnd::OVERDUE_AFTER_MINUTES)),
                     suggestedEndLocal: $session === null ? null : $suggestedEnd->setTimezone(AlgerianDate::TZ)->format('Y-m-d\TH:i'),
+                    breakReason: $break === null || trim((string) $break->reason) === '' ? null : trim((string) $break->reason),
                 );
             })
             ->sortBy(fn (AttendancePresenceData $row): string => sprintf(

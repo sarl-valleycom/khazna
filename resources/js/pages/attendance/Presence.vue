@@ -124,6 +124,12 @@ function tone(state: string): string {
                         >
                             {{ row.sinceLabel }}
                         </p>
+                        <p
+                            v-if="row.breakReason"
+                            class="text-xs text-muted-foreground"
+                        >
+                            Break: {{ row.breakReason }}
+                        </p>
                         <p v-if="row.overdue" class="text-xs text-warning">
                             Still checked in after their planned end ({{
                                 row.plannedEndLabel

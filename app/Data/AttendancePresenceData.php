@@ -26,5 +26,7 @@ class AttendancePresenceData extends Data
         public bool $overdue = false,
         // Prefill for the check-out time (Y-m-d\TH:i, Algiers): the planned end once it has passed, otherwise now.
         public ?string $suggestedEndLocal = null,
+        // Why the employee said they stepped away, while on a break.
+        public ?string $breakReason = null,
     ) {}
 }
