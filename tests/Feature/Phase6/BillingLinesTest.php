@@ -119,6 +119,48 @@ test('the quantity follows the service the other way too: a line change updates 
     expect($amended->payload['lines']['changed'] ?? [])->not->toBeEmpty();
 });
 
+test('the edit dialog saves its lines: the fields of a new contract that it sends empty are ignored', function () {
+    $this->actingAsRole(Role::Owner);
+    $client = Client::factory()->create();
+    [$service, $contract] = mailboxPlan($client);
+    $item = ContractItem::query()->where('contract_id', $contract->id)->sole();
+
+    // Every key ContractFormDialog.vue sends on an edit, including the ones only a new contract uses.
+    $payload = [
+        'type' => 'saas_renewal',
+        'title' => '',
+        'client_id' => $client->id,
+        'supplier_id' => null,
+        'category_id' => null,
+        'cycle' => 'yearly',
+        'starts_on' => '2025-12-10',
+        'ends_on' => null,
+        'auto_renew' => true,
+        'notes' => '',
+        'attachment' => null,
+        'milestones' => [],
+        'existing' => false,
+        'current_period' => null,
+        'paid_before_cents' => null,
+        'paid_before_on' => null,
+        'lines' => [
+            ['id' => $item->id, 'service_id' => $service->id, 'description' => 'Mailboxes', 'quantity' => 25, 'unit_amount_cents' => 130_000],
+            ['id' => null, 'service_id' => null, 'description' => 'Setup fee', 'quantity' => 1, 'unit_amount_cents' => 500_000],
+        ],
+    ];
+
+    $this->patch("/contracts/{$contract->id}", $payload)->assertSessionHasNoErrors();
+
+    expect($contract->refresh()->amount_cents)->toBe(3_750_000)
+        ->and($item->refresh()->description)->toBe('Mailboxes')
+        ->and($item->unit_amount_cents)->toBe(130_000)
+        ->and($contract->items()->current()->count())->toBe(2);
+    assertAmountsFollowLines();
+
+    // Only a new contract can say how its current period was paid.
+    $this->patch("/contracts/{$contract->id}", [...$payload, 'current_period' => 'unpaid'])->assertSessionHasErrors('current_period');
+});
+
 test('lines: a discount is allowed, a total at or below zero is not, and another client\'s service cannot be billed', function () {
     $this->actingAsRole(Role::Owner);
     $client = Client::factory()->create();

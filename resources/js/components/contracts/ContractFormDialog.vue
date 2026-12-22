@@ -221,10 +221,23 @@ function linesOrAmount(lines: ContractLine[]): Record<string, unknown> {
 
 function submit() {
     if (props.contract) {
-        form.transform(({ lines, amount_cents, ...data }) => ({
-            ...data,
-            ...(usesLines.value ? { lines } : { amount_cents }),
-        })).patch(`/contracts/${props.contract.id}`, {
+        // Milestones and the current period are only set on a new contract: the server
+        // refuses them on an edit, and their errors have no field to show next to.
+        form.transform(
+            ({
+                lines,
+                amount_cents,
+                milestones: _milestones,
+                existing: _existing,
+                current_period: _period,
+                paid_before_cents: _paidCents,
+                paid_before_on: _paidOn,
+                ...data
+            }) => ({
+                ...data,
+                ...(usesLines.value ? { lines } : { amount_cents }),
+            }),
+        ).patch(`/contracts/${props.contract.id}`, {
             preserveScroll: true,
             onSuccess: () => (open.value = false),
         });
