@@ -221,8 +221,8 @@ function linesOrAmount(lines: ContractLine[]): Record<string, unknown> {
 
 function submit() {
     if (props.contract) {
-        // Milestones and the current period are only set on a new contract: the server
-        // refuses them on an edit, and their errors have no field to show next to.
+        // An edit leaves out what only a new contract uses. The server refuses milestones
+        // and a current period here, and those errors have no field to show next to.
         form.transform(
             ({
                 lines,

@@ -119,13 +119,13 @@ test('the quantity follows the service the other way too: a line change updates 
     expect($amended->payload['lines']['changed'] ?? [])->not->toBeEmpty();
 });
 
-test('the edit dialog saves its lines: the fields of a new contract that it sends empty are ignored', function () {
+test('an edit saves its lines when the fields of a new contract are sent empty', function () {
     $this->actingAsRole(Role::Owner);
     $client = Client::factory()->create();
     [$service, $contract] = mailboxPlan($client);
     $item = ContractItem::query()->where('contract_id', $contract->id)->sole();
 
-    // Every key ContractFormDialog.vue sends on an edit, including the ones only a new contract uses.
+    // What ContractFormDialog.vue sends on an edit, plus the empty keys it used to send with it.
     $payload = [
         'type' => 'saas_renewal',
         'title' => '',
@@ -159,6 +159,34 @@ test('the edit dialog saves its lines: the fields of a new contract that it send
 
     // Only a new contract can say how its current period was paid.
     $this->patch("/contracts/{$contract->id}", [...$payload, 'current_period' => 'unpaid'])->assertSessionHasErrors('current_period');
+});
+
+test('an edit from the contracts list changes the amount only, and its single line follows', function () {
+    $this->actingAsRole(Role::Owner);
+    $client = Client::factory()->create();
+    // The keys ContractFormDialog.vue sends when the page gives it no lines.
+    $payload = [
+        'type' => 'saas_renewal',
+        'title' => '',
+        'client_id' => $client->id,
+        'supplier_id' => null,
+        'category_id' => null,
+        'cycle' => 'yearly',
+        'starts_on' => '2025-12-10',
+        'ends_on' => null,
+        'auto_renew' => true,
+        'notes' => '',
+        'attachment' => null,
+        'amount_cents' => 7_500_000,
+    ];
+    $this->post('/contracts', $payload)->assertSessionHasNoErrors();
+    $contract = Contract::query()->latest('id')->firstOrFail();
+
+    $this->patch("/contracts/{$contract->id}", [...$payload, 'amount_cents' => 8_000_000])->assertSessionHasNoErrors();
+
+    expect($contract->refresh()->amount_cents)->toBe(8_000_000)
+        ->and($contract->items()->current()->sole()->unit_amount_cents)->toBe(8_000_000);
+    assertAmountsFollowLines();
 });
 
 test('lines: a discount is allowed, a total at or below zero is not, and another client\'s service cannot be billed', function () {

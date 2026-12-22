@@ -108,7 +108,8 @@ class ContractRequest extends FormRequest
             ],
             'starts_on' => ['required', 'date_format:Y-m-d', ...($existingSubscription ? ['before_or_equal:'.$today] : [])],
             'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on', ...($existingSubscription ? ['after_or_equal:'.$today] : [])],
-            // Always nullable: the edit dialog sends the key empty, and the enum rule rejects null.
+            // Always nullable: an edit may send the key empty (pages opened before the dialog
+            // stopped sending it still do), and the enum rule rejects null.
             'current_period' => [
                 ...($creating && ! $isProject ? [] : ['prohibited']),
                 'nullable',
