@@ -58,13 +58,20 @@ class UserController extends Controller
             'sort' => 'name',
             'direction' => $direction,
             'offices' => $offices,
+            // Closed accounts only when someone is still held to one, so the form can say so.
             'accounts' => Account::query()->withoutHistory()
-                ->where('active', true)
+                ->where(fn ($account) => $account->where('active', true)
+                    ->orWhereIn('id', User::query()->whereNotNull('own_account_id')->select('own_account_id')))
                 ->with('office:id,name')
                 ->orderBy('office_id')
                 ->orderBy('name')
                 ->get()
-                ->map(fn (Account $account): PaymentAccountData => PaymentAccountData::fromAccount($account))
+                ->map(function (Account $account): PaymentAccountData {
+                    $option = PaymentAccountData::fromAccount($account);
+                    $option->name = $account->active ? $option->name : __(':account (inactive)', ['account' => $option->name]);
+
+                    return $option;
+                })
                 ->all(),
             'roles' => collect(Role::cases())->map(fn (Role $role): array => [
                 'value' => $role->value,
@@ -128,13 +135,8 @@ class UserController extends Controller
             'email' => $validated['email'],
             'role' => $nextRole,
             'office_id' => $validated['office_id'] ?? null,
-            // Left out of the request it stays as it is: a restriction never disappears by omission.
-            // An owner sees every account, so becoming one lifts it.
-            'own_account_id' => match (true) {
-                $nextRole === Role::Owner => null,
-                array_key_exists('own_account_id', $validated) => $validated['own_account_id'],
-                default => $user->own_account_id,
-            },
+            // An owner sees every account, so becoming one lifts the restriction.
+            'own_account_id' => $nextRole === Role::Owner ? null : ($validated['own_account_id'] ?? null),
             'active' => $validated['active'],
             'vault_access' => $validated['vault_access'] ?? $user->vault_access,
         ]);

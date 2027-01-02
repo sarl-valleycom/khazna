@@ -67,7 +67,7 @@ class ReconciliationController extends Controller
             'systemBalanceCents' => $selected !== null && $asOf->gte($selected->opening_date) ? $selected->balanceOn($asOf) : null,
             'openingDate' => $selected?->opening_date->toDateString(),
             'history' => $selected === null ? [] : $selected->reconciliations()
-                ->with('creator:id,name')
+                ->with(['creator:id,name', 'account:id,office_id'])
                 ->orderByDesc('as_of')
                 ->orderByDesc('id')
                 ->limit(50)

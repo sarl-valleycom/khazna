@@ -83,6 +83,9 @@ function openCreate() {
     form.reset();
     form.clearErrors();
     form.role = 'account_manager';
+    // A saved edit becomes the form's defaults, so reset() alone would bring its limits back.
+    form.office_id = null;
+    form.own_account_id = null;
     form.active = true;
     form.vault_access = false;
     dialogOpen.value = true;

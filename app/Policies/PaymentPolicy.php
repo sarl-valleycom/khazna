@@ -34,7 +34,7 @@ class PaymentPolicy
         }
 
         // Money belongs to the account it went into, and to that account's office.
-        if (($user->isRestrictedToOffice() || $user->isRestrictedToOwnAccount()) && $payment->account?->isVisibleTo($user) !== true) {
+        if (($user->isRestrictedToOffice() || $user->isRestrictedToOwnAccount()) && $payment->account?->paymentsVisibleTo($user) !== true) {
             return false;
         }
 

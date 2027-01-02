@@ -99,7 +99,7 @@ class Payment extends Model
         $query->whereHas('due', fn (Builder $due): Builder => $due->visibleTo($user));
 
         if ($user->isRestrictedToOffice() || $user->isRestrictedToOwnAccount()) {
-            $query->whereHas('account', fn (Builder $account): Builder => $account->visibleTo($user));
+            $query->whereHas('account', fn (Builder $account): Builder => $account->withPaymentsVisibleTo($user));
         }
     }
 

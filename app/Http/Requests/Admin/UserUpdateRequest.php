@@ -10,6 +10,20 @@ use Illuminate\Validation\Rule;
 
 class UserUpdateRequest extends FormRequest
 {
+    /**
+     * Left out of the request, the own account stays as it is: a restriction never disappears
+     * by omission. It is then checked like a sent one, against the office being saved.
+     */
+    protected function prepareForValidation(): void
+    {
+        /** @var User $user */
+        $user = $this->route('user');
+
+        if (! $this->has('own_account_id') && $this->input('role') !== Role::Owner->value) {
+            $this->merge(['own_account_id' => $user->own_account_id]);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {

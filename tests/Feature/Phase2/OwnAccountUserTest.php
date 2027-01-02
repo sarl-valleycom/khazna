@@ -1,9 +1,14 @@
 <?php
 
 use App\Actions\Ledger\RecordTransfer;
+use App\Actions\Ledger\SaveReconciliation;
+use App\Enums\PaymentMethod;
 use App\Enums\Role;
 use App\Models\Account;
+use App\Models\Client;
+use App\Models\Due;
 use App\Models\Office;
+use App\Models\Payment;
 use App\Models\Transfer;
 use App\Models\User;
 use App\Queries\CashReportQuery;
@@ -11,6 +16,7 @@ use App\Queries\ForecastQuery;
 use App\Support\Metrics\DashboardMetrics;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -170,6 +176,58 @@ test('manual entries are refused on another account', function () {
         ->assertInertia(fn (Assert $page) => $page->has('accounts', 1)->where('accounts.0.id', $this->own->id));
 });
 
+test('client payments are recorded into and listed for their own account only, and before-Khazna ones into History', function () {
+    $client = Client::factory()->create();
+    $due = fn (): Due => Due::factory()->forClient($client)->create(['amount_due_cents' => 300_000]);
+    $pay = fn (Due $due, Account $into): TestResponse => $this->post("/dues/{$due->id}/payments", [
+        'amount_cents' => 300_000, 'account_id' => $into->id, 'method' => PaymentMethod::Cash->value, 'paid_on' => '2026-03-10',
+    ]);
+
+    $this->actingAs($this->owner);
+    $pay($due(), $this->neighbour)->assertSessionHasNoErrors();
+    $elsewhere = Payment::query()->sole();
+
+    $this->actingAs($this->user);
+    $pay($due(), $this->neighbour)->assertSessionHasErrors('account_id');
+    $pay($due(), $this->own)->assertSessionHasNoErrors();
+
+    $this->post("/dues/{$due()->id}/settle-before-khazna", ['amount_cents' => 300_000, 'paid_on' => '2026-01-01'])->assertSessionHasNoErrors();
+    $history = Payment::query()->where('method', PaymentMethod::Historical)->sole();
+
+    expect($history->account->isHistorical())->toBeTrue()
+        ->and($history->account->office_id)->toBe($this->ghardaia->id)
+        ->and($this->user->can('view', $elsewhere))->toBeFalse()
+        ->and($this->user->can('reverse', $elsewhere))->toBeFalse()
+        ->and(Payment::query()->visibleTo($this->user)->orderBy('id')->pluck('account_id')->all())->toBe([$this->own->id, $history->account_id]);
+
+    // What they recorded as paid before Khazna they can see and correct, but History itself stays closed.
+    $this->get(route('clients.show', $client))->assertOk();
+    $this->get(route('accounts.show', $history->account_id))->assertForbidden();
+    $this->post(route('payments.reverse', $history), ['reason' => 'Wrong amount'])->assertSessionHasNoErrors()->assertStatus(303);
+    expect($history->refresh()->isReversed())->toBeTrue();
+});
+
+test('the History of another office stays hidden', function () {
+    $due = Due::factory()->forClient(Client::factory()->create())->create(['amount_due_cents' => 300_000]);
+    $alger = User::factory()->finance()->forOffice($this->alger->id)->create();
+    $this->actingAs($alger)->post("/dues/{$due->id}/settle-before-khazna", ['amount_cents' => 300_000, 'paid_on' => '2026-01-01'])->assertSessionHasNoErrors();
+
+    $payment = Payment::query()->sole();
+    expect($this->user->can('view', $payment))->toBeFalse()
+        ->and(Payment::query()->visibleTo($this->user)->count())->toBe(0);
+});
+
+test('the reconcile page opens with several past reconciliations, for the owner too', function () {
+    foreach (['2026-03-08', '2026-03-09', '2026-03-10'] as $day) {
+        app(SaveReconciliation::class)->handle($this->owner, $this->own->id, $day, 33_444_400, null, false, null);
+    }
+
+    foreach ([$this->owner, $this->user] as $viewer) {
+        $this->actingAs($viewer)->get(route('reconciliations.index', ['account' => $this->own->id]))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('history', 3)->where('history.0.canAdjust', true));
+    }
+});
+
 test('finance without an own account keeps seeing the whole office, and only it', function () {
     $finance = User::factory()->finance()->forOffice($this->ghardaia->id)->create();
 
@@ -196,6 +254,14 @@ test('the owner sets the account on the user form, and it never lifts by omissio
 
     $this->patch(route('users.update', $user), $payload)->assertSessionHasNoErrors();
     expect($user->refresh()->own_account_id)->toBe($this->own->id);
+
+    // Moving office without saying what happens to the account would leave them seeing nothing.
+    $this->patch(route('users.update', $user), [...$payload, 'office_id' => $this->alger->id])->assertSessionHasErrors('own_account_id');
+
+    $this->own->update(['active' => false]);
+    $this->get(route('users.index'))->assertInertia(fn (Assert $page) => $page
+        ->has('accounts', 3)
+        ->where('accounts', fn ($accounts) => collect($accounts)->firstWhere('id', $this->own->id)['name'] === 'Own cash (inactive)'));
 
     $this->patch(route('users.update', $user), [...$payload, 'own_account_id' => null])->assertSessionHasNoErrors();
     expect($user->refresh()->own_account_id)->toBeNull();
