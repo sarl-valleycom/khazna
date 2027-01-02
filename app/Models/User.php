@@ -31,6 +31,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property bool $active
  * @property bool $vault_access vault.use for someone other than the owner (08).
  * @property int|null $office_id
+ * @property int|null $own_account_id The one money account this user may see; null means every account of their office(s).
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -40,7 +41,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property array<string, array{in_app?: bool, digest?: bool}>|null $notification_preferences Per notification type (07).
  * @property Carbon|null $digest_sent_at
  */
-#[Fillable(['name', 'email', 'password', 'role', 'active', 'vault_access', 'office_id'])]
+#[Fillable(['name', 'email', 'password', 'role', 'active', 'vault_access', 'office_id', 'own_account_id'])]
 #[Hidden(['password', 'login_code_hash', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -52,12 +53,14 @@ class User extends Authenticatable implements MustVerifyEmail
 
     /**
      * The column's default, also on a user built in memory, so saving one never reads as
-     * vault access going from nothing to "no" in the audit log.
+     * vault access going from nothing to "no" in the audit log. own_account_id is
+     * read on every money page, so it must exist on a user that was never reloaded.
      *
      * @var array<string, mixed>
      */
     protected $attributes = [
         'vault_access' => false,
+        'own_account_id' => null,
     ];
 
     /**
@@ -75,6 +78,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'active' => 'boolean',
             'vault_access' => 'boolean',
             'office_id' => 'integer',
+            'own_account_id' => 'integer',
             'two_factor_confirmed_at' => 'datetime',
             'notification_preferences' => 'array',
             'digest_sent_at' => 'datetime',
@@ -130,6 +134,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsTo(Office::class);
     }
 
+    /** @return BelongsTo<Account, $this> */
+    public function ownAccount(): BelongsTo
+    {
+        return $this->belongsTo(Account::class, 'own_account_id');
+    }
+
     /**
      * What this user may do. Policies, gates and the sidebar ask this, not the role. Vault
      * access is the one capability given per person (08.3): the owner has it by role, a
@@ -173,6 +183,12 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isRestrictedToOffice(): bool
     {
         return $this->office_id !== null;
+    }
+
+    /** Sees one money account and no other, but may still send money from it to any account. */
+    public function isRestrictedToOwnAccount(): bool
+    {
+        return $this->own_account_id !== null;
     }
 
     /**

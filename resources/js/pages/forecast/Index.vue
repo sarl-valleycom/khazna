@@ -63,6 +63,7 @@ type Props = {
     includeOverdueIn: boolean;
     company: Scope;
     cashOffice: string | null;
+    cashAccount: string | null;
 };
 
 const props = defineProps<Props>();
@@ -153,7 +154,11 @@ const scopes = computed(() => [props.company]);
             <p v-if="!props.includesPayroll" class="text-muted-foreground">
                 Payroll is not included in this view.
             </p>
-            <p v-if="props.cashOffice" class="text-muted-foreground">
+            <p v-if="props.cashAccount" class="text-muted-foreground">
+                Starts from {{ props.cashAccount }} only, but counts every due
+                in the company: dues belong to no account.
+            </p>
+            <p v-else-if="props.cashOffice" class="text-muted-foreground">
                 Starts from {{ props.cashOffice }}'s accounts only, but counts
                 every due in the company: dues belong to no office.
             </p>

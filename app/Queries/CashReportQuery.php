@@ -139,9 +139,14 @@ class CashReportQuery
             ->whereDate('transfer_date', '<=', $to->toDateString())
             ->get()
             ->filter(fn (Transfer $transfer): bool => $transfer->isInterOffice())
-            ->each(function (Transfer $transfer) use (&$sent, &$received): void {
-                $sent[$transfer->from->office_id ?? 0] = ($sent[$transfer->from->office_id ?? 0] ?? 0) + $transfer->amount_cents;
-                $received[$transfer->to->office_id ?? 0] = ($received[$transfer->to->office_id ?? 0] ?? 0) + $transfer->amount_cents;
+            ->each(function (Transfer $transfer) use ($user, &$sent, &$received): void {
+                if ($transfer->from?->isVisibleTo($user) === true) {
+                    $sent[$transfer->from->office_id] = ($sent[$transfer->from->office_id] ?? 0) + $transfer->amount_cents;
+                }
+
+                if ($transfer->to?->isVisibleTo($user) === true) {
+                    $received[$transfer->to->office_id] = ($received[$transfer->to->office_id] ?? 0) + $transfer->amount_cents;
+                }
             });
 
         return Office::query()

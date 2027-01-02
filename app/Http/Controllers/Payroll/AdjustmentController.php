@@ -44,13 +44,13 @@ class AdjustmentController extends Controller
                 'amountFormatted' => Money::fromCents($adjustment->amount_cents)->format(),
                 'reason' => $adjustment->reason,
                 'paidOn' => $adjustment->paid_on?->toDateString(),
-                // Salaries are company-wide, but an office-restricted user never learns which
-                // of another office's accounts an advance came out of.
+                // Salaries are company-wide, but a restricted user never learns which of the
+                // accounts they cannot see an advance came out of.
                 'accountName' => $adjustment->account === null
                     ? null
-                    : ($actor->office_id === null || $adjustment->account->office_id === $actor->office_id
+                    : ($adjustment->account->isVisibleTo($actor)
                         ? $adjustment->account->name
-                        : __('Another office')),
+                        : ($actor->isRestrictedToOwnAccount() ? __('Another account') : __('Another office'))),
             ])
             ->values()
             ->all();

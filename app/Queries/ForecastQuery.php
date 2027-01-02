@@ -41,7 +41,8 @@ class ForecastQuery
      *     days: int,
      *     includesPayroll: bool,
      *     company: array<string, mixed>,
-     *     cashOffice: string|null
+     *     cashOffice: string|null,
+     *     cashAccount: string|null
      * }
      */
     public function handle(User $user, int $days, bool $includeOverdueIn, ?CarbonImmutable $today = null): array
@@ -79,12 +80,14 @@ class ForecastQuery
         $cashOffice = $user->office_id === null
             ? null
             : Office::withTrashed()->find($user->office_id)?->name;
+        $cashAccount = $user->ownAccount?->name;
 
         return [
             'days' => $days,
             'includesPayroll' => $user->can('view-salaries'),
             'company' => $this->scope(
                 match (true) {
+                    $cashAccount !== null => __(':account, company dues', ['account' => $cashAccount]),
                     $cashOffice !== null => __(':office cash, company dues', ['office' => $cashOffice]),
                     $user->office_id !== null => __('Your office cash, company dues'),
                     default => __('Company'),
@@ -97,6 +100,7 @@ class ForecastQuery
                 $includeOverdueIn,
             ),
             'cashOffice' => $cashOffice,
+            'cashAccount' => $cashAccount,
         ];
     }
 

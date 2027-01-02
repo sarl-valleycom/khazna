@@ -217,7 +217,7 @@ class ClientController extends Controller
         $payments = Payment::query()
             ->visibleTo($actor)
             ->whereHas('due', fn ($query) => $query->where('client_id', $client->id))
-            ->with(['due.client:id,name', 'account:id,name,office_id', 'recorder:id,name'])
+            ->with(['due.client:id,name', 'account:id,name,office_id,type', 'recorder:id,name'])
             ->orderByDesc('paid_on')
             ->orderByDesc('id')
             ->limit(50)

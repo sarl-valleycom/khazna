@@ -39,7 +39,7 @@ class RecordTransfer
         return DB::transaction(function () use ($actor, $fromId, $toId, $amountCents, $feeCents, $on, $note): Transfer {
             // Lock in a fixed order so two opposite transfers can never deadlock.
             $accounts = Account::query()->withoutHistory()
-                ->visibleTo($actor)
+                ->transferDestinationFor($actor)
                 ->where('active', true)
                 ->whereIn('id', [$fromId, $toId])
                 ->orderBy('id')
@@ -47,9 +47,15 @@ class RecordTransfer
                 ->get()
                 ->keyBy('id');
 
-            $from = $accounts->get($fromId) ?? throw ValidationException::withMessages([
-                'from_account_id' => __('Choose one of the accounts available to you.'),
-            ]);
+            $from = $accounts->get($fromId);
+
+            // Money only ever leaves an account the actor sees, even when it may go to any.
+            if ($from === null || ! $from->isVisibleTo($actor)) {
+                throw ValidationException::withMessages([
+                    'from_account_id' => __('Choose one of the accounts available to you.'),
+                ]);
+            }
+
             $to = $accounts->get($toId) ?? throw ValidationException::withMessages([
                 'to_account_id' => __('Choose one of the accounts available to you.'),
             ]);

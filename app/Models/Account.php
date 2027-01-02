@@ -46,6 +46,71 @@ class Account extends Model
         ];
     }
 
+    /**
+     * Whose money a user may see: their own account when they are held to one, otherwise
+     * every account of their office, or all of them. Balances, statements, reports and
+     * pickers all go through here or through isVisibleTo(), its twin for a loaded account.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if ($user->own_account_id !== null) {
+            $query->whereKey($user->own_account_id);
+        }
+
+        if ($user->office_id !== null) {
+            $query->where($query->qualifyColumn('office_id'), $user->office_id);
+        }
+    }
+
+    /** Needs id and office_id loaded. */
+    public function isVisibleTo(User $user): bool
+    {
+        return ($user->own_account_id === null || $this->id === $user->own_account_id)
+            && ($user->office_id === null || $this->office_id === $user->office_id);
+    }
+
+    /**
+     * Whose payments a user may record, see and reverse: the accounts they see and, for
+     * someone held to their own account, their office's History. Payments made before Khazna
+     * hold no money, so this shows the payments and never a balance; paymentsVisibleTo() is
+     * its twin for a loaded account.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeWithPaymentsVisibleTo(Builder $query, User $user): void
+    {
+        $query->where(fn (Builder $either): Builder => $either
+            ->where(fn (Builder $seen): Builder => $seen->visibleTo($user))
+            ->when($user->isRestrictedToOwnAccount(), fn (Builder $either): Builder => $either->orWhere(
+                fn (Builder $history): Builder => $history->historical()
+                    ->when($user->office_id, fn (Builder $history, int $officeId): Builder => $history->where($history->qualifyColumn('office_id'), $officeId)),
+            )));
+    }
+
+    /** Needs id, office_id and type loaded. */
+    public function paymentsVisibleTo(User $user): bool
+    {
+        return $this->isVisibleTo($user)
+            || ($user->isRestrictedToOwnAccount()
+                && $this->isHistorical()
+                && ($user->office_id === null || $this->office_id === $user->office_id));
+    }
+
+    /**
+     * Where a user may send money. Someone held to their own account may send it to any
+     * account, known to them by name only; everyone else keeps to the accounts they see.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeTransferDestinationFor(Builder $query, User $user): void
+    {
+        if (! $user->isRestrictedToOwnAccount()) {
+            $query->visibleTo($user);
+        }
+    }
+
     /** @return BelongsTo<Office, $this> */
     public function office(): BelongsTo
     {

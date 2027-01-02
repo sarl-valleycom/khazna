@@ -66,7 +66,7 @@ class RecordPayment
         }
 
         $account = Account::query()
-            ->visibleTo($actor)
+            ->withPaymentsVisibleTo($actor)
             ->where('active', true)
             ->lockForUpdate()
             ->find($input->accountId);

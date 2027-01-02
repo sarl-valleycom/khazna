@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { KeyRound, LockKeyhole, Plus, Trash2 } from '@lucide/vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -32,6 +32,7 @@ type Props = {
     sort: string;
     direction: 'asc' | 'desc';
     offices: App.Data.OfficeOptionData[];
+    accounts: App.Data.PaymentAccountData[];
     roles: Array<{ value: string; label: string }>;
 };
 
@@ -53,17 +54,38 @@ const form = useForm({
     email: '',
     role: 'account_manager',
     office_id: null as number | null,
+    own_account_id: null as number | null,
     active: true,
     vault_access: false,
     password: '',
     password_confirmation: '',
 });
 
+const accountOptions = computed(() =>
+    props.accounts.filter(
+        (account) =>
+            form.office_id === null || account.officeId === form.office_id,
+    ),
+);
+
+function setOffice(officeId: number | null) {
+    form.office_id = officeId;
+    const chosen = accountOptions.value.some(
+        (account) => account.id === form.own_account_id,
+    );
+    if (!chosen) {
+        form.own_account_id = null;
+    }
+}
+
 function openCreate() {
     editing.value = null;
     form.reset();
     form.clearErrors();
     form.role = 'account_manager';
+    // A saved edit becomes the form's defaults, so reset() alone would bring its limits back.
+    form.office_id = null;
+    form.own_account_id = null;
     form.active = true;
     form.vault_access = false;
     dialogOpen.value = true;
@@ -76,6 +98,7 @@ function openEdit(user: App.Data.UserRowData) {
     form.email = user.email;
     form.role = user.role;
     form.office_id = user.officeId;
+    form.own_account_id = user.ownAccountId;
     form.active = user.active;
     form.vault_access = user.vaultAccess;
     form.password = '';
@@ -241,6 +264,12 @@ function resetPassword(user: App.Data.UserRowData) {
                 </template>
                 <template v-else-if="column.key === 'officeName'">
                     {{ row.officeName ?? 'All offices' }}
+                    <p
+                        v-if="row.ownAccountName"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Only {{ row.ownAccountName }}
+                    </p>
                 </template>
                 <template v-else>{{ row[column.key] }}</template>
             </template>
@@ -292,8 +321,7 @@ function resetPassword(user: App.Data.UserRowData) {
                     "
                     @update:model-value="
                         (value) =>
-                            (form.office_id =
-                                value === 'all' ? null : Number(value))
+                            setOffice(value === 'all' ? null : Number(value))
                     "
                 >
                     <SelectTrigger
@@ -313,6 +341,48 @@ function resetPassword(user: App.Data.UserRowData) {
                     </SelectContent>
                 </Select>
             </div>
+        </div>
+        <div v-if="form.role !== 'owner'" class="space-y-2">
+            <Label id="user-own-account-label" for="user-own-account"
+                >Accounts they see</Label
+            >
+            <Select
+                :model-value="
+                    form.own_account_id === null
+                        ? 'all'
+                        : String(form.own_account_id)
+                "
+                @update:model-value="
+                    (value) =>
+                        (form.own_account_id =
+                            value === 'all' ? null : Number(value))
+                "
+            >
+                <SelectTrigger
+                    id="user-own-account"
+                    aria-labelledby="user-own-account-label"
+                    ><SelectValue
+                /></SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="all">{{
+                        form.office_id === null
+                            ? 'All accounts'
+                            : 'All accounts of the office'
+                    }}</SelectItem>
+                    <SelectItem
+                        v-for="account in accountOptions"
+                        :key="account.id"
+                        :value="String(account.id)"
+                    >
+                        Only {{ account.name }} · {{ account.officeName }}
+                    </SelectItem>
+                </SelectContent>
+            </Select>
+            <p class="text-xs text-muted-foreground">
+                With one account chosen, they never see the balance or movements
+                of any other. They can still transfer money from it to any
+                account.
+            </p>
         </div>
         <div v-if="!editing" class="grid gap-4 sm:grid-cols-2">
             <div class="space-y-2">

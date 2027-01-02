@@ -19,8 +19,7 @@ class AccountPolicy
 
     public function view(User $user, Account $account): bool
     {
-        return $this->viewAny($user)
-            && ($user->office_id === null || $account->office_id === $user->office_id);
+        return $this->viewAny($user) && $account->isVisibleTo($user);
     }
 
     public function create(User $user): bool
