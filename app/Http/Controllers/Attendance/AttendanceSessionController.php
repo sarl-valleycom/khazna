@@ -128,7 +128,7 @@ class AttendanceSessionController extends Controller
         AttendanceSession $attendanceSession,
         EndSession $endSession,
     ): RedirectResponse {
-        $this->authorize('update', $attendanceSession);
+        $this->authorize('checkOut', $attendanceSession);
 
         $endedAt = $this->dateTime((string) $request->validated('ended_at'));
         $employee = Employee::query()->findOrFail($attendanceSession->employee_id);

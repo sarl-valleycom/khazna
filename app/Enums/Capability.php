@@ -41,14 +41,18 @@ enum Capability: string
     case CostsManage = 'costs.manage';
 
     // Money
-    /** Accounts, ledger, transfers, manual entries, reconciliation, forecast and reports. */
+    /** Accounts, ledger, transfers, manual entries, reconciliation and reports. */
     case MoneyView = 'money.view';
+    /** The cash forecast: what the company expects to receive and pay. */
+    case ForecastView = 'forecast.view';
     /** Create and edit money accounts. */
     case MoneyAdmin = 'money.admin';
 
     // Team
     case AttendanceView = 'attendance.view';
-    /** Employees, attendance changes and attendance codes. */
+    /** Edit recorded sessions. Not add, approve or delete one, nor check someone out. */
+    case AttendanceEdit = 'attendance.edit';
+    /** Employees, every other attendance change, and attendance codes. */
     case TeamManage = 'team.manage';
 
     // Insights

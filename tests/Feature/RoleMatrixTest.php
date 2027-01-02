@@ -26,7 +26,7 @@ const MATRIX = [
     '/dues' => 'OFM',              // technical is sent back to Today instead of a 403
     '/renewals' => 'OFM',
     '/dashboard' => 'OFM',
-    '/forecast' => 'OF',
+    '/forecast' => 'O',
     '/reports/cash' => 'OF',
 
     // Clients

@@ -100,7 +100,7 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: 'Forecast',
         href: '/forecast',
         icon: TrendingUp,
-        ability: 'money.view',
+        ability: 'forecast.view',
     },
     {
         title: 'Cash report',

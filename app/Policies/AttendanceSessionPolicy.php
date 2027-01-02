@@ -19,6 +19,12 @@ class AttendanceSessionPolicy extends BasePolicy
 
     public function update(User $user): bool
     {
+        return $user->hasCapability(Capability::AttendanceEdit);
+    }
+
+    /** Ending someone's running session from the presence page. */
+    public function checkOut(User $user): bool
+    {
         return $user->hasCapability(Capability::TeamManage);
     }
 

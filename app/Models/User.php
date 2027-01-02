@@ -193,7 +193,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     /**
      * Finance reads attendance like HR does (sessions, presence, monthly
-     * summary, holidays, leave, settings) but cannot change any of it.
+     * summary, holidays, leave, settings) but may only change recorded sessions.
      */
     public function canViewAttendance(): bool
     {

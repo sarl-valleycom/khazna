@@ -44,6 +44,7 @@ enum Role: string
                 Capability::CostsManage,
                 Capability::MoneyView,
                 Capability::AttendanceView,
+                Capability::AttendanceEdit,
             ],
             self::AccountManager => [
                 Capability::ClientsView,
