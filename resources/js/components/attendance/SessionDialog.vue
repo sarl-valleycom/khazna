@@ -11,6 +11,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import FormDialog from '@/components/kit/FormDialog.vue';
+import { useAbilities } from '@/composables/useAbilities';
 import { toDateTimeInput } from '@/lib/format';
 
 type Props = {
@@ -31,6 +32,15 @@ const form = useForm({
 });
 
 const editing = computed(() => props.session !== null);
+
+// Ending a running session is checking someone out, which only the owner does.
+const { can } = useAbilities();
+const endLocked = computed(
+    () =>
+        props.session !== null &&
+        props.session.endedAtLocal === null &&
+        !can('manage-attendance'),
+);
 
 watch(open, (value) => {
     if (!value) {
@@ -148,9 +158,14 @@ function submit() {
                 id="session-ended"
                 v-model="form.ended_at"
                 type="datetime-local"
+                :disabled="endLocked"
             />
             <p class="text-xs text-muted-foreground">
-                Leave empty while the session is still open.
+                {{
+                    endLocked
+                        ? 'Still open. Only the owner can check someone out.'
+                        : 'Leave empty while the session is still open.'
+                }}
             </p>
         </div>
 

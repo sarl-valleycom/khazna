@@ -9,7 +9,7 @@ use App\Support\AlgerianDate;
 
 /**
  * A pending correction proposes an end time for the session as it was when the
- * employee asked. Once the owner edits or deletes that session the proposal is
+ * employee asked. Once the owner changes its times or deletes it the proposal is
  * stale, so it is closed as rejected instead of lingering in the inbox.
  */
 trait RejectsPendingCorrections

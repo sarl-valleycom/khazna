@@ -15,6 +15,7 @@ use App\Models\Employee;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -147,6 +148,49 @@ test('finance edits a session, with a reason kept in the audit log', function ()
     $log = Activity::query()->where('subject_type', $session->getMorphClass())->where('subject_id', $session->id)->latest('id')->first();
     expect($log?->causer_id)->toBe(auth()->id())
         ->and(json_encode($log))->toContain('Paper timesheet');
+});
+
+test('a finance edit never checks someone out, reopens, approves or answers a correction on the side', function () {
+    $alice = adminEmployee('Alice');
+    $bob = adminEmployee('Bob');
+    $open = adminSessionFor($bob, '2026-11-30 09:00:00', null);
+    $review = adminSessionFor($alice, '2026-11-16 09:00:00', '2026-11-16 17:00:00', [
+        'status' => AttendanceStatus::AutoClosed,
+        'review_status' => AttendanceReviewStatus::NeedsReview,
+    ]);
+    $asked = adminSessionFor($alice, '2026-11-17 09:00:00', '2026-11-17 17:00:00');
+    $correction = CorrectionRequest::factory()->create(['session_id' => $asked->id, 'employee_id' => $alice->id]);
+    $edit = fn (AttendanceSession $session, Employee $employee, array $changes): TestResponse => $this->patch(
+        route('attendance.sessions.update', $session), adminSessionPayload($employee, $changes),
+    );
+
+    $this->actingAsRole(Role::Finance);
+
+    // Open stays open, finished stays finished.
+    $edit($open, $bob, ['started_at' => '2026-11-30T09:00', 'ended_at' => '2026-11-30T11:00'])->assertSessionHasErrors('ended_at');
+    $edit($review, $alice, ['ended_at' => null])->assertSessionHasErrors('ended_at');
+    expect($open->refresh()->isOpen())->toBeTrue()
+        ->and($review->refresh()->isOpen())->toBeFalse();
+
+    // An open session's start and a session waiting for review can be edited, and keep their place.
+    $edit($open, $bob, ['started_at' => '2026-11-30T08:30', 'ended_at' => null])->assertSessionHasNoErrors();
+    $edit($review, $alice, ['ended_at' => '2026-11-16T16:00'])->assertSessionHasNoErrors();
+    expect($open->refresh()->isOpen())->toBeTrue()
+        ->and($review->refresh()->review_status)->toBe(AttendanceReviewStatus::NeedsReview);
+
+    // A pending correction keeps the times as they are, but not the report.
+    $times = ['started_at' => '2026-11-17T09:00', 'ended_at' => '2026-11-17T17:00'];
+    $edit($asked, $alice, [...$times, 'started_at' => '2026-11-17T09:05'])->assertSessionHasErrors('ended_at');
+    $edit($asked, $alice, [...$times, 'report' => 'Called the client.'])->assertSessionHasNoErrors();
+    expect($asked->refresh()->report)->toBe('Called the client.')
+        ->and($correction->refresh()->status)->toBe(CorrectionStatus::Pending);
+
+    // The owner's edit still decides all of it.
+    $this->actingAsRole(Role::Owner);
+    $edit($review, $alice, ['ended_at' => '2026-11-16T16:30'])->assertSessionHasNoErrors();
+    $edit($asked, $alice, [...$times, 'started_at' => '2026-11-17T09:05'])->assertSessionHasNoErrors();
+    expect($review->refresh()->review_status)->toBe(AttendanceReviewStatus::Approved)
+        ->and($correction->refresh()->status)->toBe(CorrectionStatus::Rejected);
 });
 
 test('account managers and technical users cannot edit a session', function (Role $role) {
