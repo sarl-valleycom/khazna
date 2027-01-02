@@ -29,12 +29,15 @@ type Props = {
     allowAll?: boolean;
     /** Accessible name of the control; the visible label sits outside it. */
     label?: string;
+    /** Also offer accounts outside the user's office: transfer destinations, already limited by the server. */
+    anyOffice?: boolean;
 };
 
 const props = withDefaults(defineProps<Props>(), {
     placeholder: 'Choose an account',
     allowAll: true,
     label: 'Account',
+    anyOffice: false,
 });
 
 const page = usePage<{ auth: App.Data.AuthData }>();
@@ -43,7 +46,7 @@ const model = defineModel<number | null>({ default: null });
 const visibleAccounts = computed(() => {
     const officeId = page.props.auth?.user?.officeId;
 
-    if (officeId == null) {
+    if (officeId == null || props.anyOffice) {
         return props.accounts;
     }
 

@@ -19,6 +19,9 @@ class UserRowData extends Data
         public string $roleLabel,
         public ?int $officeId,
         public ?string $officeName,
+        /** The only money account they see; null when they see every account of their office(s). */
+        public ?int $ownAccountId,
+        public ?string $ownAccountName,
         public bool $active,
         public bool $isSelf,
         /** vault.use by the flag; the owner has it by role (08.3). */
@@ -37,6 +40,8 @@ class UserRowData extends Data
             roleLabel: $user->role->label(),
             officeId: $user->office_id,
             officeName: $user->office?->name,
+            ownAccountId: $user->own_account_id,
+            ownAccountName: $user->ownAccount?->name,
             active: $user->active,
             isSelf: $viewer?->id === $user->id,
             vaultAccess: $user->vault_access,

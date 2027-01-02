@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Data\OfficeOptionData;
+use App\Data\PaymentAccountData;
 use App\Data\UserRowData;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UserStoreRequest;
 use App\Http\Requests\Admin\UserUpdateRequest;
+use App\Models\Account;
 use App\Models\Office;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -33,7 +35,7 @@ class UserController extends Controller
         $direction = $request->query('direction') === 'desc' ? 'desc' : 'asc';
 
         $users = User::query()
-            ->with('office')
+            ->with(['office', 'ownAccount:id,name'])
             ->orderBy('name', $direction)
             ->orderBy('id')
             ->paginate($perPage)
@@ -56,6 +58,14 @@ class UserController extends Controller
             'sort' => 'name',
             'direction' => $direction,
             'offices' => $offices,
+            'accounts' => Account::query()->withoutHistory()
+                ->where('active', true)
+                ->with('office:id,name')
+                ->orderBy('office_id')
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Account $account): PaymentAccountData => PaymentAccountData::fromAccount($account))
+                ->all(),
             'roles' => collect(Role::cases())->map(fn (Role $role): array => [
                 'value' => $role->value,
                 'label' => $role->label(),
@@ -74,6 +84,7 @@ class UserController extends Controller
             'email' => $validated['email'],
             'role' => $validated['role'],
             'office_id' => $validated['office_id'] ?? null,
+            'own_account_id' => $validated['role'] === Role::Owner->value ? null : ($validated['own_account_id'] ?? null),
             'active' => $validated['active'] ?? true,
             'vault_access' => $validated['vault_access'] ?? false,
             'password' => $validated['password'],
@@ -117,6 +128,13 @@ class UserController extends Controller
             'email' => $validated['email'],
             'role' => $nextRole,
             'office_id' => $validated['office_id'] ?? null,
+            // Left out of the request it stays as it is: a restriction never disappears by omission.
+            // An owner sees every account, so becoming one lifts it.
+            'own_account_id' => match (true) {
+                $nextRole === Role::Owner => null,
+                array_key_exists('own_account_id', $validated) => $validated['own_account_id'],
+                default => $user->own_account_id,
+            },
             'active' => $validated['active'],
             'vault_access' => $validated['vault_access'] ?? $user->vault_access,
         ]);

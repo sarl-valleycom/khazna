@@ -25,7 +25,7 @@ class ManualEntryPolicy
     public function view(User $user, ManualEntry $entry): bool
     {
         return $this->viewAny($user)
-            && ($user->office_id === null || ($entry->account->office_id ?? null) === $user->office_id)
+            && $entry->account?->isVisibleTo($user) === true
             && ($user->can('view-salaries') || ! $entry->loadMissing('category')->isPayroll());
     }
 

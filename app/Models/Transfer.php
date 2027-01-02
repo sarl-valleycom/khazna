@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\Auditable;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -41,6 +42,27 @@ class Transfer extends Model
             'reversed_at' => 'immutable_datetime',
             'reversed_by' => 'integer',
         ];
+    }
+
+    /**
+     * Transfers between two accounts the user sees. Someone held to their own account
+     * sees those that touch it, whichever account is on the other side.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if ($user->isRestrictedToOwnAccount()) {
+            $query->where(fn (Builder $either): Builder => $either
+                ->whereHas('from', fn (Builder $account): Builder => $account->visibleTo($user))
+                ->orWhereHas('to', fn (Builder $account): Builder => $account->visibleTo($user)));
+
+            return;
+        }
+
+        $query
+            ->whereHas('from', fn (Builder $account): Builder => $account->visibleTo($user))
+            ->whereHas('to', fn (Builder $account): Builder => $account->visibleTo($user));
     }
 
     /** @return BelongsTo<Account, $this> */

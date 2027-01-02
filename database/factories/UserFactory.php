@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\Role;
+use App\Models\Account;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -65,6 +66,11 @@ class UserFactory extends Factory
     public function forOffice(int $officeId): static
     {
         return $this->state(fn (): array => ['office_id' => $officeId]);
+    }
+
+    public function forOwnAccount(Account $account): static
+    {
+        return $this->state(fn (): array => ['office_id' => $account->office_id, 'own_account_id' => $account->id]);
     }
 
     /**

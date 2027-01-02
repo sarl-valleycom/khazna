@@ -33,8 +33,8 @@ class PaymentPolicy
             return false;
         }
 
-        // Money belongs to the office of the account it went into.
-        if ($user->office_id !== null && $payment->account?->office_id !== $user->office_id) {
+        // Money belongs to the account it went into, and to that account's office.
+        if (($user->isRestrictedToOffice() || $user->isRestrictedToOwnAccount()) && $payment->account?->isVisibleTo($user) !== true) {
             return false;
         }
 

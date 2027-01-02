@@ -10,7 +10,7 @@ use App\Http\Requests\Ledger\ReversalRequest;
 use App\Http\Requests\Ledger\TransferRequest;
 use App\Models\Account;
 use App\Models\Transfer;
-use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -26,8 +26,7 @@ class TransferController extends Controller
 
         $transfers = Transfer::query()
             ->with(['from.office:id,name', 'to.office:id,name', 'creator:id,name'])
-            ->whereHas('from', fn ($account) => $account->visibleTo($actor))
-            ->whereHas('to', fn ($account) => $account->visibleTo($actor))
+            ->visibleTo($actor)
             ->orderByDesc('transfer_date')
             ->orderByDesc('id')
             ->limit(200)
@@ -42,7 +41,8 @@ class TransferController extends Controller
                 'toName' => $transfer->to->name ?? '',
                 'toOffice' => $transfer->to->office->name ?? '',
                 'amountCents' => $transfer->amount_cents,
-                'feeCents' => $transfer->fee_cents,
+                // The fee comes out of the source, so it is only for those who see that account.
+                'feeCents' => $transfer->from?->isVisibleTo($actor) === true ? $transfer->fee_cents : 0,
                 'note' => $transfer->note,
                 'interOffice' => $transfer->isInterOffice(),
                 'reversed' => $transfer->isReversed(),
@@ -50,7 +50,9 @@ class TransferController extends Controller
                 'createdBy' => $transfer->creator->name ?? null,
                 'canReverse' => $actor->can('reverse', $transfer),
             ])->values()->all(),
-            'accounts' => $this->accounts($actor),
+            'accounts' => $this->options(Account::query()->visibleTo($actor)),
+            // Names only: PaymentAccountData never carries a balance.
+            'destinations' => $this->options(Account::query()->transferDestinationFor($actor)),
         ]);
     }
 
@@ -82,12 +84,12 @@ class TransferController extends Controller
     }
 
     /**
+     * @param  Builder<Account>  $accounts
      * @return array<int, PaymentAccountData>
      */
-    private function accounts(User $actor): array
+    private function options(Builder $accounts): array
     {
-        return Account::query()->withoutHistory()
-            ->visibleTo($actor)
+        return $accounts->withoutHistory()
             ->where('active', true)
             ->with('office:id,name')
             ->orderBy('office_id')

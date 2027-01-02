@@ -65,13 +65,19 @@ class RecordPayment
             ]);
         }
 
+        $historical = $input->method === PaymentMethod::Historical;
+
+        // Someone held to their own account does not see History, but may still record what
+        // was paid before Khazna: no money moves, and it is their office's History only.
         $account = Account::query()
-            ->visibleTo($actor)
+            ->when(
+                $historical && $actor->isRestrictedToOwnAccount(),
+                fn ($query) => $query->historical()->when($actor->office_id, fn ($query, $officeId) => $query->where('office_id', $officeId)),
+                fn ($query) => $query->visibleTo($actor),
+            )
             ->where('active', true)
             ->lockForUpdate()
             ->find($input->accountId);
-
-        $historical = $input->method === PaymentMethod::Historical;
 
         // The History account holds no real money: only payments made before Khazna go there,
         // and they go nowhere else.

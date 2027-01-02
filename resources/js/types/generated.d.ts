@@ -898,6 +898,8 @@ declare namespace App {
             roleLabel: string;
             officeId: number | null;
             officeName: string | null;
+            ownAccountId: number | null;
+            ownAccountName: string | null;
             active: boolean;
             isSelf: boolean;
             vaultAccess: boolean;

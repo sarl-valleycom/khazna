@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowRight, Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -43,7 +43,10 @@ type Transfer = {
 
 const props = defineProps<{
     transfers: Transfer[];
+    /** Accounts the money may leave: only those this user sees. */
     accounts: App.Data.PaymentAccountData[];
+    /** Accounts it may go to, by name. Never a balance. */
+    destinations: App.Data.PaymentAccountData[];
 }>();
 
 const page = usePage();
@@ -64,8 +67,14 @@ function openCreate() {
     form.reset();
     form.clearErrors();
     form.transfer_date = toCalendarDate(new Date());
+    form.from_account_id =
+        props.accounts.length === 1 ? props.accounts[0].id : null;
     open.value = true;
 }
+
+const destinations = computed(() =>
+    props.destinations.filter((account) => account.id !== form.from_account_id),
+);
 
 function submit() {
     form.post('/accounts/transfers', {
@@ -200,7 +209,8 @@ function money(cents: number): string {
                 <Label>To</Label>
                 <AccountSelect
                     v-model="form.to_account_id"
-                    :accounts="props.accounts"
+                    :accounts="destinations"
+                    any-office
                     :allow-all="false"
                     label="To account"
                     placeholder="Destination account"

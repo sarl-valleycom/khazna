@@ -46,6 +46,44 @@ class Account extends Model
         ];
     }
 
+    /**
+     * Whose money a user may see: their own account when they are held to one, otherwise
+     * every account of their office, or all of them. Balances, statements, reports and
+     * pickers all go through here or through isVisibleTo(), its twin for a loaded account.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if ($user->own_account_id !== null) {
+            $query->whereKey($user->own_account_id);
+        }
+
+        if ($user->office_id !== null) {
+            $query->where($query->qualifyColumn('office_id'), $user->office_id);
+        }
+    }
+
+    /** Needs id and office_id loaded. */
+    public function isVisibleTo(User $user): bool
+    {
+        return ($user->own_account_id === null || $this->id === $user->own_account_id)
+            && ($user->office_id === null || $this->office_id === $user->office_id);
+    }
+
+    /**
+     * Where a user may send money. Someone held to their own account may send it to any
+     * account, known to them by name only; everyone else keeps to the accounts they see.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeTransferDestinationFor(Builder $query, User $user): void
+    {
+        if (! $user->isRestrictedToOwnAccount()) {
+            $query->visibleTo($user);
+        }
+    }
+
     /** @return BelongsTo<Office, $this> */
     public function office(): BelongsTo
     {
