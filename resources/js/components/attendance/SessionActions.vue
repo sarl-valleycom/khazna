@@ -5,7 +5,11 @@ import { Check, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/kit/ConfirmDialog.vue';
 
-const props = defineProps<{ session: App.Data.AttendanceSessionData }>();
+const props = defineProps<{
+    session: App.Data.AttendanceSessionData;
+    /** May also approve and delete, not only edit. */
+    canManage: boolean;
+}>();
 const emit = defineEmits<{ edit: [] }>();
 
 const approveOpen = ref(false);
@@ -50,7 +54,9 @@ function remove(reason: string | null) {
 <template>
     <div class="flex justify-end gap-1">
         <Button
-            v-if="props.session.reviewStatus === 'needs_review'"
+            v-if="
+                props.canManage && props.session.reviewStatus === 'needs_review'
+            "
             variant="outline"
             size="sm"
             @click="approveOpen = true"
@@ -59,6 +65,7 @@ function remove(reason: string | null) {
         </Button>
         <Button variant="ghost" size="sm" @click="emit('edit')">Edit</Button>
         <Button
+            v-if="props.canManage"
             variant="ghost"
             size="icon-sm"
             class="text-destructive"

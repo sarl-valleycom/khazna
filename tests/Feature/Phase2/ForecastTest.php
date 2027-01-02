@@ -257,23 +257,23 @@ test('clicking a bucket lists the dues it contains', function () {
         ->and($week1['dues'][0])->toHaveKeys(['id', 'partyName', 'kindLabel', 'dueOn', 'remainingCents', 'overdue']);
 });
 
-test('the forecast page is for owner and finance only', function () {
+test('the forecast page is for the owner only', function () {
     forecastNow();
     $office = Office::factory()->create();
     forecastAccount($office, 1_000_000);
     $this->get(route('forecast'))->assertRedirect(route('login'));
 
-    $this->actingAs(User::factory()->accountManager()->create())->get(route('forecast'))->assertForbidden();
-
-    foreach ([User::factory()->owner(), User::factory()->finance()] as $factory) {
-        $this->actingAs($factory->create())->get(route('forecast', ['days' => 60, 'include_overdue' => 1]))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('forecast/Index')
-                ->where('days', 60)
-                ->where('includeOverdueIn', true)
-                ->has('company.buckets', 9));
+    foreach ([User::factory()->accountManager(), User::factory()->finance()] as $factory) {
+        $this->actingAs($factory->create())->get(route('forecast'))->assertForbidden();
     }
+
+    $this->actingAs(User::factory()->owner()->create())->get(route('forecast', ['days' => 60, 'include_overdue' => 1]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('forecast/Index')
+            ->where('days', 60)
+            ->where('includeOverdueIn', true)
+            ->has('company.buckets', 9));
 });
 
 test('a restricted user\'s forecast names their office even after it was deactivated', function () {

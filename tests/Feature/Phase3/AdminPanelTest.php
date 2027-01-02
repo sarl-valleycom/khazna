@@ -15,6 +15,7 @@ use App\Models\Employee;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -85,7 +86,7 @@ test('guests are redirected and account managers cannot open the attendance page
     $this->get(route('attendance.settings.edit'))->assertForbidden();
 });
 
-test('finance reads attendance like HR but cannot change it or decide corrections', function () {
+test('finance reads attendance like HR but cannot add, approve or delete sessions, or decide corrections', function () {
     $employee = adminEmployee('Alice');
     $session = adminSessionFor($employee, '2026-11-16 09:00:00', '2026-11-16 17:00:00', [
         'status' => AttendanceStatus::AutoClosed,
@@ -112,7 +113,6 @@ test('finance reads attendance like HR but cannot change it or decide correction
     $this->get(route('attendance.corrections.index'))->assertForbidden();
 
     $this->post(route('attendance.sessions.store'), adminSessionPayload($employee))->assertForbidden();
-    $this->patch(route('attendance.sessions.update', $session), adminSessionPayload($employee))->assertForbidden();
     $this->post(route('attendance.sessions.approve', $session), ['reason' => 'x'])->assertForbidden();
     $this->post(route('attendance.sessions.check-out', $open), ['ended_at' => '2026-11-30T11:00', 'reason' => 'x'])->assertForbidden();
     $this->delete(route('attendance.sessions.destroy', $session), ['reason' => 'x'])->assertForbidden();
@@ -127,6 +127,80 @@ test('finance reads attendance like HR but cannot change it or decide correction
         ->and($session->refresh()->only(['started_at', 'ended_at', 'review_status']))->toEqual($before)
         ->and($open->refresh()->isOpen())->toBeTrue();
 });
+
+test('finance edits a session, with a reason kept in the audit log', function () {
+    $employee = adminEmployee('Alice');
+    $session = adminSessionFor($employee, '2026-11-16 09:00:00', '2026-11-16 17:00:00');
+
+    $this->actingAsRole(Role::Finance);
+
+    $this->get(route('attendance.sessions.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.user.abilities', fn ($abilities) => $abilities['attendance.edit'] === true && $abilities['team.manage'] === false));
+
+    $this->patch(route('attendance.sessions.update', $session), adminSessionPayload($employee, ['ended_at' => '2026-11-16T15:30', 'reason' => '']))
+        ->assertSessionHasErrors('reason');
+    $this->patch(route('attendance.sessions.update', $session), adminSessionPayload($employee, ['ended_at' => '2026-11-16T15:30']))
+        ->assertSessionHasNoErrors();
+
+    expect($session->refresh()->ended_at->setTimezone('Africa/Algiers')->format('H:i'))->toBe('15:30');
+
+    $log = Activity::query()->where('subject_type', $session->getMorphClass())->where('subject_id', $session->id)->latest('id')->first();
+    expect($log?->causer_id)->toBe(auth()->id())
+        ->and(json_encode($log))->toContain('Paper timesheet');
+});
+
+test('a finance edit never checks someone out, reopens, approves or answers a correction on the side', function () {
+    $alice = adminEmployee('Alice');
+    $bob = adminEmployee('Bob');
+    $open = adminSessionFor($bob, '2026-11-30 09:00:00', null);
+    $review = adminSessionFor($alice, '2026-11-16 09:00:00', '2026-11-16 17:00:00', [
+        'status' => AttendanceStatus::AutoClosed,
+        'review_status' => AttendanceReviewStatus::NeedsReview,
+    ]);
+    $asked = adminSessionFor($alice, '2026-11-17 09:00:00', '2026-11-17 17:00:00');
+    $correction = CorrectionRequest::factory()->create(['session_id' => $asked->id, 'employee_id' => $alice->id]);
+    $edit = fn (AttendanceSession $session, Employee $employee, array $changes): TestResponse => $this->patch(
+        route('attendance.sessions.update', $session), adminSessionPayload($employee, $changes),
+    );
+
+    $this->actingAsRole(Role::Finance);
+
+    // Open stays open, finished stays finished.
+    $edit($open, $bob, ['started_at' => '2026-11-30T09:00', 'ended_at' => '2026-11-30T11:00'])->assertSessionHasErrors('ended_at');
+    $edit($review, $alice, ['ended_at' => null])->assertSessionHasErrors('ended_at');
+    expect($open->refresh()->isOpen())->toBeTrue()
+        ->and($review->refresh()->isOpen())->toBeFalse();
+
+    // An open session's start and a session waiting for review can be edited, and keep their place.
+    $edit($open, $bob, ['started_at' => '2026-11-30T08:30', 'ended_at' => null])->assertSessionHasNoErrors();
+    $edit($review, $alice, ['ended_at' => '2026-11-16T16:00'])->assertSessionHasNoErrors();
+    expect($open->refresh()->isOpen())->toBeTrue()
+        ->and($review->refresh()->review_status)->toBe(AttendanceReviewStatus::NeedsReview);
+
+    // A pending correction keeps the times as they are, but not the report.
+    $times = ['started_at' => '2026-11-17T09:00', 'ended_at' => '2026-11-17T17:00'];
+    $edit($asked, $alice, [...$times, 'started_at' => '2026-11-17T09:05'])->assertSessionHasErrors('ended_at');
+    $edit($asked, $alice, [...$times, 'report' => 'Called the client.'])->assertSessionHasNoErrors();
+    expect($asked->refresh()->report)->toBe('Called the client.')
+        ->and($correction->refresh()->status)->toBe(CorrectionStatus::Pending);
+
+    // The owner's edit still decides all of it.
+    $this->actingAsRole(Role::Owner);
+    $edit($review, $alice, ['ended_at' => '2026-11-16T16:30'])->assertSessionHasNoErrors();
+    $edit($asked, $alice, [...$times, 'started_at' => '2026-11-17T09:05'])->assertSessionHasNoErrors();
+    expect($review->refresh()->review_status)->toBe(AttendanceReviewStatus::Approved)
+        ->and($correction->refresh()->status)->toBe(CorrectionStatus::Rejected);
+});
+
+test('account managers and technical users cannot edit a session', function (Role $role) {
+    $employee = adminEmployee('Alice');
+    $session = adminSessionFor($employee, '2026-11-16 09:00:00', '2026-11-16 17:00:00');
+
+    $this->actingAsRole($role);
+    $this->patch(route('attendance.sessions.update', $session), adminSessionPayload($employee))->assertForbidden();
+    $this->post(route('attendance.sessions.check-out', $session), ['ended_at' => '2026-11-16T11:00', 'reason' => 'x'])->assertForbidden();
+})->with([Role::AccountManager, Role::Technical]);
 
 test('the owner gets both attendance abilities', function () {
     $this->actingAsRole(Role::Owner);

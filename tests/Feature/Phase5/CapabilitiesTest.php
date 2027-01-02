@@ -26,7 +26,7 @@ test('each role has exactly its capabilities', function (Role $role, array $expe
 })->with([
     'owner' => [Role::Owner, Capability::values()],
     'finance' => [Role::Finance, [
-        'attendance.view', 'billing.manage', 'billing.view', 'clients.import', 'clients.legal',
+        'attendance.edit', 'attendance.view', 'billing.manage', 'billing.view', 'clients.import', 'clients.legal',
         'clients.manage', 'clients.view', 'costs.manage', 'money.view', 'notes.manage', 'services.view',
     ]],
     'account manager' => [Role::AccountManager, ['billing.view', 'clients.manage', 'clients.view', 'notes.manage', 'services.create', 'services.view']],

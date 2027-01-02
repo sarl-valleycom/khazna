@@ -52,7 +52,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('view-salaries', fn (User $user): bool => $user->canViewSalaries());
         Gate::define('view-audit-log', fn (User $user): bool => $user->hasCapability(Capability::AuditView));
         Gate::define('view-dev-tools', fn (User $user): bool => $user->hasCapability(Capability::SettingsManage));
-        Gate::define('view-forecast', fn (User $user): bool => $user->hasCapability(Capability::MoneyView));
+        Gate::define('view-forecast', fn (User $user): bool => $user->hasCapability(Capability::ForecastView));
         Gate::define('view-reports', fn (User $user): bool => $user->hasCapability(Capability::MoneyView));
         Gate::define('view-billing', fn (User $user): bool => $user->hasCapability(Capability::BillingView));
     }

@@ -24,7 +24,7 @@ uses(RefreshDatabase::class);
  */
 dataset('phase 2 pages', [
     'dashboard' => ['dashboard', 200, 200, 200, 200],
-    'forecast' => ['forecast', 200, 200, 200, 403],
+    'forecast' => ['forecast', 200, 403, 403, 403],
     'cash report' => ['reports.cash', 200, 200, 200, 403],
     'employees' => ['employees.index', 200, 403, 403, 403],
     'suppliers' => ['suppliers.index', 200, 200, 200, 403],

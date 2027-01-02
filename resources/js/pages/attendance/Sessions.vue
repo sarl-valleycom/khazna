@@ -48,8 +48,10 @@ type Props = {
 
 const props = defineProps<Props>();
 
-// Finance sees the sessions but only the owner changes them.
-const canManage = useAbilities().can('manage-attendance');
+// Finance may edit a session; only the owner adds, approves and deletes them.
+const { can } = useAbilities();
+const canManage = can('manage-attendance');
+const canEdit = can('attendance.edit');
 
 const columns: DataTableColumn[] = [
     { key: 'employeeName', label: 'Employee', sortable: true },
@@ -60,7 +62,7 @@ const columns: DataTableColumn[] = [
     { key: 'status', label: 'Status', sortable: true },
     { key: 'reviewStatus', label: 'Review' },
     { key: 'sourceLabel', label: 'Source' },
-    ...(canManage
+    ...(canEdit
         ? [{ key: 'actions', label: '', align: 'right' as const }]
         : []),
 ];
@@ -174,7 +176,7 @@ function reviewTone(status: string): string {
         <PageHeader
             title="Attendance"
             :description="
-                canManage
+                canEdit
                     ? 'Every recorded session. Manual changes need a reason and are audited.'
                     : 'Every recorded session.'
             "
@@ -398,6 +400,7 @@ function reviewTone(status: string): string {
                 <template v-else-if="column.key === 'actions'">
                     <SessionActions
                         :session="row as App.Data.AttendanceSessionData"
+                        :can-manage="canManage"
                         @edit="openEdit(row as App.Data.AttendanceSessionData)"
                     />
                 </template>
@@ -407,7 +410,7 @@ function reviewTone(status: string): string {
     </div>
 
     <SessionDialog
-        v-if="canManage"
+        v-if="canEdit"
         v-model:open="dialogOpen"
         :employees="props.employees"
         :session="editing"

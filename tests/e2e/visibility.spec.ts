@@ -38,7 +38,6 @@ const sidebar: Record<RoleName, string[]> = {
         '/dues',
         '/renewals',
         '/dashboard',
-        '/forecast',
         '/reports/cash',
         '/clients',
         '/contracts',
